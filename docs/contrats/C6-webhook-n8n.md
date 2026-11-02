@@ -6,7 +6,11 @@
 | Consommateurs | M4 |
 | Source de vérité | `contracts/coach_contracts/webhook.py` |
 | Exemples | `webhook_analysis_completed.json`, `webhook_weekly_report.json` |
-| Version | 1.0 (version de travail, à figer à J2) |
+| Version | 1.0 (version de travail) — **en réserve** |
+
+> **En réserve** (décision [0007](../decisions/0007-n8n-en-reserve.md)) : n8n n'est pas utilisé tant que le
+> professeur ne le demande pas. Ce contrat n'est pas figé au Sprint 0 ; le backend n'envoie rien tant que
+> `N8N_WEBHOOK_URL` est vide.
 
 ## Règles
 

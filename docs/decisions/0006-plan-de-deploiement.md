@@ -1,46 +1,50 @@
-# 0006 — Plan de déploiement : deux options à discuter
+# 0006 — Plan de déploiement : plateformes gratuites
 
-**Statut :** En discussion — décision à la démo interne de **J10** · **Date :** 2026-11-02 · **Auteur :** M1 · **Blocs concernés :** tous
+**Statut :** Acceptée · **Date :** 2026-11-02 · **Auteur :** M1 · **Blocs concernés :** tous
 
 ## Contexte
 
-Le cours de Déploiement attend un déploiement dans le cloud. Contraintes : budget nul, pas de carte bancaire,
-offre Azure for Students non disponible pour l'équipe. Le développement (Sprints 0 à 2) n'en dépend pas :
-tout tourne en local avec Docker Compose jusqu'au premier déploiement prévu à J18.
-
-## Option 1 — Une VM, tout dans Docker Compose
-
-```
-Internet ─HTTPS─► Caddy ─┬─ /api/* ─► FastAPI + IA
-                         └─ /*     ─► Next.js
-                 interne : PostgreSQL · vidéos · MLflow · n8n
-```
-
-- **Pour :** une seule machine et un seul Compose, identique au local ; pas de CORS ; pas de mise en veille ; données persistantes.
-- **Contre :** il faut une VM : serveur de l'école (à demander) ou hébergeur payant (~5 €/mois, carte bancaire).
-  Variante gratuite : PC d'un membre + Cloudflare Tunnel (moins « cloud »).
-
-## Option 2 — Plateformes gratuites, sans carte bancaire
-
-| Composant | Plateforme |
-|---|---|
-| Next.js | Vercel |
-| FastAPI + IA | Hugging Face Space (Docker, CPU gratuit) |
-| PostgreSQL + vidéos | Supabase (région Europe) |
-| MLflow | DagsHub |
-| n8n | Second Space Hugging Face (workflows enregistrés dans Supabase) |
-
-- **Pour :** gratuit, sans carte, réellement dans le cloud, déploiement automatique (Vercel, GitHub Actions → Hugging Face).
-- **Contre :** 5 comptes à gérer ; CORS ; Space public (secrets dans les « Secrets » du Space) ; mise en veille des
-  services gratuits à réveiller avant chaque démo ; vidéos de santé chez plusieurs prestataires (démo uniquement).
-
-## Ce qui est commun aux deux options
-
-- Configuration entièrement par variables d'environnement ; stockage des vidéos derrière une interface ;
-  `AI_MODE` ; upload direct vers l'API ; CORS par `ALLOWED_ORIGINS`.
-- Premier déploiement à **J18** (version sur stubs), mises à jour au Sprint 3, démo en ligne au Sprint 4.
-- `docker compose up` en local reste le plan B le jour de la soutenance.
+Le cours de Déploiement attend une mise en ligne. Contraintes : budget nul, pas de carte bancaire,
+offre Azure for Students non disponible, **pas de serveur fourni par l'école**. Une VM (DigitalOcean,
+Hetzner, Oracle, Google Cloud) demande une carte ou un moyen de paiement.
 
 ## Décision
 
-À prendre à J10. M1 demande dès le Sprint 0 si l'école fournit un serveur : si oui, l'option 1 est privilégiée.
+Déployer sur des plateformes gratuites. Organisation détaillée : [infra/README.md](../../infra/README.md).
+
+| Élément | Plateforme | Responsable du contenu |
+|---|---|---|
+| Next.js | Vercel | M5 |
+| FastAPI + IA | Space Hugging Face Docker existant d'un membre (renommé `coach-kine-api`) | M4, M2, M3 |
+| PostgreSQL + vidéos | Supabase (région Europe) | M4 |
+| MLflow | DagsHub | M2, M3 |
+| Déploiement continu | GitHub Actions | M1 |
+
+M1 crée les comptes, configure les secrets et le déploiement continu.
+
+## Pourquoi un Space existant
+
+Hugging Face exige désormais l'offre PRO (9 $/mois, carte bancaire uniquement) pour créer un Space Docker
+(documentation officielle, vérifiée le 2026-11-02). Un membre possède un Space Docker gratuit créé avant ce
+changement (CPU basic : 2 vCPU, 16 Go de RAM) : il est réutilisé et renommé au premier déploiement.
+
+## Conséquences
+
+- Développement inchangé : tout en local jusqu'à J18 ; premier déploiement à J18 (stubs), vrai modèle au Sprint 3.
+- Vidéos limitées à **50 Mo** (limite par fichier de Supabase Free) : contrat C1 mis à jour.
+- Upload direct du navigateur vers le Space (Vercel limite les requêtes à 4,5 Mo) ; CORS par `ALLOWED_ORIGINS`.
+- Services gratuits en veille (Space après 48 h, Supabase après 1 semaine) : les réveiller avant chaque démo.
+- Le Space ne peut joindre l'extérieur que sur les ports 80, 443 et 8080 : M1 teste la connexion PostgreSQL à
+  Supabase au Sprint 1 ; si elle est bloquée, M4 passe par l'API REST de Supabase en production.
+- Données de démonstration uniquement (vidéos de santé réparties chez plusieurs fournisseurs).
+- `docker compose up` en local reste le plan B le jour de la soutenance.
+
+## Options écartées
+
+- **VM (Docker Compose + Caddy)** : simple, mais aucun serveur gratuit sans carte.
+- **PC d'un membre + Cloudflare Tunnel** : gratuit, mais PC allumé en permanence et adresse temporaire.
+- **Hébergeurs gratuits à 512 Mo de RAM** (Render, Koyeb) : trop justes pour MediaPipe ; Koyeb demande une carte.
+
+## Résultat du test de faisabilité (Sprint 1)
+
+_À compléter par M1 avant J10 : connexion PostgreSQL depuis le Space (port 6543 / 5432), dépôt dans Supabase Storage._

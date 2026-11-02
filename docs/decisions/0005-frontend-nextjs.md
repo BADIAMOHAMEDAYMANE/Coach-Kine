@@ -24,4 +24,4 @@ de vidéo depuis un smartphone est plus naturelle dans un vrai framework web. Le
 
 - Plus de code côté frontend (formulaires, session, état) : M5 démarre dès J3 sur le mode mock.
 - Deux langages dans le dépôt (Python, TypeScript) : les types partagés sont générés, jamais réécrits à la main.
-- Upload envoyé directement du navigateur à l'API (compatible avec les deux plans de déploiement, voir 0006).
+- Upload envoyé directement du navigateur à l'API (indispensable en ligne : Vercel limite les requêtes à 4,5 Mo, voir 0006).

@@ -15,7 +15,7 @@ SCHEMA_VERSION = "1.0"
 
 FPS = 30
 MAX_VIDEO_SECONDS = 60
-MAX_VIDEO_MB = 100
+MAX_VIDEO_MB = 50  # limite par fichier de Supabase Free (stockage en ligne)
 ACCEPTED_VIDEO_EXTENSIONS = (".mp4", ".mov")
 
 CODE_PATTERN = r"^[A-Z][A-Z0-9_]*$"

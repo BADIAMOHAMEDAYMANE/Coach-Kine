@@ -11,7 +11,7 @@ les équivalents macOS / Linux sont indiqués quand ils diffèrent.
 | **Git** | récente | Gestion du code, dépôt GitHub | Sur le poste |
 | **Python** | **3.11** (3.12 possible, **pas 3.13+**) | IA, backend, contrats | Sur le poste |
 | **Node.js** | LTS 22 ou 24 | Frontend Next.js | Sur le poste |
-| **Docker Desktop** (Docker Compose v2) | récente | PostgreSQL, MLflow, n8n, démo complète | Sur le poste |
+| **Docker Desktop** (Docker Compose v2) | récente | PostgreSQL, MLflow, démo complète | Sur le poste |
 | **VS Code** | récente | Éditeur recommandé | Sur le poste |
 | Pydantic | 2.x | Contrats (formats partagés) | `pip` |
 | pytest, Ruff | récentes | Tests, qualité du code Python | `pip` |
@@ -23,11 +23,12 @@ les équivalents macOS / Linux sont indiqués quand ils diffèrent.
 | json-schema-to-typescript | 15 | Types TypeScript générés depuis les contrats | `npm install` (M5) |
 | PostgreSQL | 16 | Base de données | **Docker** (rien à installer) |
 | MLflow (serveur) | 2.16 | Interface web des modèles | **Docker** |
-| n8n | 1.x | Automatisations | **Docker** |
+| n8n | 1.x | Automatisations (**en réserve**, decisions/0007) | — |
 | GitHub Actions | — | CI : Ruff, tests, build du frontend | Rien à installer |
 
-Déploiement en ligne : **plan non encore choisi** (décision à J10, `docs/decisions/0006`). Les comptes
-nécessaires (VM ou Vercel, Hugging Face, Supabase, DagsHub) ne concernent que M1 et seront créés à ce moment-là.
+Déploiement en ligne (à partir du Sprint 2, `infra/README.md`) : **Vercel, Hugging Face, Supabase, DagsHub, GitHub Actions**.
+Rien à installer : M1 crée les comptes et configure les secrets. M2 et M3 reçoivent seulement un accès DagsHub
+(MLflow) au Sprint 2, à mettre dans leur `.env`.
 
 ## 2. Ce que chaque rôle installe
 
@@ -36,7 +37,7 @@ nécessaires (VM ou Vercel, Hugging Face, Supabase, DagsHub) ne concernent que M
 | **M1** Projet & DevOps | ✅ | ✅ | contrats + Ruff | ✅ | ✅ | — |
 | **M2** IA squat & pose | ✅ | ✅ | contrats + `ai/` | — | ✅ (MLflow) | ✅ REHAB26 |
 | **M3** IA bras & analyse | ✅ | ✅ | contrats + `ai/` | — | ✅ (MLflow) | ✅ REHAB26 |
-| **M4** Backend | ✅ | ✅ | contrats + `ai/` + `backend/` | — | ✅ (PostgreSQL, n8n) | — |
+| **M4** Backend | ✅ | ✅ | contrats + `ai/` + `backend/` | — | ✅ (PostgreSQL) | — |
 | **M5** Frontend Next.js | ✅ | ✅ (tests de contrat) | contrats | ✅ | ✅ (démo complète) | — |
 
 ## 3. Installer les outils (une fois par poste)
@@ -108,13 +109,12 @@ En mode mock, se connecter avec un compte de `contracts/examples/seed.json`
 ```powershell
 copy .env.example .env                     # à la racine du dépôt ; ne jamais versionner .env
 docker compose up -d
-docker compose ps                          # postgres, mlflow et n8n doivent être « running »
+docker compose ps                          # postgres et mlflow doivent être « running »
 ```
 
 | Service | Adresse |
 |---|---|
 | MLflow | http://localhost:5000 |
-| n8n | http://localhost:5678 |
 | PostgreSQL | `localhost:5432` (identifiants dans `.env`) |
 
 Arrêter : `docker compose down` (les données restent dans les volumes Docker).

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Propriétaire | M4 (avec M5) |
-| Consommateurs | M5, M1 (n8n) |
+| Consommateurs | M5, M1 |
 | Source de vérité | `contracts/coach_contracts/api.py` |
 | Exemples | `video_detail.json` |
 | Version | 1.0 (version de travail, à figer à J2) |
@@ -17,7 +17,7 @@
 - Le détail complet est publié par FastAPI sur `/docs` (OpenAPI).
 - Côté frontend (Next.js), les mêmes schémas existent en TypeScript dans `frontend/src/types/contracts.ts`, générés depuis le contrat.
 - **Upload :** le navigateur envoie la vidéo directement à `POST /videos` (multipart), jamais via une route Next.js.
-- **CORS :** domaines autorisés lus dans `ALLOWED_ORIGINS` (inutile en Plan 1, domaine Vercel en Plan 2).
+- **CORS :** domaines autorisés lus dans `ALLOWED_ORIGINS` (en ligne : l'adresse Vercel du frontend).
 
 ## Historique
 

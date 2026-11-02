@@ -39,9 +39,12 @@ frontend/
 - **Les droits sont décidés par l'API** : l'interface n'affiche que ce que l'API renvoie.
 - Code en anglais, commentaires et textes affichés en français.
 
-## Déploiement (plan à choisir à J10)
+## Déploiement
 
-| Plan | Hébergement du frontend | NEXT_PUBLIC_API_URL |
+| Où | Hébergement du frontend | NEXT_PUBLIC_API_URL |
 |---|---|---|
-| Plan 1 — VM | Conteneur Next.js (`output: "standalone"`) dans le même Docker Compose, derrière Caddy | `/api` (même domaine) |
-| Plan 2 — Plateformes gratuites | Vercel (déploiement à chaque push) | URL publique du Space Hugging Face du backend |
+| En ligne (à partir de J18) | **Vercel**, déployé à chaque push sur `main` (projet créé par M1) | Adresse publique du Space Hugging Face de l'API |
+| Démo complète en local (plan B) | Conteneur Next.js (`output: "standalone"`) dans Docker Compose | `http://localhost:8000` |
+
+Vercel refuse les requêtes de plus de 4,5 Mo : la vidéo part toujours **directement du navigateur vers l'API**.
+Détail des éléments et responsables : [infra/README.md](../infra/README.md).

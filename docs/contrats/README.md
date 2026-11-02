@@ -14,7 +14,7 @@ et chacun travaille ensuite seul en s'appuyant dessus. Chaque contrat existe sou
 | [C3](C3-base-de-donnees.md) | Base de données | M4 | M1 |
 | [C4](C4-analyse-ia.md) | Entrée et sortie de l'IA | M3 (avec M2) | M2, M4, M5 |
 | [C5](C5-codes-erreur.md) | Codes d'erreur et messages | M2 (squat), M3 (bras) | M4 |
-| [C6](C6-webhook-n8n.md) | Webhook n8n | M1 (avec M4) | M4 |
+| [C6](C6-webhook-n8n.md) | Webhook n8n (**en réserve**, non figé) | M1 (avec M4) | M4 |
 | [C7](C7-donnees-demo.md) | Données de démonstration | M5 | M4, M1 |
 | [C8](C8-boite-a-outils-ia.md) | Boîte à outils IA | M2 + M3 | M2, M3 |
 

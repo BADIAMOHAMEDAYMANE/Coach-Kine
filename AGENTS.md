@@ -20,8 +20,9 @@ ChatGPT…). Les membres de l'équipe le fournissent aussi en début de conversa
 - Code en anglais, commentaires et documentation en français ; Python vérifié par `ruff check .`,
   frontend par `npm run typecheck`.
 - Frontend : utiliser les types de `frontend/src/types/contracts.ts` (générés, ne jamais les modifier à la main).
-- Aucune adresse ni secret dans le code : toujours une variable d'environnement. Le déploiement n'est pas
-  encore choisi (Plan 1 VM ou Plan 2 plateformes gratuites, voir docs/CONTEXT.md) : le code doit marcher avec les deux.
+- Aucune adresse ni secret dans le code : toujours une variable d'environnement. Le même code tourne en local
+  (Docker Compose) et en ligne (Vercel, Space Hugging Face, Supabase, DagsHub : voir infra/README.md).
+- Rien ne doit être écrit sur le disque du serveur en ligne (non persistant) : vidéos et données vont dans Supabase.
 - Ajouter ou mettre à jour les tests du bloc modifié.
 
 ## En fin de session (obligatoire)

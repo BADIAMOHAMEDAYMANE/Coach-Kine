@@ -22,13 +22,13 @@ Périmètre : 2 exercices (`squat`, `arm_abduction`), vidéos uploadées (pas de
 - `backend/` — FastAPI + PostgreSQL ; lance l'analyse IA **en tâche de fond, dans le même processus** ;
 - `ai/` — MediaPipe Pose → angles → comptage → règles puis Random Forest → codes d'erreur ;
 - `contracts/` — package Python partagé : **tous les formats échangés** (Pydantic) ;
-- MLflow (modèles versionnés), n8n (notification du kiné, rapport d'usage hebdomadaire).
+- MLflow (modèles versionnés). n8n est **en réserve** (decisions/0007) : pas utilisé tant que le professeur ne le demande pas.
 
 ## Rôles et propriété des dossiers
 
 | Rôle | Périmètre | Dossiers |
 |---|---|---|
-| M1 | Chef de projet, DevOps, n8n | `.github/`, `docker-compose.yml`, `infra/`, `n8n/`, `docs/` |
+| M1 | Chef de projet, DevOps, déploiement | `.github/`, `docker-compose.yml`, `infra/`, `n8n/`, `docs/` |
 | M2 | IA squat + extraction de pose | `ai/core/pose.py`, `ai/exercises/squat.py`, `ai/overlay.py`, `ai/training/squat/` |
 | M3 | IA bras + module d'analyse | `ai/core/analyze.py`, `ai/stub.py`, `ai/exercises/arm_abduction.py`, `ai/training/arm_abduction/` |
 | M4 | Backend | `backend/` |
@@ -36,7 +36,7 @@ Périmètre : 2 exercices (`squat`, `arm_abduction`), vidéos uploadées (pas de
 
 `ai/core/toolkit.py` (boîte à outils commune) appartient à M2 et M3 ensemble.
 
-## Contrats (figés à J2, détail dans `docs/contrats/`)
+## Contrats (C6 en réserve, les autres figés à J2, détail dans `docs/contrats/`)
 
 | # | Contrat | Fichier | Propriétaire |
 |---|---|---|---|
@@ -45,7 +45,7 @@ Périmètre : 2 exercices (`squat`, `arm_abduction`), vidéos uploadées (pas de
 | C3 | Base de données | `backend/app/models.py` | M4 |
 | C4 | Entrée / sortie de l'IA | `contracts/coach_contracts/analysis.py` | M3 |
 | C5 | Codes d'erreur et messages | `contracts/coach_contracts/catalog.py`, `data/catalogs/*.csv` | M2, M3 |
-| C6 | Webhook n8n | `contracts/coach_contracts/webhook.py` | M1 |
+| C6 | Webhook n8n (**en réserve**) | `contracts/coach_contracts/webhook.py` | M1 |
 | C7 | Données de démo | `contracts/coach_contracts/seed.py`, `contracts/examples/seed.json` | M5 |
 | C8 | Boîte à outils IA | `contracts/coach_contracts/keypoints.py`, `mlflow_conventions.py`, `ai/core/toolkit.py` | M2, M3 |
 
@@ -56,16 +56,21 @@ Périmètre : 2 exercices (`squat`, `arm_abduction`), vidéos uploadées (pas de
 - Points clés : float32 `(images, 33, 4)` ; image sans personne = **NaN, jamais 0**.
 - Code en anglais, commentaires et documentation en français. Python 3.11 (MediaPipe ≤ 3.12) ; frontend en TypeScript.
 - **Toute adresse et tout secret viennent de variables d'environnement** (`.env`), jamais du code.
-- `AI_MODE=stub|local` choisit le stub ou le vrai modèle ; le stockage des vidéos passe par une interface (local / Supabase).
+- `AI_MODE=stub|local` choisit le stub ou le vrai modèle ; le stockage des vidéos passe par une interface (local / Supabase). Vidéos ≤ 60 s et ≤ 50 Mo.
 - Le navigateur envoie les vidéos **directement à l'API**, jamais via une route Next.js.
 
-## Déploiement : pas encore décidé
+## Déploiement (décision 0006, détail dans `infra/README.md`)
 
-Deux plans sont à discuter, décision à J10 (`docs/decisions/0006`) ; le code doit fonctionner avec les deux.
-- **Plan 1 — VM** : tout le Docker Compose sur une machine (+ Caddy pour le HTTPS).
-- **Plan 2 — plateformes gratuites** : Vercel (Next.js), Hugging Face Space (FastAPI + IA), Supabase
-  (PostgreSQL + vidéos), DagsHub (MLflow), Space Hugging Face (n8n).
-Dans les deux cas, `docker compose up` en local sert au développement et de plan B pour la démo.
+| Élément | Plateforme | Responsable du contenu |
+|---|---|---|
+| Next.js | Vercel | M5 |
+| FastAPI + IA | Space Hugging Face Docker (existant, renommé `coach-kine-api`) | M4, M2, M3 |
+| PostgreSQL + vidéos | Supabase | M4 |
+| MLflow | DagsHub | M2, M3 |
+| Déploiement continu | GitHub Actions | M1 |
+
+M1 crée les comptes et les secrets. Tout se développe **en local** jusqu'à J18 (premier déploiement) ;
+`docker compose up` reste le plan B de la démo. Le disque du Space n'est pas persistant : rien n'y est écrit.
 
 ## Planning
 

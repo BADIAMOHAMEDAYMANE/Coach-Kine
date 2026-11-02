@@ -1,7 +1,7 @@
 # Propriétaire : M1. Démarrage : cp .env.example .env && docker compose up
 # Sprint 1 : services de base. Sprint 2 : ajout du backend et du frontend (sections commentées).
-# Sert au développement local et de plan B pour la démo, quel que soit le plan de déploiement
-# retenu à J10 (Plan 1 : VM avec ce même Compose + Caddy ; Plan 2 : Vercel, Hugging Face, Supabase…).
+# Sert au développement local et de plan B pour la démo ; la mise en ligne utilise Vercel,
+# Hugging Face, Supabase et DagsHub (infra/README.md).
 
 services:
   postgres:
@@ -20,20 +20,21 @@ services:
     ports:
       - "5000:5000"
 
-  n8n:
-    image: n8nio/n8n:1.64.0
-    volumes:
-      - n8n:/home/node/.n8n
-      - ./n8n/workflows:/workflows
-    ports:
-      - "5678:5678"
+  # n8n : en réserve (docs/decisions/0007), à réactiver si le professeur le demande
+  # n8n:
+  #   image: n8nio/n8n:1.64.0
+  #   volumes:
+  #     - n8n:/home/node/.n8n
+  #     - ./n8n/workflows:/workflows
+  #   ports:
+  #     - "5678:5678"
 
   # backend:
   #   build: { context: ., dockerfile: infra/backend.Dockerfile }
   #   env_file: .env
   #   volumes: [storage:/storage]
   #   depends_on: [postgres, mlflow]
-  #   ports: ["8000:8000"]
+  #   ports: ["8000:7860"]
 
   # frontend:
   #   build:
@@ -46,5 +47,4 @@ services:
 volumes:
   pgdata:
   mlflow:
-  n8n:
   storage:

@@ -11,4 +11,5 @@ Copier [TEMPLATE.md](TEMPLATE.md).
 | [0003](0003-documentation-obligatoire.md) | Journal obligatoire et contexte pour les assistants IA | Proposée |
 | [0004](0004-un-modele-par-exercice.md) | Un modèle par exercice, une boîte à outils commune | Proposée |
 | [0005](0005-frontend-nextjs.md) | Frontend en Next.js au lieu de Streamlit | Acceptée |
-| [0006](0006-plan-de-deploiement.md) | Plan de déploiement : VM ou plateformes gratuites | En discussion (J10) |
+| [0006](0006-plan-de-deploiement.md) | Plan de déploiement : plateformes gratuites (Vercel, Hugging Face, Supabase, DagsHub) | Acceptée |
+| [0007](0007-n8n-en-reserve.md) | n8n en réserve tant que le professeur ne le demande pas | Acceptée |

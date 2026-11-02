@@ -16,7 +16,7 @@
 - Fonctions communes figées à J2 : `load_rehab26`, `clean`, `normalize`, `joint_angle`, `participant_split`.
 - MLflow : expériences `squat-classifier` et `arm-abduction-classifier`, alias `production`, métriques obligatoires `f1_macro`, `recall_incorrect`, `rep_count_mae` (+ `f1_<CODE>`), tags `owner`, `dataset`, `split`.
 - Évaluation toujours par participant (GroupKFold).
-- Serveur MLflow lu dans `MLFLOW_TRACKING_URI` : conteneur local (Plan 1) ou MLflow hébergé par DagsHub (Plan 2).
+- Serveur MLflow lu dans `MLFLOW_TRACKING_URI` : conteneur `mlflow` du Compose au Sprint 1, MLflow hébergé par DagsHub à partir du Sprint 2 (identifiants dans `MLFLOW_TRACKING_USERNAME` / `MLFLOW_TRACKING_PASSWORD`).
 
 ## Historique
 

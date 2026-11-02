@@ -16,8 +16,8 @@ coach-kine/
 ├── backend/     API FastAPI + PostgreSQL                                  (M4)
 ├── frontend/    interface Next.js (TypeScript, Tailwind), 3 espaces        (M5)
 ├── data/        catalogues de messages, vérité terrain (petits CSV)       (M2, M3)
-├── n8n/         workflows d'automatisation                                (M1)
-├── infra/       Dockerfiles                                               (M1)
+├── infra/       Dockerfiles, organisation du déploiement                  (M1)
+├── n8n/         workflows d'automatisation (en réserve)                   (M1)
 ├── docs/        communication d'équipe : contexte, contrats, journaux, décisions, sprints
 └── docker-compose.yml, .github/ (CI, CODEOWNERS)                          (M1)
 ```
@@ -35,7 +35,7 @@ Résumé :
 python -m venv .venv && source .venv/bin/activate     # Windows : .venv\Scripts\activate
 pip install -e "./contracts[dev]"
 pytest                                                 # tests de contrat
-cp .env.example .env && docker compose up              # PostgreSQL, MLflow, n8n
+cp .env.example .env && docker compose up              # PostgreSQL, MLflow
 
 # Frontend (Node 22)
 cd frontend && npm install && cp .env.example .env.local && npm run dev   # http://localhost:3000, mode mock
@@ -43,9 +43,10 @@ cd frontend && npm install && cp .env.example .env.local && npm run dev   # http
 
 ## Déploiement
 
-**Pas encore décidé** : deux plans sont à discuter (décision à J10), détaillés dans [infra/README.md](infra/README.md).
-Plan 1 : une VM avec ce même Docker Compose. Plan 2 : Vercel, Hugging Face Spaces, Supabase, DagsHub.
-Le code ne doit dépendre d'aucun des deux : configuration par `.env`, stockage et IA réglables.
+Plateformes gratuites (décision 0006) : **Vercel** (Next.js), **Space Hugging Face** (FastAPI + IA),
+**Supabase** (PostgreSQL + vidéos), **DagsHub** (MLflow), **GitHub Actions** (déploiement continu).
+Éléments, responsables, secrets et calendrier : [infra/README.md](infra/README.md). Premier déploiement à J18 ;
+d'ici là, tout tourne en local. Le code ne change pas : seules les variables d'environnement changent.
 
 ## Règles d'équipe
 
