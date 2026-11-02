@@ -1,0 +1,31 @@
+{
+  "name": "coach-kine-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Interface Next.js du Coach de kinésithérapie à domicile (propriétaire : M5)",
+  "scripts": {
+    "sync": "node scripts/sync-contracts.mjs && npm run gen:types",
+    "gen:types": "json2ts -i ../contracts/schemas/coach_contracts.schema.json -o src/types/contracts.ts --unreachableDefinitions --additionalProperties false --bannerComment \"/* Généré depuis contracts/schemas : ne pas modifier, lancer npm run gen:types */\"",
+    "predev": "npm run sync",
+    "dev": "next dev",
+    "prebuild": "npm run sync",
+    "build": "next build",
+    "start": "next start",
+    "pretypecheck": "npm run sync",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "^16.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "json-schema-to-typescript": "^15.0.0",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.6.0"
+  }
+}

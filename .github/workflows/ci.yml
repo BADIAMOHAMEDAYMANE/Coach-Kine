@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    name: Qualité (Ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install ruff
+      - run: ruff check .
+
+  contracts:
+    name: Tests de contrat
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -e "contracts[dev]"
+      - run: pytest contracts/tests
+
+  frontend:
+    name: Frontend (types, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Les types TypeScript suivent les contrats
+        run: git diff --exit-code src/types/contracts.ts
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_MOCK: "1"
+
+  # Chaque bloc Python ajoute ici son job de tests (backend, ai) au Sprint 1.
+
+  journal:
+    name: Journal mis à jour
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Une pull request qui modifie du code doit mettre à jour docs/journal/
+        run: |
+          changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          echo "$changed"
+          code=$(echo "$changed" | grep -v '^docs/' | grep -v '\.md$' || true)
+          journal=$(echo "$changed" | grep '^docs/journal/' || true)
+          if [ -n "$code" ] && [ -z "$journal" ]; then
+            echo "::error::Code modifié sans entrée dans docs/journal/Mx.md (voir docs/README.md)"
+            exit 1
+          fi

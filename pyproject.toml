@@ -1,0 +1,14 @@
+# Configuration des outils communs du dépôt (chaque bloc a ses propres dépendances)
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["coach_contracts", "ai"]
+
+[tool.pytest.ini_options]
+testpaths = ["contracts/tests"]

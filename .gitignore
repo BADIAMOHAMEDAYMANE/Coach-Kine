@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Secrets et configuration locale
+.env
+.env.local
+.env.*.local
+
+# Données lourdes : hors du dépôt (../datasets/)
+datasets/
+data/videos/
+storage/
+*.mp4
+*.mov
+*.npy
+*.zip
+
+# MLflow local
+mlruns/
+mlartifacts/
+
+# Frontend Next.js (src/mocks/ est recopié depuis contracts/examples/ à chaque build)
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+frontend/src/mocks/
+
+# Divers
+.DS_Store
+Thumbs.db

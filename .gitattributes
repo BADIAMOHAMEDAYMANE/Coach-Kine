@@ -1,0 +1,10 @@
+# Fins de ligne LF pour tous les fichiers texte, quel que soit le système (Windows, macOS, Linux)
+* text=auto eol=lf
+
+# Fichiers binaires : jamais convertis
+*.png binary
+*.jpg binary
+*.ico binary
+*.pdf binary
+*.docx binary
+*.pptx binary

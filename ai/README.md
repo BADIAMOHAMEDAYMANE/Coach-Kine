@@ -1,0 +1,18 @@
+# Bloc IA
+
+| Fichier | Propriétaire | Rôle |
+|---|---|---|
+| `core/analyze.py` | M3 | Point d'entrée `analyze(video_path, exercise) -> AnalysisResult` (contrat C4), registre d'exercices |
+| `stub.py` | M3 | Version factice de `analyze()` utilisée par le backend jusqu'au Sprint 3 |
+| `core/pose.py` | M2 | Vidéo → points clés MediaPipe au format C8 |
+| `core/toolkit.py` | M2 + M3 | Boîte à outils commune (C8) : chargement, nettoyage, angles, découpage par participant — **figée à J2** |
+| `exercises/squat.py` | M2 | Module squat |
+| `exercises/arm_abduction.py` | M3 | Module abduction du bras |
+| `overlay.py` | M2 | Vidéo annotée |
+| `training/squat/`, `training/arm_abduction/` | M2, M3 | Notebooks et scripts d'entraînement, suivis dans MLflow |
+
+**Données d'entraînement :** hors du dépôt, dans `../datasets/` (variable `KINE_DATASETS`).
+**Python :** 3.11 ou 3.12 (MediaPipe n'existe pas pour 3.13+). `pip install -r requirements.txt`.
+
+Ajouter un exercice = créer `exercises/<nom>.py`, le décorer avec `@register(Exercise.<NOM>)`,
+ajouter `data/catalogs/<nom>.csv`. Aucun autre fichier à modifier.

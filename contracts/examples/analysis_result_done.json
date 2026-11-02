@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "exercise": "squat",
+  "status": "done",
+  "model_version": "squat-classifier@1",
+  "fps": 30,
+  "duration_s": 24.5,
+  "repetitions": 3,
+  "correct": 2,
+  "reps": [
+    { "index": 1, "start_s": 1.2, "end_s": 4.0, "label": "correct", "errors": [], "key_angle_deg": 92.0 },
+    { "index": 2, "start_s": 5.1, "end_s": 7.9, "label": "incorrect", "errors": ["SHALLOW_SQUAT"], "key_angle_deg": 128.0 },
+    { "index": 3, "start_s": 9.0, "end_s": 11.8, "label": "correct", "errors": [], "key_angle_deg": 95.5 }
+  ],
+  "annotated_video": "videos/7f1c2a9e-1b6d-4e8a-9c3f-2d4b5a6c7e80/annotated.mp4",
+  "failure": null
+}

@@ -1,0 +1,16 @@
+[project]
+name = "coach-contracts"
+version = "1.0.0"
+description = "Contrats d'interface partagés (C1–C8) du projet Coach de kinésithérapie à domicile"
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2.6"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "numpy>=1.26"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["coach_contracts"]

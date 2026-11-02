@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "event": "usage.weekly_report",
+  "occurred_at": "2026-11-16T08:00:00Z",
+  "stats": {
+    "period_start": "2026-11-09",
+    "period_end": "2026-11-15",
+    "active_users": 3,
+    "videos_uploaded": 7,
+    "minutes_analyzed": 2.9,
+    "by_kine": [
+      { "kine_id": "9d8c7b6a-5e4f-4a3b-8c2d-1e0f9a8b7c6d", "patients": 2, "videos": 7 }
+    ],
+    "by_week": [
+      { "week_start": "2026-11-09", "videos": 7, "minutes_analyzed": 2.9 }
+    ]
+  }
+}

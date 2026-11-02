@@ -1,0 +1,50 @@
+# Propriétaire : M1. Démarrage : cp .env.example .env && docker compose up
+# Sprint 1 : services de base. Sprint 2 : ajout du backend et du frontend (sections commentées).
+# Sert au développement local et de plan B pour la démo, quel que soit le plan de déploiement
+# retenu à J10 (Plan 1 : VM avec ce même Compose + Caddy ; Plan 2 : Vercel, Hugging Face, Supabase…).
+
+services:
+  postgres:
+    image: postgres:16
+    env_file: .env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.16.2
+    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:///mlflow/mlflow.db --artifacts-destination /mlflow/artifacts
+    volumes:
+      - mlflow:/mlflow
+    ports:
+      - "5000:5000"
+
+  n8n:
+    image: n8nio/n8n:1.64.0
+    volumes:
+      - n8n:/home/node/.n8n
+      - ./n8n/workflows:/workflows
+    ports:
+      - "5678:5678"
+
+  # backend:
+  #   build: { context: ., dockerfile: infra/backend.Dockerfile }
+  #   env_file: .env
+  #   volumes: [storage:/storage]
+  #   depends_on: [postgres, mlflow]
+  #   ports: ["8000:8000"]
+
+  # frontend:
+  #   build:
+  #     context: .
+  #     dockerfile: infra/frontend.Dockerfile
+  #     args: { NEXT_PUBLIC_API_URL: "http://localhost:8000" }   # variable figée au build
+  #   depends_on: [backend]
+  #   ports: ["3000:3000"]
+
+volumes:
+  pgdata:
+  mlflow:
+  n8n:
+  storage:

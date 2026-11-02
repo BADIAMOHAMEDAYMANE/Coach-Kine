@@ -1,0 +1,6 @@
+code;exercise;message_fr;advice_fr;validated_by_kine
+LOW_ABDUCTION;arm_abduction;Le bras ne monte pas assez haut.;Levez le bras sur le côté jusqu'à l'horizontale ou au-delà si possible.;false
+ARM_FORWARD;arm_abduction;Le bras part vers l'avant au lieu du côté.;Levez le bras dans le plan du corps, sur le côté.;false
+BENT_ARM;arm_abduction;Le coude se plie pendant le mouvement.;Gardez le bras tendu du début à la fin.;false
+ELEVATED_SHOULDER;arm_abduction;L'épaule remonte vers l'oreille.;Gardez l'épaule basse et relâchée en levant le bras.;false
+HEAD_TO_SIDE;arm_abduction;La tête s'incline sur le côté.;Gardez la tête droite, le regard devant vous.;false

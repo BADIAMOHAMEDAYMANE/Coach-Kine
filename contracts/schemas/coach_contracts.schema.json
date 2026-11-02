@@ -1,0 +1,967 @@
+{
+  "$defs": {
+    "AnalysisCompleted": {
+      "description": "Workflow W1 : notifier le kiné qu'une analyse de son patient est terminée.",
+      "properties": {
+        "correct": {
+          "minimum": 0,
+          "title": "Correct",
+          "type": "integer"
+        },
+        "event": {
+          "const": "analysis.completed",
+          "default": "analysis.completed",
+          "title": "Event",
+          "type": "string"
+        },
+        "exercise": {
+          "$ref": "#/$defs/Exercise"
+        },
+        "kine_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kine Id"
+        },
+        "occurred_at": {
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        },
+        "patient_id": {
+          "format": "uuid",
+          "title": "Patient Id",
+          "type": "string"
+        },
+        "repetitions": {
+          "minimum": 0,
+          "title": "Repetitions",
+          "type": "integer"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "done",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "video_id": {
+          "format": "uuid",
+          "title": "Video Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "occurred_at",
+        "video_id",
+        "patient_id",
+        "exercise",
+        "status",
+        "repetitions",
+        "correct"
+      ],
+      "title": "AnalysisCompleted",
+      "type": "object"
+    },
+    "AnalysisFailure": {
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/FailureCode"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "detail"
+      ],
+      "title": "AnalysisFailure",
+      "type": "object"
+    },
+    "AnalysisResult": {
+      "properties": {
+        "annotated_video": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Chemin relatif au stockage vidéo",
+          "title": "Annotated Video"
+        },
+        "correct": {
+          "minimum": 0,
+          "title": "Correct",
+          "type": "integer"
+        },
+        "duration_s": {
+          "minimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "exercise": {
+          "$ref": "#/$defs/Exercise"
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnalysisFailure"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fps": {
+          "exclusiveMinimum": 0,
+          "title": "Fps",
+          "type": "number"
+        },
+        "model_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "<modèle MLflow>@<version>, ex. squat-classifier@3",
+          "title": "Model Version"
+        },
+        "repetitions": {
+          "minimum": 0,
+          "title": "Repetitions",
+          "type": "integer"
+        },
+        "reps": {
+          "items": {
+            "$ref": "#/$defs/Repetition"
+          },
+          "title": "Reps",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "done",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "exercise",
+        "status",
+        "fps",
+        "duration_s",
+        "repetitions",
+        "correct"
+      ],
+      "title": "AnalysisResult",
+      "type": "object"
+    },
+    "ApiError": {
+      "description": "Format unique de toutes les erreurs HTTP (4xx, 5xx).",
+      "properties": {
+        "code": {
+          "description": "ex. NOT_FOUND, FORBIDDEN, VALIDATION_ERROR",
+          "title": "Code",
+          "type": "string"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "detail"
+      ],
+      "title": "ApiError",
+      "type": "object"
+    },
+    "CatalogEntry": {
+      "properties": {
+        "advice_fr": {
+          "description": "Comment corriger, en une phrase",
+          "minLength": 1,
+          "title": "Advice Fr",
+          "type": "string"
+        },
+        "code": {
+          "pattern": "^[A-Z][A-Z0-9_]*$",
+          "title": "Code",
+          "type": "string"
+        },
+        "exercise": {
+          "$ref": "#/$defs/Exercise"
+        },
+        "message_fr": {
+          "description": "Ce qui ne va pas, en une phrase",
+          "minLength": 1,
+          "title": "Message Fr",
+          "type": "string"
+        },
+        "validated_by_kine": {
+          "default": false,
+          "title": "Validated By Kine",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "exercise",
+        "message_fr",
+        "advice_fr"
+      ],
+      "title": "CatalogEntry",
+      "type": "object"
+    },
+    "CommentIn": {
+      "properties": {
+        "text": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "CommentIn",
+      "type": "object"
+    },
+    "CommentOut": {
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "kine_id": {
+          "format": "uuid",
+          "title": "Kine Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "video_id": {
+          "format": "uuid",
+          "title": "Video Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "video_id",
+        "kine_id",
+        "text",
+        "created_at"
+      ],
+      "title": "CommentOut",
+      "type": "object"
+    },
+    "Exercise": {
+      "enum": [
+        "squat",
+        "arm_abduction"
+      ],
+      "title": "Exercise",
+      "type": "string"
+    },
+    "FailureCode": {
+      "enum": [
+        "NO_PERSON_DETECTED",
+        "LOW_VISIBILITY",
+        "VIDEO_TOO_LONG",
+        "UNSUPPORTED_FORMAT",
+        "INTERNAL_ERROR"
+      ],
+      "title": "FailureCode",
+      "type": "string"
+    },
+    "Feedback": {
+      "description": "Message du catalogue C5 associé à une erreur d'une répétition.",
+      "properties": {
+        "advice_fr": {
+          "title": "Advice Fr",
+          "type": "string"
+        },
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message_fr": {
+          "title": "Message Fr",
+          "type": "string"
+        },
+        "rep_index": {
+          "minimum": 1,
+          "title": "Rep Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rep_index",
+        "code",
+        "message_fr",
+        "advice_fr"
+      ],
+      "title": "Feedback",
+      "type": "object"
+    },
+    "KineUsage": {
+      "properties": {
+        "kine_id": {
+          "format": "uuid",
+          "title": "Kine Id",
+          "type": "string"
+        },
+        "patients": {
+          "minimum": 0,
+          "title": "Patients",
+          "type": "integer"
+        },
+        "videos": {
+          "minimum": 0,
+          "title": "Videos",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kine_id",
+        "patients",
+        "videos"
+      ],
+      "title": "KineUsage",
+      "type": "object"
+    },
+    "LoginRequest": {
+      "properties": {
+        "email": {
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+          "title": "Email",
+          "type": "string"
+        },
+        "password": {
+          "minLength": 8,
+          "title": "Password",
+          "type": "string"
+        }
+      },
+      "required": [
+        "email",
+        "password"
+      ],
+      "title": "LoginRequest",
+      "type": "object"
+    },
+    "PatientCreate": {
+      "description": "Le kiné ajoute un patient par e-mail.",
+      "properties": {
+        "email": {
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+          "title": "Email",
+          "type": "string"
+        },
+        "full_name": {
+          "minLength": 1,
+          "title": "Full Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "email",
+        "full_name"
+      ],
+      "title": "PatientCreate",
+      "type": "object"
+    },
+    "Program": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ProgramItem"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "patient_id": {
+          "format": "uuid",
+          "title": "Patient Id",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "patient_id",
+        "items",
+        "updated_at"
+      ],
+      "title": "Program",
+      "type": "object"
+    },
+    "ProgramItem": {
+      "properties": {
+        "exercise": {
+          "$ref": "#/$defs/Exercise"
+        },
+        "frequency_per_week": {
+          "maximum": 14,
+          "minimum": 1,
+          "title": "Frequency Per Week",
+          "type": "integer"
+        },
+        "instructions": {
+          "default": "",
+          "title": "Instructions",
+          "type": "string"
+        },
+        "reps": {
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Reps",
+          "type": "integer"
+        },
+        "sets": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Sets",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "exercise",
+        "sets",
+        "reps",
+        "frequency_per_week"
+      ],
+      "title": "ProgramItem",
+      "type": "object"
+    },
+    "RepLabel": {
+      "enum": [
+        "correct",
+        "incorrect"
+      ],
+      "title": "RepLabel",
+      "type": "string"
+    },
+    "Repetition": {
+      "properties": {
+        "end_s": {
+          "exclusiveMinimum": 0,
+          "title": "End S",
+          "type": "number"
+        },
+        "errors": {
+          "description": "Codes du catalogue C5 de l'exercice",
+          "items": {
+            "type": "string"
+          },
+          "title": "Errors",
+          "type": "array"
+        },
+        "index": {
+          "minimum": 1,
+          "title": "Index",
+          "type": "integer"
+        },
+        "key_angle_deg": {
+          "anyOf": [
+            {
+              "maximum": 180,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Angle principal à l'instant clé",
+          "title": "Key Angle Deg"
+        },
+        "label": {
+          "$ref": "#/$defs/RepLabel"
+        },
+        "start_s": {
+          "minimum": 0,
+          "title": "Start S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "index",
+        "start_s",
+        "end_s",
+        "label"
+      ],
+      "title": "Repetition",
+      "type": "object"
+    },
+    "Role": {
+      "enum": [
+        "patient",
+        "kine",
+        "admin"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "SeedData": {
+      "properties": {
+        "links": {
+          "items": {
+            "$ref": "#/$defs/SeedLink"
+          },
+          "title": "Links",
+          "type": "array"
+        },
+        "programs": {
+          "items": {
+            "$ref": "#/$defs/SeedProgram"
+          },
+          "title": "Programs",
+          "type": "array"
+        },
+        "users": {
+          "items": {
+            "$ref": "#/$defs/SeedUser"
+          },
+          "title": "Users",
+          "type": "array"
+        }
+      },
+      "required": [
+        "users"
+      ],
+      "title": "SeedData",
+      "type": "object"
+    },
+    "SeedLink": {
+      "properties": {
+        "kine_id": {
+          "format": "uuid",
+          "title": "Kine Id",
+          "type": "string"
+        },
+        "patient_id": {
+          "format": "uuid",
+          "title": "Patient Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "patient_id",
+        "kine_id"
+      ],
+      "title": "SeedLink",
+      "type": "object"
+    },
+    "SeedProgram": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ProgramItem"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "patient_id": {
+          "format": "uuid",
+          "title": "Patient Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "patient_id",
+        "items"
+      ],
+      "title": "SeedProgram",
+      "type": "object"
+    },
+    "SeedUser": {
+      "properties": {
+        "email": {
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+          "title": "Email",
+          "type": "string"
+        },
+        "full_name": {
+          "title": "Full Name",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "password": {
+          "minLength": 8,
+          "title": "Password",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "password",
+        "full_name",
+        "role"
+      ],
+      "title": "SeedUser",
+      "type": "object"
+    },
+    "Status": {
+      "description": "Statut d'une vidéo et de son analyse.",
+      "enum": [
+        "pending",
+        "processing",
+        "done",
+        "failed"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "TokenResponse": {
+      "properties": {
+        "access_token": {
+          "title": "Access Token",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "token_type": {
+          "default": "bearer",
+          "title": "Token Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "access_token",
+        "role"
+      ],
+      "title": "TokenResponse",
+      "type": "object"
+    },
+    "UsageStats": {
+      "description": "Aucun contenu : ni vidéo, ni résultat, ni commentaire, ni nom de patient.",
+      "properties": {
+        "active_users": {
+          "minimum": 0,
+          "title": "Active Users",
+          "type": "integer"
+        },
+        "by_kine": {
+          "items": {
+            "$ref": "#/$defs/KineUsage"
+          },
+          "title": "By Kine",
+          "type": "array"
+        },
+        "by_week": {
+          "items": {
+            "$ref": "#/$defs/WeekUsage"
+          },
+          "title": "By Week",
+          "type": "array"
+        },
+        "minutes_analyzed": {
+          "minimum": 0,
+          "title": "Minutes Analyzed",
+          "type": "number"
+        },
+        "period_end": {
+          "format": "date",
+          "title": "Period End",
+          "type": "string"
+        },
+        "period_start": {
+          "format": "date",
+          "title": "Period Start",
+          "type": "string"
+        },
+        "videos_uploaded": {
+          "minimum": 0,
+          "title": "Videos Uploaded",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "period_start",
+        "period_end",
+        "active_users",
+        "videos_uploaded",
+        "minutes_analyzed"
+      ],
+      "title": "UsageStats",
+      "type": "object"
+    },
+    "UserOut": {
+      "properties": {
+        "active": {
+          "default": true,
+          "title": "Active",
+          "type": "boolean"
+        },
+        "email": {
+          "title": "Email",
+          "type": "string"
+        },
+        "full_name": {
+          "title": "Full Name",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "full_name",
+        "role"
+      ],
+      "title": "UserOut",
+      "type": "object"
+    },
+    "VideoDetail": {
+      "properties": {
+        "analysis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnalysisResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "annotated_video_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Annotated Video Url"
+        },
+        "comments": {
+          "items": {
+            "$ref": "#/$defs/CommentOut"
+          },
+          "title": "Comments",
+          "type": "array"
+        },
+        "duration_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration S"
+        },
+        "exercise": {
+          "$ref": "#/$defs/Exercise"
+        },
+        "feedback": {
+          "items": {
+            "$ref": "#/$defs/Feedback"
+          },
+          "title": "Feedback",
+          "type": "array"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "patient_id": {
+          "format": "uuid",
+          "title": "Patient Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "uploaded_at": {
+          "format": "date-time",
+          "title": "Uploaded At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "patient_id",
+        "exercise",
+        "status",
+        "uploaded_at"
+      ],
+      "title": "VideoDetail",
+      "type": "object"
+    },
+    "VideoOut": {
+      "properties": {
+        "duration_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration S"
+        },
+        "exercise": {
+          "$ref": "#/$defs/Exercise"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "patient_id": {
+          "format": "uuid",
+          "title": "Patient Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "uploaded_at": {
+          "format": "date-time",
+          "title": "Uploaded At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "patient_id",
+        "exercise",
+        "status",
+        "uploaded_at"
+      ],
+      "title": "VideoOut",
+      "type": "object"
+    },
+    "WeekUsage": {
+      "properties": {
+        "minutes_analyzed": {
+          "minimum": 0,
+          "title": "Minutes Analyzed",
+          "type": "number"
+        },
+        "videos": {
+          "minimum": 0,
+          "title": "Videos",
+          "type": "integer"
+        },
+        "week_start": {
+          "format": "date",
+          "title": "Week Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "week_start",
+        "videos",
+        "minutes_analyzed"
+      ],
+      "title": "WeekUsage",
+      "type": "object"
+    },
+    "WeeklyUsageReport": {
+      "description": "Workflow W2 : rapport d'usage hebdomadaire envoyé aux administrateurs.",
+      "properties": {
+        "event": {
+          "const": "usage.weekly_report",
+          "default": "usage.weekly_report",
+          "title": "Event",
+          "type": "string"
+        },
+        "occurred_at": {
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "stats": {
+          "$ref": "#/$defs/UsageStats"
+        }
+      },
+      "required": [
+        "occurred_at",
+        "stats"
+      ],
+      "title": "WeeklyUsageReport",
+      "type": "object"
+    }
+  },
+  "title": "CoachContracts"
+}

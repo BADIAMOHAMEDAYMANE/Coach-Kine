@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "exercise": "arm_abduction",
+  "status": "failed",
+  "model_version": null,
+  "fps": 30,
+  "duration_s": 12.0,
+  "repetitions": 0,
+  "correct": 0,
+  "reps": [],
+  "annotated_video": null,
+  "failure": { "code": "NO_PERSON_DETECTED", "detail": "Aucune personne détectée sur 92 % des images." }
+}

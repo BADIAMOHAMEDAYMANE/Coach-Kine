@@ -1,0 +1,26 @@
+{
+  "users": [
+    { "id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "email": "admin@demo.local", "password": "demo-admin-2026", "full_name": "Admin Démo", "role": "admin" },
+    { "id": "9d8c7b6a-5e4f-4a3b-8c2d-1e0f9a8b7c6d", "email": "kine@demo.local", "password": "demo-kine-2026", "full_name": "Kiné Démo", "role": "kine" },
+    { "id": "3b2e7c10-5f4a-4c1d-8e9b-a1b2c3d4e5f6", "email": "patient1@demo.local", "password": "demo-patient-2026", "full_name": "Patient Un", "role": "patient" },
+    { "id": "5c6d7e8f-9a0b-4c1d-9e2f-3a4b5c6d7e8f", "email": "patient2@demo.local", "password": "demo-patient-2026", "full_name": "Patient Deux", "role": "patient" }
+  ],
+  "links": [
+    { "patient_id": "3b2e7c10-5f4a-4c1d-8e9b-a1b2c3d4e5f6", "kine_id": "9d8c7b6a-5e4f-4a3b-8c2d-1e0f9a8b7c6d" },
+    { "patient_id": "5c6d7e8f-9a0b-4c1d-9e2f-3a4b5c6d7e8f", "kine_id": "9d8c7b6a-5e4f-4a3b-8c2d-1e0f9a8b7c6d" }
+  ],
+  "programs": [
+    {
+      "patient_id": "3b2e7c10-5f4a-4c1d-8e9b-a1b2c3d4e5f6",
+      "items": [
+        { "exercise": "squat", "sets": 3, "reps": 10, "frequency_per_week": 3, "instructions": "Dos droit, talons au sol." }
+      ]
+    },
+    {
+      "patient_id": "5c6d7e8f-9a0b-4c1d-9e2f-3a4b5c6d7e8f",
+      "items": [
+        { "exercise": "arm_abduction", "sets": 3, "reps": 12, "frequency_per_week": 4, "instructions": "Bras tendu, épaule basse." }
+      ]
+    }
+  ]
+}

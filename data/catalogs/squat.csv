@@ -1,0 +1,6 @@
+code;exercise;message_fr;advice_fr;validated_by_kine
+SHALLOW_SQUAT;squat;Le squat n'est pas assez profond.;Descendez jusqu'à ce que vos cuisses soient presque parallèles au sol.;false
+KNEES_INSIDE;squat;Les genoux rentrent vers l'intérieur.;Poussez les genoux vers l'extérieur, dans l'axe des pieds.;false
+KNEES_FORWARD;squat;Les genoux dépassent trop la pointe des pieds.;Reculez les hanches comme pour vous asseoir sur une chaise.;false
+LIFTED_HEELS;squat;Les talons se soulèvent.;Gardez tout le pied à plat et le poids sur les talons.;false
+TORSO_TO_SIDE;squat;Le buste penche sur le côté.;Répartissez le poids sur les deux jambes et gardez le buste droit.;false
