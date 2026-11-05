@@ -3,45 +3,45 @@
 # Règle : la dernière ligne qui correspond l'emporte.
 
 # Par défaut : chef de projet
-*                                   @m1-github
+*                                   @BADIAMOHAMEDAYMANE
 
 # Infrastructure, CI, automatisations
-/.github/                           @m1-github
-/docker-compose.yml                 @m1-github
-/infra/                             @m1-github
-/n8n/                               @m1-github
+/.github/                           @BADIAMOHAMEDAYMANE
+/docker-compose.yml                 @BADIAMOHAMEDAYMANE
+/infra/                             @BADIAMOHAMEDAYMANE
+/n8n/                               @BADIAMOHAMEDAYMANE
 
 # Blocs applicatifs
-/backend/                           @m4-github
-/frontend/                          @m5-github
+/backend/                           @younesmach04v2
+/frontend/                          @Othmanno
 
 # IA : un propriétaire par fichier
-/ai/core/pose.py                    @m2-github
-/ai/exercises/squat.py              @m2-github
-/ai/overlay.py                      @m2-github
-/ai/training/squat/                 @m2-github
-/ai/core/analyze.py                 @m3-github
-/ai/stub.py                         @m3-github
-/ai/exercises/arm_abduction.py      @m3-github
-/ai/training/arm_abduction/         @m3-github
-/ai/core/toolkit.py                 @m2-github @m3-github
+/ai/core/pose.py                    @AchrafAbderrazik
+/ai/exercises/squat.py              @AchrafAbderrazik
+/ai/overlay.py                      @AchrafAbderrazik
+/ai/training/squat/                 @AchrafAbderrazik
+/ai/core/analyze.py                 @Adil-Bouhoum
+/ai/stub.py                         @Adil-Bouhoum
+/ai/exercises/arm_abduction.py      @Adil-Bouhoum
+/ai/training/arm_abduction/         @Adil-Bouhoum
+/ai/core/toolkit.py                 @AchrafAbderrazik @Adil-Bouhoum
 
 # Contrats : propriétaire + tous les consommateurs (matrice P/U)
-/contracts/                                             @m1-github @m2-github @m3-github @m4-github @m5-github
-/contracts/coach_contracts/api.py                       @m4-github @m5-github @m1-github
-/contracts/coach_contracts/analysis.py                  @m3-github @m2-github @m4-github @m5-github
-/contracts/coach_contracts/catalog.py                   @m2-github @m3-github @m4-github
-/contracts/coach_contracts/webhook.py                   @m1-github @m4-github
-/contracts/coach_contracts/seed.py                      @m5-github @m4-github @m1-github
-/contracts/coach_contracts/keypoints.py                 @m2-github @m3-github
-/contracts/coach_contracts/mlflow_conventions.py        @m2-github @m3-github
-/data/catalogs/squat.csv                                @m2-github @m4-github
-/data/catalogs/arm_abduction.csv                        @m3-github @m4-github
+/contracts/                                             @BADIAMOHAMEDAYMANE @AchrafAbderrazik @Adil-Bouhoum @younesmach04v2 @Othmanno
+/contracts/coach_contracts/api.py                       @younesmach04v2 @Othmanno @BADIAMOHAMEDAYMANE
+/contracts/coach_contracts/analysis.py                  @Adil-Bouhoum @AchrafAbderrazik @younesmach04v2 @Othmanno
+/contracts/coach_contracts/catalog.py                   @AchrafAbderrazik @Adil-Bouhoum @younesmach04v2
+/contracts/coach_contracts/webhook.py                   @BADIAMOHAMEDAYMANE @younesmach04v2
+/contracts/coach_contracts/seed.py                      @Othmanno @younesmach04v2 @BADIAMOHAMEDAYMANE
+/contracts/coach_contracts/keypoints.py                 @AchrafAbderrazik @Adil-Bouhoum
+/contracts/coach_contracts/mlflow_conventions.py        @AchrafAbderrazik @Adil-Bouhoum
+/data/catalogs/squat.csv                                @AchrafAbderrazik @younesmach04v2
+/data/catalogs/arm_abduction.csv                        @Adil-Bouhoum @younesmach04v2
 
 # Documentation : chacun son journal, le reste est commun
-/docs/                              @m1-github
-/docs/journal/M1.md                 @m1-github
-/docs/journal/M2.md                 @m2-github
-/docs/journal/M3.md                 @m3-github
-/docs/journal/M4.md                 @m4-github
-/docs/journal/M5.md                 @m5-github
+/docs/                              @BADIAMOHAMEDAYMANE
+/docs/journal/M1.md                 @BADIAMOHAMEDAYMANE
+/docs/journal/M2.md                 @AchrafAbderrazik
+/docs/journal/M3.md                 @Adil-Bouhoum
+/docs/journal/M4.md                 @younesmach04v2
+/docs/journal/M5.md                 @Othmanno
