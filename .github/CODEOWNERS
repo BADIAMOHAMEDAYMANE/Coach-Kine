@@ -16,32 +16,32 @@
 /frontend/                          @Othmanno
 
 # IA : un propriétaire par fichier
-/ai/core/pose.py                    @AchrafAbderrazik
-/ai/exercises/squat.py              @AchrafAbderrazik
-/ai/overlay.py                      @AchrafAbderrazik
-/ai/training/squat/                 @AchrafAbderrazik
-/ai/core/analyze.py                 @Adil-Bouhoum
-/ai/stub.py                         @Adil-Bouhoum
-/ai/exercises/arm_abduction.py      @Adil-Bouhoum
-/ai/training/arm_abduction/         @Adil-Bouhoum
-/ai/core/toolkit.py                 @AchrafAbderrazik @Adil-Bouhoum
+/ai/core/pose.py                    @Adil-Bouhoum
+/ai/exercises/squat.py              @Adil-Bouhoum
+/ai/overlay.py                      @Adil-Bouhoum
+/ai/training/squat/                 @Adil-Bouhoum
+/ai/core/analyze.py                 @AchrafAbderrazik
+/ai/stub.py                         @AchrafAbderrazik
+/ai/exercises/arm_abduction.py      @AchrafAbderrazik
+/ai/training/arm_abduction/         @AchrafAbderrazik
+/ai/core/toolkit.py                 @Adil-Bouhoum @AchrafAbderrazik
 
 # Contrats : propriétaire + tous les consommateurs (matrice P/U)
-/contracts/                                             @BADIAMOHAMEDAYMANE @AchrafAbderrazik @Adil-Bouhoum @younesmach04v2 @Othmanno
+/contracts/                                             @BADIAMOHAMEDAYMANE @Adil-Bouhoum @AchrafAbderrazik @younesmach04v2 @Othmanno
 /contracts/coach_contracts/api.py                       @younesmach04v2 @Othmanno @BADIAMOHAMEDAYMANE
-/contracts/coach_contracts/analysis.py                  @Adil-Bouhoum @AchrafAbderrazik @younesmach04v2 @Othmanno
-/contracts/coach_contracts/catalog.py                   @AchrafAbderrazik @Adil-Bouhoum @younesmach04v2
+/contracts/coach_contracts/analysis.py                  @AchrafAbderrazik @Adil-Bouhoum @younesmach04v2 @Othmanno
+/contracts/coach_contracts/catalog.py                   @Adil-Bouhoum @AchrafAbderrazik @younesmach04v2
 /contracts/coach_contracts/webhook.py                   @BADIAMOHAMEDAYMANE @younesmach04v2
 /contracts/coach_contracts/seed.py                      @Othmanno @younesmach04v2 @BADIAMOHAMEDAYMANE
-/contracts/coach_contracts/keypoints.py                 @AchrafAbderrazik @Adil-Bouhoum
-/contracts/coach_contracts/mlflow_conventions.py        @AchrafAbderrazik @Adil-Bouhoum
-/data/catalogs/squat.csv                                @AchrafAbderrazik @younesmach04v2
-/data/catalogs/arm_abduction.csv                        @Adil-Bouhoum @younesmach04v2
+/contracts/coach_contracts/keypoints.py                 @Adil-Bouhoum @AchrafAbderrazik
+/contracts/coach_contracts/mlflow_conventions.py        @Adil-Bouhoum @AchrafAbderrazik
+/data/catalogs/squat.csv                                @Adil-Bouhoum @younesmach04v2
+/data/catalogs/arm_abduction.csv                        @AchrafAbderrazik @younesmach04v2
 
 # Documentation : chacun son journal, le reste est commun
 /docs/                              @BADIAMOHAMEDAYMANE
 /docs/journal/M1.md                 @BADIAMOHAMEDAYMANE
-/docs/journal/M2.md                 @AchrafAbderrazik
-/docs/journal/M3.md                 @Adil-Bouhoum
+/docs/journal/M2.md                 @Adil-Bouhoum
+/docs/journal/M3.md                 @AchrafAbderrazik
 /docs/journal/M4.md                 @younesmach04v2
 /docs/journal/M5.md                 @Othmanno
