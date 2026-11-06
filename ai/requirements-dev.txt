@@ -1,0 +1,6 @@
+# Outils de développement du bloc IA (poste local uniquement, pas dans l'image Docker du serveur)
+# Installation : pip install -r ai/requirements-dev.txt
+jupyter>=1.0
+nbconvert>=7.0
+ipykernel>=6.0
+matplotlib>=3.8
