@@ -16,6 +16,9 @@
 - Visibilité dans [0, 1] (probabilité estimée par MediaPipe).
 - Image sans personne détectée = NaN partout, **jamais 0** (vérifié par `validate_keypoints`).
 - Fonctions communes figées à J2 : `load_rehab26`, `clean`, `normalize`, `joint_angle`, `participant_split`.
+- `load_rehab26(exercise, datasets_dir, space="world")` renvoie `(séquences, répétitions)` : une séquence C8 par personne
+  et par caméra ; une ligne de répétitions par répétition et par caméra, colonnes `seq` (position de la séquence),
+  `person`, `cam`, `view` (orientation en °), `rep`, `start`, `end` (images, incluses), `label`, `errors` (codes C5).
 - MLflow : expériences `squat-classifier` et `arm-abduction-classifier`, alias `production`, métriques obligatoires `f1_macro`, `recall_incorrect`, `rep_count_mae` (+ `f1_<CODE>`), tags `owner`, `dataset`, `split`.
 - Évaluation toujours par participant (GroupKFold).
 - Serveur MLflow lu dans `MLFLOW_TRACKING_URI` : conteneur `mlflow` du Compose au Sprint 1, MLflow hébergé par DagsHub à partir du Sprint 2 (identifiants dans `MLFLOW_TRACKING_USERNAME` / `MLFLOW_TRACKING_PASSWORD`).
