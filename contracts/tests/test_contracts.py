@@ -116,3 +116,22 @@ def test_keypoints_contract():
         validate_keypoints(good[:, :17])
     with pytest.raises(ValueError):
         validate_keypoints(good.astype(np.float64))
+
+
+def test_keypoints_contract_real_data_cases():
+    # Cas rencontrés dans les vraies données (M2.2) : REHAB26 et MediaPipe
+    points = np.random.default_rng(1).random((10, NUM_LANDMARKS, 4), dtype=np.float32)
+
+    off_frame = points.copy()
+    off_frame[2, 15, :2] = (-0.4, 1.8)  # poignet hors du cadre : coordonnées image hors de [0, 1], autorisé
+    validate_keypoints(off_frame, space="image")
+
+    all_missing = np.full((5, NUM_LANDMARKS, 4), np.nan, dtype=np.float32)  # personne jamais détectée
+    validate_keypoints(all_missing)
+
+    bad_visibility = points.copy()
+    bad_visibility[0, 0, 3] = 1.5  # la visibilité est une probabilité
+    with pytest.raises(ValueError):
+        validate_keypoints(bad_visibility)
+    with pytest.raises(ValueError):
+        validate_keypoints(points, space="pixels")  # seuls "image" et "world" existent
