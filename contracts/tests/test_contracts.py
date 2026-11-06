@@ -16,12 +16,14 @@ from coach_contracts.api import VideoDetail
 from coach_contracts.catalog import load_catalog
 from coach_contracts.conventions import Exercise
 from coach_contracts.keypoints import NUM_LANDMARKS, validate_keypoints
+from coach_contracts.mlflow_conventions import REGISTERED_MODEL
 from coach_contracts.seed import SeedData
 from coach_contracts.webhook import AnalysisCompleted, WeeklyUsageReport
 
 CONTRACTS = Path(__file__).resolve().parents[1]
 EXAMPLES = CONTRACTS / "examples"
 CATALOGS = CONTRACTS.parent / "data" / "catalogs"
+DONE_EXAMPLES = sorted(p.name for p in EXAMPLES.glob("analysis_result_done*.json"))
 
 
 def load(name):
@@ -30,6 +32,7 @@ def load(name):
 
 @pytest.mark.parametrize("name, model", [
     ("analysis_result_done.json", AnalysisResult),
+    ("analysis_result_done_arm_abduction.json", AnalysisResult),
     ("analysis_result_failed.json", AnalysisResult),
     ("video_detail.json", VideoDetail),
     ("webhook_analysis_completed.json", AnalysisCompleted),
@@ -55,6 +58,21 @@ def test_example_error_codes_exist_in_catalog():
 
     detail = VideoDetail.model_validate(load("video_detail.json"))
     assert {f.code for f in detail.feedback} <= catalog.keys()
+
+
+def test_done_example_for_each_exercise():
+    # Le stub (ai/stub.py) renvoie, pour chaque exercice, son exemple d'analyse réussie
+    exercises = {AnalysisResult.model_validate(load(name)).exercise for name in DONE_EXAMPLES}
+    assert exercises == set(Exercise)
+
+
+@pytest.mark.parametrize("name", DONE_EXAMPLES)
+def test_done_example_matches_its_exercise(name):
+    # Codes du catalogue de l'exercice, modèle MLflow de l'exercice (C5, C8)
+    result = AnalysisResult.model_validate(load(name))
+    catalog = load_catalog(CATALOGS / f"{result.exercise.value}.csv")
+    assert {code for rep in result.reps for code in rep.errors} <= catalog.keys()
+    assert result.model_version.startswith(f"{REGISTERED_MODEL[result.exercise]}@")
 
 
 def test_incorrect_rep_requires_error_code():

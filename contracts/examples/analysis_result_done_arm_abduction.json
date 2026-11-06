@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "exercise": "arm_abduction",
+  "status": "done",
+  "model_version": "arm-abduction-classifier@1",
+  "fps": 30,
+  "duration_s": 21.0,
+  "repetitions": 4,
+  "correct": 2,
+  "reps": [
+    { "index": 1, "start_s": 1.0, "end_s": 4.2, "label": "correct", "errors": [], "key_angle_deg": 156.0 },
+    { "index": 2, "start_s": 5.0, "end_s": 8.4, "label": "incorrect", "errors": ["LOW_ABDUCTION"], "key_angle_deg": 113.0 },
+    { "index": 3, "start_s": 9.1, "end_s": 12.3, "label": "correct", "errors": [], "key_angle_deg": 158.5 },
+    { "index": 4, "start_s": 13.0, "end_s": 16.6, "label": "incorrect", "errors": ["ELEVATED_SHOULDER", "HEAD_TO_SIDE"], "key_angle_deg": 149.0 }
+  ],
+  "annotated_video": "videos/2b6e1d4a-8c3f-4e7b-9a15-6f0d3c2e8b41/annotated.mp4",
+  "failure": null
+}
