@@ -1,7 +1,7 @@
 # Documentation d'équipe
 
-Ce dossier sert à **communiquer entre membres** et à **donner du contexte à chaque assistant IA**
-(ChatGPT, Claude, Copilot…). Ce n'est pas la documentation des cours (cahier des charges,
+Ce dossier sert à **communiquer entre membres** et à **donner du contexte à chaque assistant IA**.
+Ce n'est pas la documentation des cours (cahier des charges,
 présentations) : celle-ci est rangée hors du dépôt, dans `../documentation/`.
 
 ## Ce qu'on y trouve
