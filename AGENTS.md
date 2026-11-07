@@ -1,7 +1,6 @@
 # Instructions pour les assistants IA
 
-Ce fichier s'adresse à tout assistant IA qui travaille dans ce dépôt (Claude Code, Copilot, Cursor,
-ChatGPT…). Les membres de l'équipe le fournissent aussi en début de conversation.
+Ce fichier s'adresse à tout assistant IA qui travaille dans ce dépôt. Les membres de l'équipe le fournissent aussi en début de conversation.
 
 ## Avant de coder
 

@@ -10,7 +10,7 @@ Sans trace écrite, on perd le fil de ce que font les autres, et chaque assistan
 ## Décision
 
 - Chaque membre tient `docs/journal/Mx.md` : une entrée par séance de travail, au format commun.
-- `docs/CONTEXT.md` résume le projet ; `AGENTS.md` (et `CLAUDE.md`) donne les règles aux assistants IA.
+- `docs/CONTEXT.md` résume le projet ; `AGENTS.md` donne les règles aux assistants IA.
 - La CI refuse une pull request qui modifie du code sans mettre à jour un journal.
 
 ## Alternatives écartées

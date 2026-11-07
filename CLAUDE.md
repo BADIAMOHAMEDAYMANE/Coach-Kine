@@ -1,4 +1,4 @@
-# Instructions pour Claude Code
+# Instructions pour les assistants IA
 
 Les règles communes à tous les assistants IA sont dans AGENTS.md :
 
