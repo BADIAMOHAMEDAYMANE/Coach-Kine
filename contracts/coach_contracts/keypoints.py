@@ -4,11 +4,16 @@ Une séquence de points clés est un tableau NumPy float32 de forme (images, 33,
 canaux = x, y, z, visibilité.
 
 Deux espaces, toujours fournis ensemble par pose.extract() :
-- "image" : x, y normalisés dans [0, 1] (origine en haut à gauche, y vers le bas),
+- "image" : x, y normalisés par la taille de l'image (origine en haut à gauche, y vers le bas) : dans [0, 1]
+  quand le point est dans le cadre, en dehors quand il en sort (MediaPipe extrapole) ;
   z = profondeur relative MediaPipe ; utile pour dessiner la vidéo annotée ;
 - "world" : x, y, z en mètres, origine au centre des hanches ; à utiliser pour les angles.
 
 Visibilité dans [0, 1]. Une image sans personne détectée vaut NaN partout, jamais 0.
+
+Sources (validées en M2.2) : MediaPipe Pose, API Tasks (PoseLandmarker : pose_landmarks → "image",
+pose_world_landmarks → "world", champ presence non conservé) ; REHAB26 (fichiers *_2d.npy → "image",
+*_3d.npy → "world", livrés en float64 avec des images à 0, convertis par toolkit.load_rehab26).
 """
 
 NUM_LANDMARKS = 33
