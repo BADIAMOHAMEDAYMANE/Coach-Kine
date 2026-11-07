@@ -38,7 +38,7 @@ Livrable : **ai/stub.py, catalogue bras (codes), toolkit.py figé**
 |---|---|---|---|---|
 | [x] | M2.1 | Avec M2 : ai/core/toolkit.py (load_rehab26, clean, normalize, joint_angle, participant_split) et ses tests (tâche commune) | M1.1 | M2.6, M3.7 |
 | [x] | M2.2 | Avec M2 : figer le format des points clés et les conventions MLflow (C8) (tâche commune) | — | M2.5, M3.5 |
-| [ ] | M3.1 | Figer AnalysisResult (C4) avec M2, M4 et M5 ; ai/stub.py renvoie l'exemple officiel | — | M2.4, M3.3, M5.4, M5.7 |
+| [x] | M3.1 | Figer AnalysisResult (C4) avec M2, M4 et M5 ; ai/stub.py renvoie l'exemple officiel | — | M2.4, M3.3, M5.4, M5.7 |
 | [ ] | M3.2 | Codes d'erreur du bras dans data/catalogs/arm_abduction.csv (C5) | — | — |
 
 ## M4 — Backend
@@ -58,7 +58,7 @@ Livrable : **seed.json, maquettes, projet Next.js**
 |---|---|---|---|---|
 | [ ] | M4.2 | Avec M4 : figer les routes et les schémas de l'API (C2) (tâche commune) | — | M5.4 |
 | [ ] | M5.1 | Maquettes des 3 espaces, version mobile comprise | — | M5.6 |
-| [ ] | M5.2 | Données de démo seed.json (C7) : 1 admin, 1 kiné, 2 patients, programmes | — | M4.7, M5.5 |
+| [x] | M5.2 | Données de démo seed.json (C7) : 1 admin, 1 kiné, 2 patients, programmes | — | M4.7, M5.5 |
 | [ ] | M5.3 | Lancer le squelette Next.js en mode mock (NEXT_PUBLIC_MOCK=1) | M1.1 | — |
 
 ## Dépendances entre membres
