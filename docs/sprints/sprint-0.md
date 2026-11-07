@@ -25,9 +25,9 @@ Livrable : **Catalogue squat (codes), toolkit.py figé**
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M2.1 | Avec M3 : ai/core/toolkit.py (load_rehab26, clean, normalize, joint_angle, participant_split) et ses tests | M1.1 | M2.6, M3.7 |
-| [ ] | M2.2 | Avec M3 : figer le format des points clés et les conventions MLflow (C8) | — | M2.5, M3.5 |
-| [ ] | M2.3 | Codes d'erreur du squat dans data/catalogs/squat.csv (C5) | — | — |
+| [x] | M2.1 | Avec M3 : ai/core/toolkit.py (load_rehab26, clean, normalize, joint_angle, participant_split) et ses tests | M1.1 | M2.6, M3.7 |
+| [x] | M2.2 | Avec M3 : figer le format des points clés et les conventions MLflow (C8) | — | M2.5, M3.5 |
+| [x] | M2.3 | Codes d'erreur du squat dans data/catalogs/squat.csv (C5) | — | — |
 | [ ] | M2.4 | Valider avec M3 le format du résultat AnalysisResult (C4) | M3.1 | — |
 
 ## M3 — IA bras & analyse
@@ -36,8 +36,8 @@ Livrable : **ai/stub.py, catalogue bras (codes), toolkit.py figé**
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M2.1 | Avec M2 : ai/core/toolkit.py (load_rehab26, clean, normalize, joint_angle, participant_split) et ses tests (tâche commune) | M1.1 | M2.6, M3.7 |
-| [ ] | M2.2 | Avec M2 : figer le format des points clés et les conventions MLflow (C8) (tâche commune) | — | M2.5, M3.5 |
+| [x] | M2.1 | Avec M2 : ai/core/toolkit.py (load_rehab26, clean, normalize, joint_angle, participant_split) et ses tests (tâche commune) | M1.1 | M2.6, M3.7 |
+| [x] | M2.2 | Avec M2 : figer le format des points clés et les conventions MLflow (C8) (tâche commune) | — | M2.5, M3.5 |
 | [ ] | M3.1 | Figer AnalysisResult (C4) avec M2, M4 et M5 ; ai/stub.py renvoie l'exemple officiel | — | M2.4, M3.3, M5.4, M5.7 |
 | [ ] | M3.2 | Codes d'erreur du bras dans data/catalogs/arm_abduction.csv (C5) | — | — |
 
