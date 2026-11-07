@@ -26,8 +26,8 @@ Livrable : **pose.py fusionné à J10, comptage testé, vidéos squat**
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
 | [ ] | M2.5 | pose.extract(vidéo) : image et world en float32 (images, 33, 4), NaN si personne non détectée | M2.2 | M2.10 |
-| [ ] | M2.6 | Charger les squats de REHAB26 (exercice 6) avec la boîte à outils | M2.1 | M2.7 |
-| [ ] | M2.7 | Variables : angles du genou et de la hanche, tronc, écart genoux / chevilles, talons | M2.6 | M2.8 |
+| [x] | M2.6 | Charger les squats de REHAB26 (exercice 6) avec la boîte à outils | M2.1 | M2.7 |
+| [x] | M2.7 | Variables : angles du genou et de la hanche, tronc, écart genoux / chevilles, talons | M2.6 | M2.8 |
 | [ ] | M2.8 | Comptage : machine à états à deux seuils ; erreur mesurée sur REHAB26 (± 1 répétition) | M2.7 | — |
 | [ ] | M2.9 | Tourner ~15 vidéos de squat + vérité terrain ; 1 personne en calibration, les autres en test | — | — |
 | [ ] | M2.10 | Fusionner pose.py au plus tard à J10 | M2.5 | M3 (S3) |
