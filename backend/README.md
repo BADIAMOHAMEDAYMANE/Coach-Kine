@@ -38,3 +38,30 @@ En ligne, l'API tourne dans un Space Hugging Face (Docker, port 7860), avec la b
   PostgreSQL (ports sortants limités à 80, 443, 8080), cette couche passera par l'API REST de Supabase.
 - **CORS piloté par `ALLOWED_ORIGINS`** : en ligne, l'adresse Vercel du frontend.
 - **Upload reçu directement du navigateur** (multipart sur `POST /videos`), vidéos ≤ 50 Mo (contrat C1).
+
+## Utiliser Supabase
+
+Déjà en place : `app/config.py` (variables), `app/db.py` (SQLAlchemy + psycopg 3) et `app/services/storage.py`
+(`LocalStorage`, `SupabaseStorage` par l'API REST de Storage, avec `httpx` ; aucun SDK Supabase).
+L'authentification reste celle du backend (JWT, contrat C2) : Supabase Auth n'est pas utilisé.
+
+Dans le `.env` à la racine du dépôt (jamais versionné) :
+
+| Variable | Où la trouver dans Supabase |
+|---|---|
+| `DATABASE_URL` | Bouton **Connect** → chaîne du **Session pooler** (port 5432) ou du **Transaction pooler** (port 6543). Pas la « Direct connection » : elle n'est joignable qu'en IPv6. Encoder les caractères spéciaux du mot de passe (`@` → `%40`). |
+| `STORAGE_BACKEND` | `supabase` (sinon `local`, dossier `STORAGE_DIR`) |
+| `SUPABASE_URL` | Project Settings → API : `https://<projet>.supabase.co` |
+| `SUPABASE_SERVICE_KEY` | Project Settings → API Keys : clé `service_role` (ou clé secrète `sb_secret_…`). Donne tous les droits : backend uniquement. |
+| `SUPABASE_BUCKET` | Facultative, `videos` par défaut : bucket **privé** créé dans Storage. |
+
+Les adresses `postgresql://…` copiées depuis Supabase sont acceptées telles quelles (passage automatique à psycopg 3) ;
+les requêtes préparées sont désactivées pour rester compatibles avec le pooler en mode transaction.
+
+Vérifier les accès (dépose puis supprime un petit fichier `healthcheck/…` dans le bucket) :
+
+```powershell
+cd backend
+python -m app.check_connections     # « Base OK » et « Stockage OK » attendus
+python -m pytest                    # tests du backend, sans réseau (SQLite, Storage simulé)
+```
