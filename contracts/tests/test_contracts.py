@@ -50,6 +50,16 @@ def test_one_catalog_per_exercise(exercise):
     assert all(entry.exercise == exercise for entry in catalog.values())
 
 
+# Erreurs annotées pour l'exercice 1 de REHAB26 (abduction du bras), sans le préfixe ERR_ (C5, M3.2)
+REHAB26_ARM_CODES = {"LOW_ABDUCTION", "ARM_FORWARD", "BENT_ARM", "ELEVATED_SHOULDER", "HEAD_TO_SIDE"}
+
+
+def test_arm_catalog_matches_rehab26():
+    # Le modèle apprend ces codes sur REHAB26 : chacun doit garder son message. Même règle que
+    # ai/tests/test_catalog_rehab26.py, mais sans le jeu de données, donc vérifiée aussi dans la CI.
+    assert set(load_catalog(CATALOGS / "arm_abduction.csv")) == REHAB26_ARM_CODES
+
+
 def test_example_error_codes_exist_in_catalog():
     result = AnalysisResult.model_validate(load("analysis_result_done.json"))
     catalog = load_catalog(CATALOGS / f"{result.exercise.value}.csv")

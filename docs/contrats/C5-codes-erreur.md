@@ -15,7 +15,7 @@
 - Correspondance avec REHAB26 : un code du catalogue est le code `error_code` de `Error_types.csv` sans le préfixe `ERR_`
   (ex. `ERR_KNEES_INSIDE` → `KNEES_INSIDE`). Vérifiée par `ai/tests/test_catalog_rehab26.py` quand le jeu est présent.
 - Squat : SHALLOW_SQUAT, KNEES_INSIDE, KNEES_FORWARD, LIFTED_HEELS, TORSO_TO_SIDE (validés, M2.3 : identiques à l'exercice 6 de REHAB26).
-- Bras : LOW_ABDUCTION, ARM_FORWARD, BENT_ARM, ELEVATED_SHOULDER, HEAD_TO_SIDE.
+- Bras : LOW_ABDUCTION, ARM_FORWARD, BENT_ARM, ELEVATED_SHOULDER, HEAD_TO_SIDE (validés, M3.2 : identiques à l'exercice 1 de REHAB26).
 - Ajouter un code est autorisé ; renommer ou supprimer un code est interdit après J10.
 - `validated_by_kine` passe à `true` quand un kinésithérapeute a relu le message.
 
