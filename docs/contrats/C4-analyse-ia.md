@@ -12,7 +12,9 @@
 
 - Entrée : `analyze(video_path: str, exercise: Exercise) -> AnalysisResult` (protocole `Analyzer`).
 - Un échec prévisible ne lève pas d'exception : `status = "failed"` et `failure.code` parmi NO_PERSON_DETECTED, LOW_VISIBILITY, VIDEO_TOO_LONG, UNSUPPORTED_FORMAT, INTERNAL_ERROR.
-- Contrôle de la vidéo, avant toute analyse (M3.3) : fichier introuvable → INTERNAL_ERROR ; extension autre que `.mp4` / `.mov`, ou aucune image lisible → UNSUPPORTED_FORMAT ; durée arrondie au dixième > 60 s → VIDEO_TOO_LONG. Vidéo illisible : `fps` = 30 (C1) et `duration_s` = 0. Taille > 50 Mo : pas encore de code d'échec (à décider en équipe).
+- Contrôle de la vidéo, avant toute analyse (M3.3) : fichier introuvable → INTERNAL_ERROR ; extension autre que `.mp4` / `.mov`, ou aucune image lisible → UNSUPPORTED_FORMAT ; durée arrondie au dixième > 60 s → VIDEO_TOO_LONG. Vidéo illisible : `fps` = 30 (C1) et `duration_s` = 0. Pas de limite de taille (déploiement sur une machine virtuelle Azure).
+- Suite de l'analyse (M3.4, décision 0008) : `pose.extract()` → personne absente sur plus de 50 % des images → NO_PERSON_DETECTED ; sur les images avec personne, moins de 50 % où tous les `REQUIRED_POINTS` de l'exercice ont une visibilité ≥ 0,5 → LOW_VISIBILITY ; sinon le module de l'exercice renvoie les répétitions. Toute erreur inattendue → INTERNAL_ERROR, jamais d'exception.
+- Module d'exercice (`ai/exercises/<exercice>.py`, décision 0008) : `REQUIRED_POINTS` (noms C8) et une fonction `@register` de signature `fn(world, image, fps, model=None) -> list[Repetition]`, qui reçoit les tableaux bruts de `pose.extract()` et les nettoie elle-même. `analyze()` passe `model=None` jusqu'au Sprint 3 (modèle MLflow `<modèle>@production`) ; `annotated_video` reste vide jusqu'à la vidéo annotée (Sprint 2).
 - Une répétition `incorrect` a au moins un code d'erreur du catalogue C5 ; une répétition `correct` n'en a aucun.
 - `repetitions` = nombre de répétitions, `correct` = nombre de correctes : vérifiés par le schéma.
 - `model_version` au format `<modèle MLflow>@<version>` (ex. `squat-classifier@3`).
