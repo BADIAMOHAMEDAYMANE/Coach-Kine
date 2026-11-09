@@ -55,6 +55,7 @@ Périmètre : 2 exercices (`squat`, `arm_abduction`), vidéos uploadées (pas de
 - Codes d'erreur en MAJUSCULES anglais (`SHALLOW_SQUAT`) ; le texte affiché vient du catalogue C5.
 - Points clés : float32 `(images, 33, 4)` ; image sans personne = **NaN, jamais 0**.
 - Code en anglais, commentaires et documentation en français. Python 3.11 (MediaPipe ≤ 3.12) ; frontend en TypeScript.
+- Qualité : `ruff check .`, `npm run typecheck` et **SonarQube Cloud** (analyse automatique de `main` et des PR, décision 0009).
 - **Toute adresse et tout secret viennent de variables d'environnement** (`.env`), jamais du code.
 - `AI_MODE=stub|local` choisit le stub ou le vrai modèle ; le stockage des vidéos passe par une interface (local / Supabase). Vidéos ≤ 60 s et ≤ 50 Mo.
 - Le navigateur envoie les vidéos **directement à l'API**, jamais via une route Next.js.
