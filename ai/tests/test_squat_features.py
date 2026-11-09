@@ -1,12 +1,20 @@
-"""Tests des variables du squat (ai/exercises/squat.py, M2.7) et de leur table sur REHAB26."""
+"""Tests des variables du squat (ai/exercises/squat.py, M2.7), de leur table sur REHAB26 et de l'interface du module."""
 
+import inspect
 import os
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from ai.exercises.squat import FEATURES, REP_STATS, repetition_features, squat_features
+from ai.exercises.squat import (
+    FEATURES,
+    REP_STATS,
+    REQUIRED_POINTS,
+    analyze_squat,
+    repetition_features,
+    squat_features,
+)
 from coach_contracts.keypoints import INDEX, NUM_LANDMARKS
 
 REPO = Path(__file__).resolve().parents[2]
@@ -96,3 +104,15 @@ def test_rehab26_feature_table_separates_the_clear_errors():
     assert auc("SHALLOW_SQUAT", "hip_angle_bottom") > 0.9
     assert auc("KNEES_FORWARD", "knee_forward_bottom") > 0.9
     assert auc("LIFTED_HEELS", "heel_lift_max") > 0.85
+
+
+def test_required_points_are_the_points_used_by_the_features():
+    # Les variables n'utilisent que les articulations de STANDING : REQUIRED_POINTS doit être exactement celles-là
+    assert set(REQUIRED_POINTS) <= set(INDEX) and len(set(REQUIRED_POINTS)) == len(REQUIRED_POINTS)
+    assert set(REQUIRED_POINTS) == {f"{side}_{joint}" for joint in STANDING for side in ("left", "right")}
+
+
+def test_module_signature_matches_analyze():
+    params = inspect.signature(analyze_squat).parameters
+    assert list(params) == ["world", "image", "fps", "model"]
+    assert params["model"].default is None
