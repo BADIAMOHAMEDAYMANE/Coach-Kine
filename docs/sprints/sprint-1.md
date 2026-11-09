@@ -39,7 +39,7 @@ Livrable : **analyze() fusionné à J10, vidéos bras**
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
 | [x] | M3.3 | analyze() : contrôle de la vidéo (format, ≤ 60 s, ≤ 50 Mo) et codes d'échec du contrat | M3.1 | M3.4 |
-| [ ] | M3.4 | Registre d'exercices, construction de l'AnalysisResult, NO_PERSON_DETECTED et LOW_VISIBILITY ; tests | M3.3 | M3.6 |
+| [x] | M3.4 | Registre d'exercices, construction de l'AnalysisResult, NO_PERSON_DETECTED et LOW_VISIBILITY ; tests | M3.3 | M3.6 |
 | [ ] | M3.5 | Extraction de pose factice au format C8, en attendant pose.py | M2.2 | M3.6 |
 | [ ] | M3.6 | Fusionner analyze() au plus tard à J10 | M3.4, M3.5 | M4 (S3), M2 (S3) |
 | [ ] | M3.7 | Variables du bras : angle bras / tronc, coude, épaule, tête, déviation vers l'avant | M2.1 | M3.8 |
