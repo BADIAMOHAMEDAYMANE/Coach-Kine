@@ -18,6 +18,11 @@ from coach_contracts.analysis import Repetition
 from coach_contracts.conventions import Exercise
 from coach_contracts.keypoints import INDEX
 
+# Points utilisés par le squat (noms C8) : analyze() s'en sert pour décider LOW_VISIBILITY (C4)
+REQUIRED_POINTS = (
+    "left_shoulder", "right_shoulder", "left_hip", "right_hip", "left_knee", "right_knee",
+    "left_ankle", "right_ankle", "left_heel", "right_heel", "left_foot_index", "right_foot_index",
+)
 UP = np.array([0.0, -1.0, 0.0])  # y vers le bas dans l'espace « world »
 FEATURES = [
     "knee_angle", "knee_angle_left", "knee_angle_right", "hip_angle", "hip_above_knee",
@@ -131,6 +136,12 @@ def repetition_features(features: pd.DataFrame, start: int, end: int) -> dict[st
 
 
 @register(Exercise.SQUAT)
-def analyze_squat(world: np.ndarray, fps: float) -> list[Repetition]:
-    """Comptage (creux de l'angle du genou), puis classification de chaque répétition. Sprints 1–2 (M2)."""
+def analyze_squat(world: np.ndarray, image: np.ndarray, fps: float, model=None) -> list[Repetition]:
+    """Comptage (creux de l'angle du genou, hauteur des hanches dans l'image), puis classification de chaque
+    répétition. Sprints 1–2 (M2).
+
+    world, image : tableaux bruts de pose.extract() (float32, (images, 33, 4), NaN sans personne) ; le module
+    les nettoie lui-même (toolkit.clean). model : modèle squat-classifier@production chargé par analyze(),
+    None tant qu'il n'y a pas de modèle entraîné.
+    """
     raise NotImplementedError("Sprints 1–2 (M2)")

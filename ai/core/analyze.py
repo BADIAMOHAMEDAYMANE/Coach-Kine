@@ -5,10 +5,14 @@
 Chaque exercice a son module dans ai/exercises/ : une fonction enregistrée avec @register(...) et la liste
 REQUIRED_POINTS des points du corps qu'elle utilise (décision 0008). M2 (squat) et M3 (bras) n'ont donc jamais
 à modifier le même fichier.
+
+En attendant pose.py (M2.5), la variable d'environnement AI_POSE=fake remplace l'extraction de pose par un
+squelette factice au format C8 (M3.5) : pour les tests de bout en bout et les démonstrations seulement.
 """
 
 import importlib
 import logging
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,7 +22,7 @@ import numpy as np
 from ai.core import pose
 from coach_contracts.analysis import AnalysisFailure, AnalysisResult, FailureCode, Repetition
 from coach_contracts.conventions import ACCEPTED_VIDEO_EXTENSIONS, FPS, MAX_VIDEO_SECONDS, Exercise, RepLabel, Status
-from coach_contracts.keypoints import INDEX, validate_keypoints
+from coach_contracts.keypoints import INDEX, LANDMARKS, NUM_LANDMARKS, validate_keypoints
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +36,12 @@ EXERCISE_MODULES = {Exercise.SQUAT: "ai.exercises.squat", Exercise.ARM_ABDUCTION
 MAX_MISSING_RATIO = 0.5  # personne absente sur plus de la moitié des images : NO_PERSON_DETECTED
 MIN_VISIBILITY = 0.5  # point visible à partir de 0,5, comme dans toolkit.clean
 MIN_VISIBLE_RATIO = 0.5  # moins de la moitié des images avec tous les points utiles visibles : LOW_VISIBILITY
+
+# Extraction de pose factice (M3.5), en attendant pose.py (M2.5) : seulement si AI_POSE=fake
+POSE_ENV = "AI_POSE"
+FAKE_REP_SECONDS = 3.0  # une répétition toutes les 3 s (médiane du bras dans REHAB26 : 3,03 s)
+FAKE_ARM_DEG = (10.0, 160.0)  # angle bras / axe du tronc : bras le long du corps, puis presque vertical
+FAKE_VISIBILITY = 0.9
 
 
 def register(exercise: Exercise):
@@ -140,6 +150,78 @@ def check_person(world: np.ndarray, required_points: tuple[str, ...], fps: float
                              fps=fps, duration_s=duration_s)
 
 
+# Squelette factice (M3.5) : personne debout, face à la caméra, dans l'espace « world » de C8 (mètres, origine entre
+# les hanches, x vers la droite de l'image donc vers la gauche de la personne, y vers le bas, z négatif = plus près de
+# la caméra). Le bras droit est recalculé à chaque image (_FAKE_RIGHT_ARM).
+_FAKE_BODY = {
+    "nose": (0.0, -0.62, -0.10), "mouth_left": (0.025, -0.59, -0.09), "mouth_right": (-0.025, -0.59, -0.09),
+    "left_eye_inner": (0.015, -0.65, -0.09), "left_eye": (0.03, -0.65, -0.09), "left_eye_outer": (0.045, -0.65, -0.08),
+    "right_eye_inner": (-0.015, -0.65, -0.09), "right_eye": (-0.03, -0.65, -0.09),
+    "right_eye_outer": (-0.045, -0.65, -0.08), "left_ear": (0.075, -0.63, -0.02), "right_ear": (-0.075, -0.63, -0.02),
+    "left_shoulder": (0.18, -0.48, 0.0), "right_shoulder": (-0.18, -0.48, 0.0),
+    "left_elbow": (0.20, -0.20, 0.0), "left_wrist": (0.21, 0.05, 0.0),
+    "left_pinky": (0.215, 0.13, 0.0), "left_index": (0.205, 0.14, 0.0), "left_thumb": (0.19, 0.11, -0.02),
+    "left_hip": (0.10, 0.0, 0.0), "right_hip": (-0.10, 0.0, 0.0),
+    "left_knee": (0.10, 0.42, 0.0), "right_knee": (-0.10, 0.42, 0.0),
+    "left_ankle": (0.10, 0.82, 0.03), "right_ankle": (-0.10, 0.82, 0.03),
+    "left_heel": (0.10, 0.86, 0.07), "right_heel": (-0.10, 0.86, 0.07),
+    "left_foot_index": (0.11, 0.88, -0.08), "right_foot_index": (-0.11, 0.88, -0.08),
+}
+# Bras droit : distance à l'épaule le long du bras, décalage sur le côté (même plan), profondeur ; en mètres
+_FAKE_RIGHT_ARM = {
+    "right_elbow": (0.28, 0.0, 0.0),
+    "right_wrist": (0.53, 0.0, 0.0),
+    "right_pinky": (0.61, 0.015, 0.0),
+    "right_index": (0.62, -0.01, 0.0),
+    "right_thumb": (0.58, -0.02, -0.02),
+}
+
+
+def fake_repetitions(duration_s: float) -> int:
+    """Nombre de répétitions complètes du squelette factice dans une vidéo de cette durée."""
+    return int(duration_s // FAKE_REP_SECONDS)
+
+
+def fake_arm_angle(times: np.ndarray, repetitions: int) -> np.ndarray:
+    """Angle du bras droit avec l'axe du tronc (degrés) : `repetitions` cycles, puis bras au repos."""
+    low, high = FAKE_ARM_DEG
+    phase = np.where(times < repetitions * FAKE_REP_SECONDS, times / FAKE_REP_SECONDS, 0.0)
+    return low + (high - low) * (1 - np.cos(2 * np.pi * phase)) / 2
+
+
+def fake_extract(video_path: str) -> dict:
+    """Extraction de pose factice au format C8 (M3.5), même signature que pose.extract().
+
+    Seules la cadence et le nombre d'images viennent de la vidéo. Le squelette est celui d'une personne debout,
+    face à la caméra, qui lève le bras droit sur le côté toutes les FAKE_REP_SECONDS secondes ; fake_repetitions()
+    donne le nombre de répétitions attendu. Pour les tests de bout en bout et les démonstrations, jamais pour
+    l'entraînement ni pour régler les seuils.
+    """
+    info = read_video_info(video_path)
+    times = np.arange(info.frame_count) / info.fps
+    angle = np.radians(fake_arm_angle(times, fake_repetitions(info.duration_s)))
+    world = np.empty((info.frame_count, NUM_LANDMARKS, 4), dtype=np.float32)
+    world[...] = [[*_FAKE_BODY.get(name, (0.0, 0.0, 0.0)), FAKE_VISIBILITY] for name in LANDMARKS]
+    shoulder = np.array(_FAKE_BODY["right_shoulder"])
+    along = np.stack([-np.sin(angle), np.cos(angle), np.zeros_like(angle)], axis=1)  # épaule -> main
+    side = np.stack([np.cos(angle), np.sin(angle), np.zeros_like(angle)], axis=1)  # perpendiculaire, même plan
+    for name, (distance, offset, depth) in _FAKE_RIGHT_ARM.items():
+        world[:, INDEX[name], :3] = shoulder + distance * along + offset * side + (0.0, 0.0, depth)
+    image = world.copy()  # espace « image » : x et y normalisés, la personne occupe la hauteur de l'image
+    image[..., 0] = 0.5 + 0.45 * world[..., 0]
+    image[..., 1] = 0.52 + 0.48 * world[..., 1]
+    image[..., 2] = 0.45 * world[..., 2]
+    return {"image": image, "world": world, "fps": info.fps}
+
+
+def pose_extractor() -> Callable[[str], dict]:
+    """pose.extract() (M2.5) ; l'extraction factice seulement si la variable d'environnement AI_POSE vaut « fake »."""
+    if os.environ.get(POSE_ENV, "").strip().lower() == "fake":
+        logger.warning("AI_POSE=fake : squelette factice (M3.5), le résultat ne décrit pas la vidéo.")
+        return fake_extract
+    return pose.extract
+
+
 def _done_result(exercise: Exercise, fps: float, duration_s: float, reps: list[Repetition]) -> AnalysisResult:
     """Résultat « done » du contrat C4. Modèle (Sprint 3) et vidéo annotée (Sprint 2) : pas encore."""
     correct = sum(rep.label == RepLabel.CORRECT for rep in reps)
@@ -156,15 +238,15 @@ def _failed_result(exercise: Exercise, failed: AnalysisFailed) -> AnalysisResult
 def analyze(video_path: str, exercise: Exercise) -> AnalysisResult:
     """Analyse une vidéo et renvoie un AnalysisResult, sans jamais lever d'exception (contrat C4).
 
-    Étapes : contrôle de la vidéo -> pose.extract() -> présence et visibilité de la personne
-    -> module de l'exercice -> AnalysisResult. Toute erreur inattendue donne INTERNAL_ERROR.
+    Étapes : contrôle de la vidéo -> pose.extract() (squelette factice si AI_POSE=fake) -> présence et visibilité
+    de la personne -> module de l'exercice -> AnalysisResult. Toute erreur inattendue donne INTERNAL_ERROR.
     """
     exercise = Exercise(exercise)
     fps, duration_s = float(FPS), 0.0
     try:
         info = read_video_info(video_path)
         fps, duration_s = info.fps, info.duration_s
-        points = pose.extract(video_path)
+        points = pose_extractor()(video_path)  # pose.py, ou le squelette factice si AI_POSE=fake
         world, image = points["world"], points["image"]
         validate_keypoints(world, "world")
         validate_keypoints(image, "image")
