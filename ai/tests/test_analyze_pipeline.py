@@ -49,6 +49,7 @@ class FakeModule:
 def pipeline(monkeypatch):
     """Simule la vidéo, pose.extract() et le module de l'exercice ; le test modifie l'état à sa guise."""
     state = {"world": skeleton(), "image": skeleton(), "module": FakeModule()}
+    monkeypatch.delenv(analysis.POSE_ENV, raising=False)  # chemin normal : pose.extract(), simulé ci-dessous
     monkeypatch.setattr(analysis, "read_video_info",
                         lambda path: VideoInfo(fps=FPS, frame_count=FRAMES, duration_s=FRAMES / FPS))
     monkeypatch.setattr(analysis.pose, "extract",
