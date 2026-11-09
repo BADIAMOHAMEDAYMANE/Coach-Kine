@@ -6,6 +6,8 @@ Toutes les dépendances entre membres visent des tâches du Sprint 0, figées à
 
 Chaque tâche a un identifiant : c'est le titre de sa pull request (ex. `M4.6 Upload des vidéos`).
 « Dépend de » : tâches à fusionner avant de livrer celle-ci. Plan complet : présentation `Sprint_0_1_Coach_Kine.pptx`.
+Les tâches **SonarQube** (décision 0009), ajoutées le 2026-11-09, sont de petites corrections : chacun corrige
+les alertes de ses propres dossiers, à fusionner sous 48 h.
 
 ## M1 — Projet & DevOps
 
@@ -18,6 +20,11 @@ Livrable : **CI active, Compose de base, test du Space présenté à J10**
 | [ ] | M1.8 | Test du Space : FastAPI minimale → pooler PostgreSQL Supabase (6543, 5432) et dépôt dans Storage ; puis remise en état | — | M1.9, M4 (S2) |
 | [ ] | M1.9 | Noter le résultat du test dans la décision 0006 ; animer la démo interne de J10 | M1.8 | — |
 | [ ] | M1.10 | README : démarrer le projet en une commande | M1.6 | — |
+| [ ] | M1.26 | SonarQube : trier les alertes ; accepter avec un commentaire les 6 justifiées (seed.json ×3, contracts/pyproject.toml, ci.yml ligne 28 ×2) | — | M1.30 |
+| [ ] | M1.27 | SonarQube : analyser les 2 bibliothèques à risque (Dependency risks) et les 2 avertissements d'analyse | — | M1.30 |
+| [ ] | M1.28 | SonarQube : ci.yml — Ruff en version fixée avec --only-binary (ligne 17) ; essayer npm ci --ignore-scripts (ligne 44) | — | M1.30 |
+| [ ] | M1.29 | SonarQube : documentation (décision 0009, modèle de PR, AGENTS.md, CONTEXT.md, sprint 1) | — | — |
+| [ ] | M1.30 | SonarQube : rendre l'analyse obligatoire avant fusion (protection de main) | M1.26, M1.27, M1.28, M2.23, M4.23, M5.19 | — |
 
 ## M2 — IA squat & pose
 
@@ -31,6 +38,7 @@ Livrable : **pose.py fusionné à J10, comptage testé, vidéos squat**
 | [ ] | M2.8 | Comptage : machine à états à deux seuils ; erreur mesurée sur REHAB26 (± 1 répétition) | M2.7 | — |
 | [ ] | M2.9 | Tourner ~15 vidéos de squat + vérité terrain ; 1 personne en calibration, les autres en test | — | — |
 | [ ] | M2.10 | Fusionner pose.py au plus tard à J10 | M2.5 | M3 (S3) |
+| [ ] | M2.23 | SonarQube : remplacer DataFrame.values par .to_numpy() dans le notebook M2.7 (lignes 491 et 494) | — | M1.30 |
 
 ## M3 — IA bras & analyse
 
@@ -58,6 +66,7 @@ Livrable : **API comptes + upload**
 | [ ] | M4.6 | Upload : POST /videos (format, ≤ 60 s, ≤ 50 Mo), GET /videos filtré par rôle ; stockage local derrière une interface | M4.4 | M4.8, M5 (S3) |
 | [ ] | M4.7 | CORS (ALLOWED_ORIGINS) ; chargement de seed.json en mode démo | M4.3, M5.2 | — |
 | [ ] | M4.8 | Accès à la base regroupé dans une couche unique ; tests : un patient ne voit que ses vidéos | M4.6 | — |
+| [ ] | M4.23 | SonarQube : remplacer l'assert de backend/app/check_connections.py (ligne 45) par un if qui lève une erreur | — | M1.30 |
 
 ## M5 — Frontend Next.js
 
@@ -70,6 +79,7 @@ Livrable : **Espace patient sur mock**
 | [ ] | M5.6 | Espace patient : upload direct vers l'API, consentement, consignes de cadrage | M5.5, M5.1 | M5.8 |
 | [ ] | M5.7 | Espace patient : liste des vidéos avec statut, détail du résultat par répétition | M5.4, M3.1 | M5.8 |
 | [ ] | M5.8 | Interface adaptée au mobile ; npm run typecheck au vert | M5.6, M5.7 | — |
+| [ ] | M5.19 | SonarQube : gérer l'échec des appels à l'API (.catch + message affiché) dans les pages admin, kiné et patient | — | M1.30 |
 
 ## Dépendances entre membres
 
@@ -81,11 +91,15 @@ Livrable : **Espace patient sur mock**
 | M4.2 API C2 (avec M5) (M4) | → | M5.4 Client API mock (M5) |
 | M3.1 C4 + stub (M3) | → | M5.4 Client API mock (M5) |
 | M3.1 C4 + stub (M3) | → | M5.7 Liste + résultat (M5) |
+| M2.23 Notebook M2.7 (M2) | → | M1.30 Sonar obligatoire (M1) |
+| M4.23 assert de check_connections (M4) | → | M1.30 Sonar obligatoire (M1) |
+| M5.19 Gestion des échecs d'API (M5) | → | M1.30 Sonar obligatoire (M1) |
 
 ## Critère de fin
 
 - Chaque livrable est fusionné sur `main`, CI au vert, et montré à la démo interne de J10.
 - M1 note le résultat du test du Space dans `docs/decisions/0006`.
+- SonarQube Cloud : aucune alerte ouverte non traitée sur `main` (corrigée, ou acceptée avec un commentaire).
 
 ## Revue de fin de sprint
 

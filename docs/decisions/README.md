@@ -14,3 +14,4 @@ Copier [TEMPLATE.md](TEMPLATE.md).
 | [0006](0006-plan-de-deploiement.md) | Plan de déploiement : plateformes gratuites (Vercel, Hugging Face, Supabase, DagsHub) | Acceptée |
 | [0007](0007-n8n-en-reserve.md) | n8n en réserve tant que le professeur ne le demande pas | Acceptée |
 | [0008](0008-interface-des-modules-d-exercice.md) | Interface des modules d'exercice et contrôles communs de l'analyse | Acceptée |
+| [0009](0009-analyse-qualite-sonarqube.md) | Analyse de la qualité du code avec SonarQube Cloud | Acceptée |

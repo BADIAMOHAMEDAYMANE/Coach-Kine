@@ -18,6 +18,8 @@ Ce fichier s'adresse à tout assistant IA qui travaille dans ce dépôt. Les mem
 - Tant qu'un composant n'est pas livré, utiliser son stub (`ai/stub.py`, `contracts/examples/`).
 - Code en anglais, commentaires et documentation en français ; Python vérifié par `ruff check .`,
   frontend par `npm run typecheck`.
+- SonarQube Cloud analyse `main` et les pull requests (décision 0009) : ne pas introduire de nouvelle alerte.
+  Une alerte dans `contracts/` ou `data/catalogs/` se signale ; elle ne se corrige pas sans PR « contrat ».
 - Frontend : utiliser les types de `frontend/src/types/contracts.ts` (générés, ne jamais les modifier à la main).
 - Aucune adresse ni secret dans le code : toujours une variable d'environnement. Le même code tourne en local
   (Docker Compose) et en ligne (Vercel, Space Hugging Face, Supabase, DagsHub : voir infra/README.md).

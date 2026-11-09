@@ -1,0 +1,58 @@
+# 0009 — Analyse de la qualité du code avec SonarQube Cloud
+
+**Statut :** Acceptée · **Date :** 2026-11-09 · **Auteur :** M1 · **Blocs concernés :** tous
+
+## Contexte
+
+La CI vérifie déjà le style Python (Ruff) et les types du frontend (`npm run typecheck`). Ces outils ne repèrent
+ni les failles de sécurité, ni les erreurs de fiabilité (promesse non gérée, `assert` mal placé), ni les
+bibliothèques vulnérables. Contraintes : budget nul, pas de serveur (décision 0006), dépôt GitHub privé.
+
+## Décision
+
+Le dépôt est analysé par **SonarQube Cloud**, offre gratuite, en **analyse automatique** : organisation
+`badiamohamedaymane`, projet `BADIAMOHAMEDAYMANE_Coach-Kine`. Sonar analyse `main` et les pull requests récentes ;
+aucun fichier de configuration ni job de CI n'est nécessaire.
+
+## Alternatives écartées
+
+- SonarQube auto-hébergé (Docker) : demande un serveur allumé en permanence, que nous n'avons pas (0006).
+- Analyse par GitHub Actions (`sonarqube-scan-action`, secret `SONAR_TOKEN`) : utile seulement pour mesurer la
+  couverture des tests ; à reconsidérer plus tard. Elle ne peut pas être combinée avec l'analyse automatique
+  sur le même projet.
+
+## Conséquences
+
+- **Chaque alerte est corrigée par le propriétaire du dossier** (`.github/CODEOWNERS`), dans une pull request
+  intitulée avec l'identifiant de sa tâche, avec une entrée de journal.
+- **Alerte dans `contracts/` ou `data/catalogs/`** : jamais corrigée sans pull request « contrat » validée par les
+  consommateurs. Si l'alerte est justifiée par le contrat (mots de passe de démonstration de C7, par exemple),
+  elle est marquée **Accepted** dans Sonar.
+- **Accepted** s'accompagne toujours d'un commentaire qui donne la raison ; jamais pour cacher un vrai défaut.
+- L'analyse n'est **pas bloquante** tant que la tâche M1.30 n'est pas faite ; ensuite, la vérification Sonar
+  devient obligatoire dans la protection de `main`.
+- Limites assumées : pas de mesure de la couverture des tests (analyse automatique) ; offre gratuite limitée à
+  50 000 lignes pour un projet privé (6,6 k lignes analysées au 2026-11-09).
+
+## Premier bilan (2026-11-09, branche `main`)
+
+| Domaine | Note | Alertes ouvertes |
+|---|---|---|
+| Sécurité | C | 9 (moyennes) |
+| Fiabilité | D | 6 (1 haute, 5 moyennes) |
+| Maintenabilité | A | 2 |
+| Duplications | — | 0,0 % sur 6,6 k lignes |
+| Bibliothèques à risque | C | 2 (à analyser, M1.27) |
+
+Tri des 15 alertes (tâches dans `docs/sprints/sprint-1.md`) :
+
+| Fichier | Alerte | Traitement | Tâche |
+|---|---|---|---|
+| `backend/app/check_connections.py` (l. 45) | `assert` dans un `try` qui attrape l'erreur | Corriger : `if` + erreur explicite | M4.23 |
+| `frontend/src/app/{admin,kine,patient}/page.tsx` | Appel à l'API sans gestion d'échec (3) | Corriger : `.catch` + message affiché | M5.19 |
+| `ai/training/squat/notebooks/M2.7_variables_squat.ipynb` (l. 491, 494) | `DataFrame.values` (2) | Corriger : `.to_numpy()` | M2.23 |
+| `.github/workflows/ci.yml` (l. 17) | `--only-binary`, version non fixée (2) | Corriger : Ruff en version fixée | M1.28 |
+| `.github/workflows/ci.yml` (l. 44) | `npm ci` sans `--ignore-scripts` | Essayer ; sinon Accepted | M1.28 |
+| `.github/workflows/ci.yml` (l. 28) | `--only-binary`, version non fixée (2) | Accepted : installe notre propre `contracts/` | M1.26 |
+| `contracts/examples/seed.json` (l. 4 à 6) | « password » détecté (3) | Accepted : mots de passe de démonstration (C7) | M1.26 |
+| `contracts/pyproject.toml` | Pas de fichier de versions verrouillées | Accepted : zone contrat | M1.26 |
