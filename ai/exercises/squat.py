@@ -5,18 +5,26 @@ Variables du squat (M2.7), calculées dans un repère du corps pour ne pas dépe
 - axe vertical : vers le haut (l'espace « world » de MediaPipe a y vers le bas) ;
 - axe avant : perpendiculaire aux deux, orienté du talon vers la pointe du pied.
 Les distances sont exprimées en longueurs de tronc (toolkit.normalize) : elles ne dépendent pas de la taille.
+
+Comptage et baseline par règles (M2.8, réglés et mesurés sur REHAB26 : notebooks/M2.8_comptage.ipynb) :
+- profondeur relative du squat : hauteur des hanches dans l'image, ramenée à l'amplitude propre à la vidéo
+  (angle du genou en secours) ; machine à états à deux seuils (DEPTH_HIGH pour descendre, DEPTH_LOW pour remonter) ;
+- tant qu'il n'y a pas de modèle (model=None) : une règle par code C5 sur sa variable de référence (RULES).
 """
 
+import logging
 import warnings
 
 import numpy as np
 import pandas as pd
 
 from ai.core.analyze import register
-from ai.core.toolkit import joint_angle, normalize
+from ai.core.toolkit import clean, joint_angle, normalize
 from coach_contracts.analysis import Repetition
-from coach_contracts.conventions import Exercise
+from coach_contracts.conventions import Exercise, RepLabel
 from coach_contracts.keypoints import INDEX
+
+logger = logging.getLogger(__name__)
 
 # Points utilisés par le squat (noms C8) : analyze() s'en sert pour décider LOW_VISIBILITY (C4)
 REQUIRED_POINTS = (
@@ -30,6 +38,29 @@ FEATURES = [
 ]
 REP_STATS = ("bottom", "min", "max", "delta", "maxdev")
 BASELINE_FRAMES = 5  # début de la répétition (debout) : posture de référence de la personne
+
+# Comptage (M2.8). Profondeur 0 = debout, 1 = au plus bas de la vidéo (centiles 5 et 95 du signal : seuils relatifs)
+DEPTH_HIGH = 0.30  # la répétition commence vraiment quand la profondeur dépasse 30 % de l'amplitude…
+DEPTH_LOW = 0.15  # … et se termine quand elle repasse sous 15 % (deux seuils : pas de double comptage sur le bruit)
+DEPTH_PERCENTILES = (5, 95)
+MIN_HIP_AMPLITUDE = 0.03  # hanches immobiles (moins de 3 % de la hauteur de l'image) : pas de signal
+MIN_KNEE_AMPLITUDE = 20.0  # genou presque immobile (degrés) : pas de signal
+MIN_REP_S, MAX_REP_S = 1.0, 6.0  # durée d'une répétition dans REHAB26 : 1,1 à 5,9 s (M2.6)
+EDGE_S = 1.0  # bornes repoussées jusqu'à la position la plus debout, à au plus 1 s du franchissement de DEPTH_LOW
+
+# Baseline par règles (M2.8) : code C5 -> (variable de repetition_features, sens, seuil). Seuils réglés sur
+# REHAB26 pour qu'au plus 2 % des squats corrects déclenchent chaque règle ; ordre du catalogue squat.csv.
+RULES = {
+    "SHALLOW_SQUAT": ("hip_angle_delta", ">", -39.502),  # la hanche se ferme de moins de 39,5°
+    "KNEES_INSIDE": ("knee_ankle_ratio_delta", "<", -0.122),  # les genoux se rapprochent
+    "KNEES_FORWARD": ("knee_forward_bottom", ">", 0.318),  # genou devant la pointe du pied (longueurs de tronc)
+    "LIFTED_HEELS": ("heel_lift_max", ">", 0.214),  # talon au-dessus de la pointe du pied
+    "TORSO_TO_SIDE": ("shoulder_tilt_maxdev", ">", 12.711),  # épaules penchées d'un côté ou de l'autre (°)
+}
+# Erreurs latérales : invisibles de profil (REHAB26, au-delà de 60° : KNEES_INSIDE jamais vu, TORSO_TO_SIDE 11 %
+# de fausses alertes) ; leurs règles ne s'appliquent pas quand la personne est filmée de profil
+LATERAL_CODES = ("KNEES_INSIDE", "TORSO_TO_SIDE")
+PROFILE_VIEW_DEG = 60.0
 
 
 def _p(points: np.ndarray, name: str) -> np.ndarray:
@@ -112,19 +143,33 @@ def squat_features(world: np.ndarray, image: np.ndarray | None = None) -> pd.Dat
     return features
 
 
-def repetition_features(features: pd.DataFrame, start: int, end: int) -> dict[str, float]:
+def estimated_view_angle(world: np.ndarray) -> float:
+    """Angle de vue de la caméra estimé sur le squelette (points « world », de préférence nettoyés) : 0° = de face,
+    90° = de profil. Écart médian de 6° avec l'angle réel des caméras de REHAB26 (M2.8). NaN si inconnu."""
+    _, forward = body_axes(normalize(world))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        side, depth = abs(np.nanmedian(forward[:, 0])), abs(np.nanmedian(forward[:, 2]))
+    return float(np.degrees(np.arctan2(side, depth)))
+
+
+def repetition_features(features: pd.DataFrame, start: int, end: int,
+                        baseline_at_end: bool = False) -> dict[str, float]:
     """Résumé d'une répétition (images start..end incluses), pour chaque variable de FEATURES :
     - bottom : valeur au point le plus bas du squat (angle du genou minimal) ; min, max ;
     - delta : bottom moins la valeur de départ (médiane des BASELINE_FRAMES premières images, personne debout) ;
     - maxdev : plus grand écart, en valeur absolue, à la valeur de départ pendant la répétition.
     delta et maxdev effacent la posture propre à chaque personne (écart des pieds, épaules penchées) :
-    indispensables pour KNEES_INSIDE et TORSO_TO_SIDE (notebook M2.7)."""
+    indispensables pour KNEES_INSIDE et TORSO_TO_SIDE (notebook M2.7).
+    `baseline_at_end` : posture de référence prise sur les dernières images, pour une répétition qui ne commence
+    pas debout (vidéo lancée pendant la descente, M2.8)."""
     window = features.iloc[start:end + 1]
     if window["knee_angle"].notna().any():
         bottom = window.loc[window["knee_angle"].idxmin()]
     else:
         bottom = pd.Series(np.nan, index=window.columns)
-    start_values = window.iloc[:BASELINE_FRAMES].median()
+    reference = window.iloc[-BASELINE_FRAMES:] if baseline_at_end else window.iloc[:BASELINE_FRAMES]
+    start_values = reference.median()
     out = {}
     for name in FEATURES:
         out[f"{name}_bottom"] = float(bottom[name])
@@ -135,13 +180,107 @@ def repetition_features(features: pd.DataFrame, start: int, end: int) -> dict[st
     return out
 
 
+def _relative(values: np.ndarray, min_amplitude: float, invert: bool = False) -> np.ndarray | None:
+    """Signal ramené à l'amplitude de la vidéo : 0 au centile bas, 1 au centile haut (inversé si `invert`).
+    None si le signal manque ou bouge moins que `min_amplitude` (personne immobile)."""
+    series = pd.Series(values, dtype=float).interpolate(limit_area="inside")
+    if series.notna().sum() < 2:
+        return None
+    low, high = np.nanpercentile(series, DEPTH_PERCENTILES)
+    if high - low < min_amplitude:
+        return None
+    relative = (high - series) / (high - low) if invert else (series - low) / (high - low)
+    return relative.to_numpy()
+
+
+def depth_signal(features: pd.DataFrame) -> np.ndarray:
+    """Profondeur relative du squat image par image (0 debout, 1 au plus bas ; NaN si inconnue).
+
+    Hauteur des hanches dans l'image (`hip_y_image`) : signal le plus fiable, y compris de face (M2.8) ;
+    l'angle du genou ne sert qu'en secours (points « image » absents ou hanches immobiles).
+    """
+    if "hip_y_image" in features:
+        depth = _relative(features["hip_y_image"].to_numpy(), MIN_HIP_AMPLITUDE)
+        if depth is not None:
+            return depth
+    depth = _relative(features["knee_angle"].to_numpy(), MIN_KNEE_AMPLITUDE, invert=True)
+    return depth if depth is not None else np.full(len(features), np.nan)
+
+
+def count_repetitions(depth: np.ndarray, fps: float, high: float = DEPTH_HIGH,
+                      low: float = DEPTH_LOW) -> list[tuple[int, int]]:
+    """Machine à états à deux seuils sur la profondeur : (première image, dernière image) de chaque répétition.
+
+    DEBOUT -> BAS quand la profondeur atteint `high`, BAS -> DEBOUT quand elle repasse sous `low` ; les bornes sont
+    ensuite repoussées jusqu'à la position debout la plus proche (au plus EDGE_S secondes, sans chevaucher la
+    voisine). Une répétition de moins de MIN_REP_S est ignorée ; une de plus de MAX_REP_S est gardée et signalée.
+    """
+    cores, start, down = [], 0, False
+    for i, value in enumerate(depth):
+        if np.isnan(value):
+            continue
+        if not down and value >= high:
+            down, start = True, i
+            while start > 0 and depth[start - 1] > low:  # remonter jusqu'au franchissement de `low`
+                start -= 1
+        elif down and value <= low:
+            down = False
+            cores.append((start, i))
+
+    edge = max(1, round(EDGE_S * fps))
+    reps, previous_end = [], -1
+    for k, (a, b) in enumerate(cores):
+        before = max(previous_end + 1, a - edge)
+        after = min(cores[k + 1][0] - 1 if k + 1 < len(cores) else len(depth) - 1, b + edge)
+        a -= int(np.nanargmin(depth[before:a + 1][::-1]))  # minimum le plus proche du mouvement, en remontant
+        b += int(np.nanargmin(depth[b:after + 1]))
+        previous_end = b
+        duration = (b - a + 1) / fps
+        if duration < MIN_REP_S:
+            continue
+        if duration > MAX_REP_S:
+            logger.warning("répétition de squat de %.1f s (plus de %.0f s) : gardée", duration, MAX_REP_S)
+        reps.append((a, b))
+    return reps
+
+
+def rule_errors(summary: dict[str, float], profile: bool = False) -> list[str]:
+    """Codes C5 déclenchés par la baseline par règles (RULES), dans l'ordre du catalogue ; valeur manquante : rien.
+    De profil (`profile`), les règles des erreurs latérales (LATERAL_CODES) ne s'appliquent pas."""
+    errors = []
+    for code, (column, direction, threshold) in RULES.items():
+        if profile and code in LATERAL_CODES:
+            continue
+        value = summary.get(column, np.nan)
+        if np.isfinite(value) and (value > threshold if direction == ">" else value < threshold):
+            errors.append(code)
+    return errors
+
+
 @register(Exercise.SQUAT)
 def analyze_squat(world: np.ndarray, image: np.ndarray, fps: float, model=None) -> list[Repetition]:
-    """Comptage (creux de l'angle du genou, hauteur des hanches dans l'image), puis classification de chaque
-    répétition. Sprints 1–2 (M2).
+    """Comptage (hauteur des hanches dans l'image, angle du genou en secours), puis étiquette de chaque répétition.
 
     world, image : tableaux bruts de pose.extract() (float32, (images, 33, 4), NaN sans personne) ; le module
-    les nettoie lui-même (toolkit.clean). model : modèle squat-classifier@production chargé par analyze(),
-    None tant qu'il n'y a pas de modèle entraîné.
+    les nettoie lui-même (toolkit.clean). model : modèle squat-classifier@production chargé par analyze() au
+    Sprint 3 ; None d'ici là, et l'étiquette vient de la baseline par règles (RULES).
+    Répétitions au format C4 : index 1..n dans l'ordre, temps arrondis au dixième de seconde, angle clé = angle
+    du genou au plus bas.
     """
-    raise NotImplementedError("Sprints 1–2 (M2)")
+    if model is not None:
+        raise NotImplementedError("modèle squat : Sprint 3 (M2)")
+    world = clean(world)
+    features = squat_features(world, clean(image))
+    depth = depth_signal(features)
+    profile = estimated_view_angle(world) > PROFILE_VIEW_DEG
+    reps = []
+    for index, (start, end) in enumerate(count_repetitions(depth, fps), start=1):
+        summary = repetition_features(features, start, end, baseline_at_end=bool(depth[start] > DEPTH_LOW))
+        errors = rule_errors(summary, profile=profile)
+        knee = summary["knee_angle_bottom"]
+        reps.append(Repetition(
+            index=index, start_s=round(start / fps, 1), end_s=round((end + 1) / fps, 1),
+            label=RepLabel.INCORRECT if errors else RepLabel.CORRECT, errors=errors,
+            key_angle_deg=round(float(np.clip(knee, 0, 180)), 1) if np.isfinite(knee) else None,
+        ))
+    return reps
