@@ -9,12 +9,27 @@ import type { UsageStats } from "@/types/contracts";
 export default function AdminPage() {
   const session = useSession("admin");
   const [stats, setStats] = useState<UsageStats | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (session) api.getUsage(session.token).then(setStats);
+    if (session) {
+      api
+        .getUsage(session.token)
+        .then(setStats)
+        .catch((e: unknown) => setError(e instanceof Error ? e.message : "Impossible de charger les statistiques"));
+    }
   }, [session]);
 
-  if (!session || !stats) return null;
+  if (!session) return null;
+  if (error) {
+    return (
+      <section className="space-y-6">
+        <h1 className="text-2xl font-bold text-brand-dark">Administration</h1>
+        <p className="text-sm text-warn">{error}</p>
+      </section>
+    );
+  }
+  if (!stats) return null;
   const tiles = [
     ["Utilisateurs actifs", stats.active_users],
     ["Vidéos envoyées", stats.videos_uploaded],
