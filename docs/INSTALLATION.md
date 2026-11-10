@@ -15,7 +15,7 @@ les équivalents macOS / Linux sont indiqués quand ils diffèrent.
 | **VS Code** | récente | Éditeur recommandé | Sur le poste |
 | Pydantic | 2.x | Contrats (formats partagés) | `pip` |
 | pytest, Ruff | récentes | Tests, qualité du code Python | `pip` |
-| MediaPipe, OpenCV | 0.10.x, 4.x | Estimation de pose, lecture vidéo | `pip` (M2, M3, M4) |
+| MediaPipe, OpenCV | 1.2.x (API Tasks), 4.x ou plus | Estimation de pose, lecture vidéo | `pip` (M2, M3, M4) |
 | NumPy, pandas, scikit-learn | récentes | Variables, Random Forest, évaluation | `pip` (M2, M3, M4) |
 | MLflow (client) | 2.x | Suivi et registre des modèles | `pip` (M2, M3, M4) |
 | FastAPI, Uvicorn, SQLAlchemy, psycopg, PyJWT, bcrypt | récentes | API, base de données, authentification | `pip` (M4) |
@@ -130,6 +130,16 @@ for f in Segmentation.csv Segmentation.txt Error_types.csv joint_names.txt; do
   curl -L -o "$f" "https://zenodo.org/records/23018128/files/$f?download=1"; done
 curl -L -o mediapipe.zip "https://zenodo.org/records/23018128/files/jointSequences-mediapipe.zip?download=1"
 python -m zipfile -e mediapipe.zip .       # crée mediapipe/ex1, ex6, ex7 (≈ 690 Mo)
+```
+
+Modèle de détection du squelette (MediaPipe Pose, variante full, ≈ 9 Mo), utilisé par `ai/core/pose.py` : rangé
+dans `../datasets/models/`, ou à l'endroit indiqué par la variable `AI_POSE_MODEL` du `.env` (en ligne : sur la VM).
+
+```bash
+mkdir -p ../datasets/models
+curl -L -o ../datasets/models/pose_landmarker_full.task \
+  "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task"
+python -m ai.core.pose "chemin/vers/une_video.mp4"   # vérification : nombre d'images, personne détectée
 ```
 
 UI-PRMD (complément facultatif, politique des données du cahier des charges) :
