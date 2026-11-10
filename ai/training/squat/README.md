@@ -11,6 +11,7 @@ on les lit sur GitHub sans rien relancer. Outils locaux : `pip install -r ai/req
 |---|---|---|---|
 | M2.6 — Données du squat | `data_check.py` | [M2.6_donnees_squat.ipynb](notebooks/M2.6_donnees_squat.ipynb) | voir ci-dessous |
 | M2.7 — Variables du squat | `ai/exercises/squat.py`, `dataset.py` | [M2.7_variables_squat.ipynb](notebooks/M2.7_variables_squat.ipynb) | voir ci-dessous |
+| M2.8 — Comptage et baseline par règles | `ai/exercises/squat.py`, `counting.py` | [M2.8_comptage.ipynb](notebooks/M2.8_comptage.ipynb) | voir ci-dessous |
 
 ## Décisions de M2.6 (données REHAB26, exercice 6)
 
@@ -47,3 +48,26 @@ Pouvoir de séparation mesuré par l'AUC (0,5 = aucun, 1 = parfait) entre squats
    nets) et les cinq erreurs visibles ; de trois quarts ou de profil, `KNEES_INSIDE` tombe à 0,67 puis 0,53.
    À valider en équipe (vidéos M2.9, interface patient M5).
 6. Valeurs manquantes gardées (au plus 7 %) : le Random Forest de scikit-learn les accepte.
+
+## Décisions de M2.8 (comptage et baseline par règles)
+
+Mesures sur REHAB26, toujours sur une personne que le réglage n'a pas vue (5 tours) ; unité du comptage : un bloc
+personne × orientation × caméra (≈ 10 répétitions, ≈ 30 s), proche d'une vidéo patient.
+
+1. **Compter sur la hauteur des hanches dans l'image** (`hip_y_image`), angle du genou en secours : erreur moyenne
+   0,04 répétition par bloc (genou seul : 0,19, et 0,64 de face), le mélange des deux fait moins bien (0,07).
+2. Profondeur relative à la vidéo (centiles 5 et 95) ; machine à états à deux seuils `DEPTH_HIGH = 0,30`,
+   `DEPTH_LOW = 0,15` (plateau : 0,25 et 0,30 donnent la même erreur). Répétition < 1 s ignorée, > 6 s signalée.
+3. **Critère du Sprint 1 atteint** : tous les blocs à ± 1 répétition, erreur moyenne 0,05, à tous les angles de vue.
+4. Enregistrements de 10 minutes : écart jusqu'à 9 répétitions (une amplitude unique ne convient plus) ; sans objet
+   pour des vidéos de 60 s au plus (C1).
+5. Étiquette sans modèle : une règle par code C5 (`RULES`), au plus 2 % de fausses alertes par règle au réglage.
+   Exactitude correct / incorrect 0,76, rappel des incorrects 0,67, fausses alertes 0,14, F1 macro 0,38 : point de
+   comparaison du Random Forest (Sprint 2).
+6. De profil (> 60°, angle estimé sur le squelette), pas de règle pour `KNEES_INSIDE` ni `TORSO_TO_SIDE` (invisibles :
+   rappel nul et 11 % de fausses alertes).
+7. `TORSO_TO_SIDE` sur l'écart absolu des épaules (`shoulder_tilt_maxdev`) : dans REHAB26, tout le monde penche du
+   même côté.
+8. Vidéo lancée pendant la descente : posture de référence prise en fin de répétition.
+
+Relancer la mesure : `python -m ai.training.squat.counting` (≈ 25 s).

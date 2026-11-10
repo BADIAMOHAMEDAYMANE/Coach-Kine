@@ -29,6 +29,7 @@ def feature_table(datasets_dir: str | Path) -> pd.DataFrame:
             rows.append({
                 "seq": seq, "person": rep.person, "cam": rep.cam, "view_angle": rep.view_angle,
                 "view_kind": rep.view_kind, "label": rep.label, "type": rep.errors[0] if rep.errors else "CORRECT",
+                "errors": rep.errors,
                 "duration_s": (rep.end - rep.start + 1) / FPS, **repetition_features(features, rep.start, rep.end),
             })
     return pd.DataFrame(rows)
