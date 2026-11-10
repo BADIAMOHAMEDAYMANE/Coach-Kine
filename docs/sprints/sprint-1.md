@@ -32,13 +32,13 @@ Livrable : **pose.py fusionné à J10, comptage testé, vidéos squat**
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M2.5 | pose.extract(vidéo) : image et world en float32 (images, 33, 4), NaN si personne non détectée | M2.2 | M2.10 |
+| [x] | M2.5 | pose.extract(vidéo) : image et world en float32 (images, 33, 4), NaN si personne non détectée | M2.2 | M2.10 |
 | [x] | M2.6 | Charger les squats de REHAB26 (exercice 6) avec la boîte à outils | M2.1 | M2.7 |
 | [x] | M2.7 | Variables : angles du genou et de la hanche, tronc, écart genoux / chevilles, talons | M2.6 | M2.8 |
-| [ ] | M2.8 | Comptage : machine à états à deux seuils ; erreur mesurée sur REHAB26 (± 1 répétition) | M2.7 | — |
+| [x] | M2.8 | Comptage : machine à états à deux seuils ; erreur mesurée sur REHAB26 (± 1 répétition) | M2.7 | — |
 | [ ] | M2.9 | Tourner ~15 vidéos de squat + vérité terrain ; 1 personne en calibration, les autres en test | — | — |
-| [ ] | M2.10 | Fusionner pose.py au plus tard à J10 | M2.5 | M3 (S3) |
-| [ ] | M2.23 | SonarQube : remplacer DataFrame.values par .to_numpy() dans le notebook M2.7 (lignes 491 et 494) | — | M1.30 |
+| [x] | M2.10 | Fusionner pose.py au plus tard à J10 | M2.5 | M3 (S3) |
+| [x] | M2.23 | SonarQube : remplacer DataFrame.values par .to_numpy() dans le notebook M2.7 (lignes 491 et 494) | — | M1.30 |
 
 ## M3 — IA bras & analyse
 
@@ -48,7 +48,7 @@ Livrable : **analyze() fusionné à J10, vidéos bras**
 |---|---|---|---|---|
 | [x] | M3.3 | analyze() : contrôle de la vidéo (format, ≤ 60 s, ≤ 50 Mo) et codes d'échec du contrat | M3.1 | M3.4 |
 | [x] | M3.4 | Registre d'exercices, construction de l'AnalysisResult, NO_PERSON_DETECTED et LOW_VISIBILITY ; tests | M3.3 | M3.6 |
-| [ ] | M3.5 | Extraction de pose factice au format C8, en attendant pose.py | M2.2 | M3.6 |
+| [x] | M3.5 | Extraction de pose factice au format C8, en attendant pose.py | M2.2 | M3.6 |
 | [ ] | M3.6 | Fusionner analyze() au plus tard à J10 | M3.4, M3.5 | M4 (S3), M2 (S3) |
 | [ ] | M3.7 | Variables du bras : angle bras / tronc, coude, épaule, tête, déviation vers l'avant | M2.1 | M3.8 |
 | [ ] | M3.8 | Comptage : pic de l'angle bras / tronc ; erreur mesurée sur REHAB26 | M3.7 | — |
