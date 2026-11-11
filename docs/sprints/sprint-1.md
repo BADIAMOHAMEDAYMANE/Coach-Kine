@@ -23,7 +23,7 @@ Livrable : **CI active, Compose de base, test du Space présenté à J10**
 | [ ] | M1.26 | SonarQube : trier les alertes ; accepter avec un commentaire les 6 justifiées (seed.json ×3, contracts/pyproject.toml, ci.yml ligne 28 ×2) | — | M1.30 |
 | [ ] | M1.27 | SonarQube : analyser les 2 bibliothèques à risque (Dependency risks) et les 2 avertissements d'analyse | — | M1.30 |
 | [ ] | M1.28 | SonarQube : ci.yml — Ruff en version fixée avec --only-binary (ligne 17) ; essayer npm ci --ignore-scripts (ligne 44) | — | M1.30 |
-| [ ] | M1.29 | SonarQube : documentation (décision 0009, modèle de PR, AGENTS.md, CONTEXT.md, sprint 1) | — | — |
+| [x] | M1.29 | SonarQube : documentation (décision 0009, modèle de PR, AGENTS.md, CONTEXT.md, sprint 1) | — | — |
 | [ ] | M1.30 | SonarQube : rendre l'analyse obligatoire avant fusion (protection de main) | M1.26, M1.27, M1.28, M2.23, M4.23, M5.19 | — |
 
 ## M2 — IA squat & pose
@@ -49,7 +49,7 @@ Livrable : **analyze() fusionné à J10, vidéos bras**
 | [x] | M3.3 | analyze() : contrôle de la vidéo (format, ≤ 60 s, ≤ 50 Mo) et codes d'échec du contrat | M3.1 | M3.4 |
 | [x] | M3.4 | Registre d'exercices, construction de l'AnalysisResult, NO_PERSON_DETECTED et LOW_VISIBILITY ; tests | M3.3 | M3.6 |
 | [x] | M3.5 | Extraction de pose factice au format C8, en attendant pose.py | M2.2 | M3.6 |
-| [ ] | M3.6 | Fusionner analyze() au plus tard à J10 | M3.4, M3.5 | M4 (S3), M2 (S3) |
+| [x] | M3.6 | Fusionner analyze() au plus tard à J10 | M3.4, M3.5 | M4 (S3), M2 (S3) |
 | [ ] | M3.7 | Variables du bras : angle bras / tronc, coude, épaule, tête, déviation vers l'avant | M2.1 | M3.8 |
 | [ ] | M3.8 | Comptage : pic de l'angle bras / tronc ; erreur mesurée sur REHAB26 | M3.7 | — |
 | [ ] | M3.9 | Tourner ~15 vidéos du bras + vérité terrain ; 1 personne en calibration, les autres en test | — | — |
@@ -66,7 +66,7 @@ Livrable : **API comptes + upload**
 | [ ] | M4.6 | Upload : POST /videos (format, ≤ 60 s, ≤ 50 Mo), GET /videos filtré par rôle ; stockage local derrière une interface | M4.4 | M4.8, M5 (S3) |
 | [ ] | M4.7 | CORS (ALLOWED_ORIGINS) ; chargement de seed.json en mode démo | M4.3, M5.2 | — |
 | [ ] | M4.8 | Accès à la base regroupé dans une couche unique ; tests : un patient ne voit que ses vidéos | M4.6 | — |
-| [ ] | M4.23 | SonarQube : remplacer l'assert de backend/app/check_connections.py (ligne 45) par un if qui lève une erreur | — | M1.30 |
+| [x] | M4.23 | SonarQube : remplacer l'assert de backend/app/check_connections.py (ligne 45) par un if qui lève une erreur | — | M1.30 |
 
 ## M5 — Frontend Next.js
 
@@ -79,7 +79,7 @@ Livrable : **Espace patient sur mock**
 | [ ] | M5.6 | Espace patient : upload direct vers l'API, consentement, consignes de cadrage | M5.5, M5.1 | M5.8 |
 | [ ] | M5.7 | Espace patient : liste des vidéos avec statut, détail du résultat par répétition | M5.4, M3.1 | M5.8 |
 | [ ] | M5.8 | Interface adaptée au mobile ; npm run typecheck au vert | M5.6, M5.7 | — |
-| [ ] | M5.19 | SonarQube : gérer l'échec des appels à l'API (.catch + message affiché) dans les pages admin, kiné et patient | — | M1.30 |
+| [x] | M5.19 | SonarQube : gérer l'échec des appels à l'API (.catch + message affiché) dans les pages admin, kiné et patient | — | M1.30 |
 
 ## Dépendances entre membres
 
