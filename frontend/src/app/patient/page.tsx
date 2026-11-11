@@ -11,19 +11,24 @@ export default function PatientPage() {
   const session = useSession("patient");
   const [videos, setVideos] = useState<VideoOut[]>([]);
   const [detail, setDetail] = useState<VideoDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!session) return;
-    api.listVideos(session.token).then(async (list) => {
-      setVideos(list);
-      if (list[0]) setDetail(await api.getVideo(list[0].id, session.token));
-    });
+    api
+      .listVideos(session.token)
+      .then(async (list) => {
+        setVideos(list);
+        if (list[0]) setDetail(await api.getVideo(list[0].id, session.token));
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Impossible de charger vos données"));
   }, [session]);
 
   if (!session) return null;
   return (
     <section className="space-y-6">
       <h1 className="text-2xl font-bold text-brand-dark">Mes vidéos</h1>
+      {error && <p className="text-sm text-warn">{error}</p>}
       <ul className="divide-y rounded border">
         {videos.map((v) => (
           <li key={v.id} className="flex justify-between px-4 py-2">
