@@ -14,7 +14,9 @@ from sqlalchemy import text
 
 from app.config import Settings
 from app.db import create_db_engine
-from app.services.storage import get_storage
+from app.services.storage import StorageError, get_storage
+
+HEALTHCHECK_CONTENT = b"healthcheck"
 
 
 def main() -> int:
@@ -40,10 +42,14 @@ def main() -> int:
     key = f"healthcheck/{uuid.uuid4()}.mp4"
     try:
         storage = get_storage(settings)
-        storage.save(key, io.BytesIO(b"healthcheck"), "video/mp4")
+        storage.save(key, io.BytesIO(HEALTHCHECK_CONTENT), "video/mp4")
         with storage.open(key) as stored:
-            assert stored.read() == b"healthcheck", "contenu relu différent du contenu envoyé"
+            content = stored.read()
+        # Suppression avant la comparaison : le fichier de test ne reste pas dans le stockage en cas d'échec.
         storage.delete(key)
+        # Pas d'assert : il serait ignoré avec python -O (alerte SonarQube, tâche M4.23).
+        if content != HEALTHCHECK_CONTENT:
+            raise StorageError("contenu relu différent du contenu envoyé")
         if settings.storage_backend == "supabase":
             where = f"bucket « {settings.supabase_bucket} »"
         else:
