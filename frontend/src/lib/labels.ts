@@ -1,5 +1,5 @@
 // Libellés affichés à l'utilisateur (les valeurs techniques viennent des contrats, en anglais).
-import type { Exercise, Status2 } from "@/types/contracts";
+import type { Exercise, Role, Status2 } from "@/types/contracts";
 
 export const EXERCISE_LABEL: Record<Exercise, string> = {
   squat: "Squat",
@@ -11,4 +11,10 @@ export const STATUS_LABEL: Record<Status2, string> = {
   processing: "Analyse en cours",
   done: "Terminée",
   failed: "Échec",
+};
+
+export const ROLE_LABEL: Record<Role, string> = {
+  patient: "Patient",
+  kine: "Kinésithérapeute",
+  admin: "Administrateur",
 };

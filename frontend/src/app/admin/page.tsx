@@ -1,35 +1,33 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { LoadingState } from "@/components/ui/LoadingState";
 import { api } from "@/lib/api";
-import { useSession } from "@/lib/useSession";
 import type { UsageStats } from "@/types/contracts";
 
 // Espace admin (M5) : statistiques agrégées uniquement, jamais de vidéo ni de résultat. Graphiques : Sprint 2.
 export default function AdminPage() {
-  const session = useSession("admin");
   const [stats, setStats] = useState<UsageStats | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (session) {
-      api
-        .getUsage()
-        .then(setStats)
-        .catch((e: unknown) => setError(e instanceof Error ? e.message : "Impossible de charger les statistiques"));
-    }
-  }, [session]);
+    api
+      .getUsage()
+      .then(setStats)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Impossible de charger les statistiques"));
+  }, []);
 
-  if (!session) return null;
   if (error) {
     return (
       <section className="space-y-6">
         <h1 className="text-2xl font-bold text-brand-dark">Administration</h1>
-        <p className="text-sm text-warn">{error}</p>
+        <p role="alert" className="text-sm text-warn-dark">
+          {error}
+        </p>
       </section>
     );
   }
-  if (!stats) return null;
+  if (!stats) return <LoadingState />;
   const tiles = [
     ["Utilisateurs actifs", stats.active_users],
     ["Vidéos envoyées", stats.videos_uploaded],

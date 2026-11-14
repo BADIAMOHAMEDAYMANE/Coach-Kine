@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { AuthProvider } from "@/components/auth/AuthProvider";
+import { AppHeader } from "@/components/layout/AppHeader";
 import { DemoBanner } from "@/components/layout/DemoBanner";
 import "./globals.css";
 
@@ -18,13 +20,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="fr">
       <body className="flex min-h-dvh flex-col bg-white text-slate-800 antialiased">
-        <DemoBanner />
-        <header className="bg-brand-dark text-white">
-          <div className="mx-auto flex min-h-14 max-w-4xl items-center px-4 sm:px-6">
-            <span className="font-semibold">Coach kiné à domicile</span>
-          </div>
-        </header>
-        <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+        <AuthProvider>
+          <DemoBanner />
+          <AppHeader />
+          <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+        </AuthProvider>
       </body>
     </html>
   );
