@@ -31,7 +31,8 @@ M1, ajouté par M1.27), fixe les versions de Python visées (3.11, 3.12) et sép
   elle est marquée **Accepted** dans Sonar.
 - **Accepted** s'accompagne toujours d'un commentaire qui donne la raison ; jamais pour cacher un vrai défaut.
 - L'analyse n'est **pas bloquante** tant que la tâche M1.30 n'est pas faite ; ensuite, la vérification Sonar
-  devient obligatoire dans la protection de `main`.
+  devient obligatoire dans la protection de `main`. M1.30 est **reportée** (voir « Suivi ») : en attendant, la case
+  SonarQube du modèle de PR fait foi et M1 la vérifie avant chaque fusion.
 - Limites assumées : pas de mesure de la couverture des tests (analyse automatique) ; offre gratuite limitée à
   50 000 lignes pour un projet privé (6,6 k lignes analysées au 2026-11-09).
 
@@ -73,3 +74,8 @@ Tri des 15 alertes (tâches dans `docs/sprints/sprint-1.md`) :
 - **Point ouvert** — la page « Dependency risks » signale des erreurs d'analyse (« Results may be missing ») :
   certaines dépendances, probablement celles de Python (versions minimales seulement), ne sont pas analysées. À traiter
   avant de considérer l'analyse des dépendances comme complète.
+- **2026-11-14** — M1.30 **reportée (amélioration future)** : GitHub indique que les rulesets ne sont pas appliqués sur ce
+  dépôt privé tant que le compte propriétaire n'a pas un plan payant ; la protection de `main` prévue par M1.1 est donc
+  probablement sans effet, elle aussi. Pistes : GitHub Pro (gratuit pour les étudiants, Student Developer Pack) sur le
+  compte propriétaire, ou dépôt public. Nom du check à exiger le moment venu : `SonarCloud Code Analysis`
+  (application SonarQubeCloud).
