@@ -10,7 +10,11 @@ npm install
 cp .env.example .env.local          # Windows : copy ; NEXT_PUBLIC_MOCK=1 par défaut
 npm run dev                         # http://localhost:3000, sans backend (comptes de seed.json)
 npm run typecheck                   # vérification des types
+npm run lint                        # ESLint
 ```
+
+Documentation détaillée (architecture, client de l'API, mock, authentification, espace patient) :
+[docs/README.md](docs/README.md).
 
 Installation complète du poste : [docs/INSTALLATION.md](../docs/INSTALLATION.md).
 
@@ -18,12 +22,14 @@ Installation complète du poste : [docs/INSTALLATION.md](../docs/INSTALLATION.md
 
 ```
 frontend/
-├── src/app/              pages : connexion (/), /patient, /kine, /admin
+├── src/app/              pages : / → /login, /patient, /kine, /admin
+├── src/components/       composants réutilisables
 ├── src/lib/api.ts        client de l'API ; mode mock = exemples des contrats
 ├── src/lib/config.ts     NEXT_PUBLIC_API_URL, NEXT_PUBLIC_MOCK
 ├── src/types/contracts.ts  types générés depuis contracts/schemas (ne pas modifier)
 ├── src/mocks/            copie de contracts/examples (générée, hors Git)
-└── scripts/sync-contracts.mjs
+├── scripts/sync-contracts.mjs
+└── docs/                 documentation du frontend
 ```
 
 ## Lien avec les contrats
