@@ -113,3 +113,45 @@ est refusé ; après l'envoi, la vidéo apparaît « En attente ». Détail : [e
 détail : il passe seul à « Analyse en cours » puis « Terminée » (15 s). Détail : [espace-patient.md](espace-patient.md).
 
 **Reste :** M4 — accès à la vidéo annotée depuis `<video>` (URL signée) ; espace kiné au Sprint 2 (réutilise ces composants).
+
+## M5.8 — Version téléphone et vérification des types
+
+| | |
+|---|---|
+| Branche | `m5/M5.8-mobile-typecheck` (base : `m5/M5.7-liste-resultats`) |
+| Critère | toutes les commandes frontend de la CI passent ; l'espace patient est confortable sur téléphone |
+
+**Fait :**
+- Audit automatique de 8 pages à 5 largeurs (360 à 1280 px) : aucun défilement horizontal, aucune cible < 44 px,
+  aucun champ sans libellé ; captures relues.
+- Focus clavier visible partout (règle globale), `prefers-reduced-motion` respecté, durée insécable dans les listes.
+- Liste du kiné : badges de statut et tri partagés avec l'espace patient.
+- `typecheck`, `lint`, `test` (70), `build` au vert ; `gen:types` sans différence ; ni `any` ni `@ts-ignore`.
+- Documentation [mobile-et-qualite.md](mobile-et-qualite.md).
+
+**Vérifier :** ouvrir l'application dans les outils de développement du navigateur en mode téléphone (360 px),
+parcourir connexion → liste → envoi → détail ; lancer les 4 commandes de qualité.
+
+**Reste :** test sur de vrais téléphones (Android, iPhone) pendant le test utilisateur ; M1 — ajouter `lint` et
+`test` à la CI.
+
+## Récapitulatif des pull requests
+
+| Tâche | Branche | Base | Ordre de fusion |
+|---|---|---|---|
+| M5.3 | `m5/M5.3-squelette-mock` | `main` | 1 |
+| M5.4 | `m5/M5.4-client-api-mock` | `m5/M5.3-squelette-mock` | 2 |
+| M5.5 | `m5/M5.5-connexion-roles` | `m5/M5.4-client-api-mock` | 3 |
+| M5.6 | `m5/M5.6-envoi-video` | `m5/M5.5-connexion-roles` | 4 |
+| M5.7 | `m5/M5.7-liste-resultats` | `m5/M5.6-envoi-video` | 5 |
+| M5.8 | `m5/M5.8-mobile-typecheck` | `m5/M5.7-liste-resultats` | 6 |
+
+Après la fusion d'une PR dans `main`, la suivante est rebasée sur `main` et sa base changée en `main`.
+
+## Pour le Sprint 2 et 3
+
+- Espace kiné : patients, détail d'une vidéo (`VideoDetailView` avec un formulaire de commentaire), programmes.
+- Espace admin : statistiques détaillées, gestion des comptes.
+- Programme du patient (`GET /me/program`) sur `/patient`, exercice pré-sélectionné à l'envoi.
+- Bascule sur la vraie API (`NEXT_PUBLIC_MOCK=0`) dès que M4.4 et M4.6 sont fusionnés ; déploiement Vercel (J18).
+- Tests de bout en bout (Playwright) intégrés au dépôt et à la CI, si l'équipe le décide.

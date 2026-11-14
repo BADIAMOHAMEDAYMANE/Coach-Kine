@@ -81,6 +81,20 @@ n'encode pas le H.264 (fichier vide malgré `isTypeSupported`).
 gardée hors du dépôt ; la durée de plus de 60 s est simulée en remplaçant `HTMLMediaElement.duration` dans le
 navigateur de test. Playwright est installé hors du dépôt (aucune dépendance ajoutée au projet).
 
+### 12. Audit mobile faussé par la session par onglet (M5.8)
+
+**Cause :** le premier audit ouvrait un nouvel onglet par page ; la session étant dans le `sessionStorage` de
+l'onglet (choix voulu, M5.5), chaque page protégée redirigeait vers `/login` et l'audit ne contrôlait que la
+connexion, en affichant « aucun problème ».
+**Solution :** l'audit garde un onglet par rôle et vérifie l'URL de chaque page avant de la contrôler.
+Conséquence à connaître : ouvrir un lien dans un nouvel onglet demande de se reconnecter.
+
+### 13. Serveur de développement instable pendant les vérifications (M5.8)
+
+**Cause :** `ERR_NETWORK_IO_SUSPENDED` sur `next dev` après plusieurs builds lancés en parallèle.
+**Solution :** vérifications finales sur le build de production (`npm run build && npx next start`), plus
+proche de Vercel et sans l'indicateur de développement.
+
 ## Décisions
 
 | Sujet | Décision | Pourquoi |

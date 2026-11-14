@@ -2,11 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { LoadingState } from "@/components/ui/LoadingState";
+import { StatusBadge } from "@/components/video/StatusBadge";
 import { api } from "@/lib/api";
-import { EXERCISE_LABEL, STATUS_LABEL } from "@/lib/labels";
+import { formatDateTime } from "@/lib/format";
+import { EXERCISE_LABEL } from "@/lib/labels";
+import { loadErrorMessage, sortByMostRecent } from "@/lib/results";
 import type { VideoOut } from "@/types/contracts";
 
-// Espace kiné (M5) : vidéos des patients. Patients, commentaires, programmes : Sprint 2.
+// Espace kiné (M5) : vidéos des patients. Détail, patients, commentaires, programmes : Sprint 2
+// (réutilisera VideoList et VideoDetailView de l'espace patient).
 export default function KinePage() {
   const [videos, setVideos] = useState<VideoOut[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -14,8 +18,8 @@ export default function KinePage() {
   useEffect(() => {
     api
       .listVideos()
-      .then(setVideos)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Impossible de charger les vidéos"));
+      .then((list) => setVideos(sortByMostRecent(list)))
+      .catch((e: unknown) => setError(loadErrorMessage(e)));
   }, []);
 
   return (
@@ -28,11 +32,14 @@ export default function KinePage() {
       )}
       {!videos && !error && <LoadingState />}
       {videos && (
-        <ul className="divide-y rounded border">
+        <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
           {videos.map((v) => (
-            <li key={v.id} className="flex justify-between px-4 py-2">
-              <span>{EXERCISE_LABEL[v.exercise]}</span>
-              <span className="text-slate-600">{STATUS_LABEL[v.status]}</span>
+            <li key={v.id} className="flex items-center justify-between gap-3 px-4 py-3">
+              <span className="min-w-0">
+                <span className="block font-medium">{EXERCISE_LABEL[v.exercise]}</span>
+                <span className="block text-sm text-slate-600">{formatDateTime(v.uploaded_at)}</span>
+              </span>
+              <StatusBadge status={v.status} />
             </li>
           ))}
         </ul>
