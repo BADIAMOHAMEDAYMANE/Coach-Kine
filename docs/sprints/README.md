@@ -11,3 +11,11 @@
 Les fichiers `sprint-0.md` et `sprint-1.md` donnent les tâches de chaque membre, numérotées (M1.1, M4.6…),
 avec leurs dépendances. M1 crée un fichier `sprint-N.md` au début de chaque sprint suivant ; la revue de fin
 de sprint y est notée.
+
+## Améliorations futures
+
+Tâches reportées hors des sprints : elles restent ouvertes et reviennent dans un sprint quand leur blocage est levé.
+
+| # | Tâche | Pourquoi reportée | Pour la reprendre |
+|---|---|---|---|
+| M1.30 | Rendre l'analyse SonarQube obligatoire avant fusion (protection de `main`) | GitHub n'applique pas les règles de protection (rulesets) sur un dépôt privé d'un compte gratuit | GitHub Pro (gratuit pour les étudiants avec le Student Developer Pack) sur le compte propriétaire du dépôt, ou dépôt public ; décision 0009 |

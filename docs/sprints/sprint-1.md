@@ -24,7 +24,7 @@ Livrable : **CI active, Compose de base, test du Space présenté à J10**
 | [x] | M1.27 | SonarQube : analyser les 2 bibliothèques à risque (Dependency risks) et les 2 avertissements d'analyse | — | M1.30 |
 | [x] | M1.28 | SonarQube : ci.yml — Ruff en version fixée avec --only-binary (ligne 17) ; essayer npm ci --ignore-scripts (ligne 44) | — | M1.30 |
 | [x] | M1.29 | SonarQube : documentation (décision 0009, modèle de PR, AGENTS.md, CONTEXT.md, sprint 1) | — | — |
-| [ ] | M1.30 | SonarQube : rendre l'analyse obligatoire avant fusion (protection de main) | M1.26, M1.27, M1.28, M2.23, M4.23, M5.19 | — |
+| [ ] | M1.30 | SonarQube : rendre l'analyse obligatoire avant fusion (protection de main) — **reportée, amélioration future** (voir [sprints/README.md](README.md#améliorations-futures)) | M1.26, M1.27, M1.28, M2.23, M4.23, M5.19 | — |
 
 ## M2 — IA squat & pose
 
