@@ -104,6 +104,14 @@ M5.6 à M5.8 rejouées dessus (`git rebase --update-refs`) et poussées avec `--
 **À retenir :** toute promesse lancée dans un effet ou un gestionnaire d'événement a un `.catch` ou est attendue
 dans un `try`.
 
+### 15. « The last analysis has failed » sur SonarQube (PR M5.7 et M5.8)
+
+**Cause :** plusieurs branches de la pile poussées en même temps : l'analyse automatique de Sonar échoue alors sur
+l'une d'elles (ce n'est pas une alerte du code). GitHub ne permet pas de relancer ce contrôle à la main.
+**Solution :** nouveau SHA sans changement de contenu (`git commit --amend --no-edit`, contenu vérifié identique),
+poussé **seul** avec `--force-with-lease` : l'analyse passe. À l'avenir, pousser les branches d'une pile une par
+une et attendre l'analyse.
+
 ## Décisions
 
 | Sujet | Décision | Pourquoi |
