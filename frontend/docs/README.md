@@ -10,7 +10,7 @@ Présentation générale et règles : [../README.md](../README.md). Contexte du 
 | [architecture.md](architecture.md) | Arborescence de `src/`, routes par rôle, flux de données |
 | [api-client-et-mock.md](api-client-et-mock.md) | Client `src/lib/api.ts`, types générés, mode mock, erreurs `ApiError` |
 | [authentification.md](authentification.md) | Connexion, session, garde d'accès, redirections, stockage du jeton |
-| [espace-patient.md](espace-patient.md) | Envoi de vidéo, liste, détail du résultat, rafraîchissement |
+| [espace-patient.md](espace-patient.md) | Envoi de vidéo (contrôles, consentement, cadrage), liste, détail du résultat |
 | [mobile-et-qualite.md](mobile-et-qualite.md) | Responsive, accessibilité, commandes de qualité |
 | [taches-M5.3-M5.8.md](taches-M5.3-M5.8.md) | Suivi des tâches du Sprint 1 : fait, fichiers, vérification, PR |
 | [obstacles-et-decisions.md](obstacles-et-decisions.md) | Obstacles rencontrés, solutions, points à trancher en équipe |

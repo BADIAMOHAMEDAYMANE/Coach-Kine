@@ -73,6 +73,14 @@ de session expirée.
 **Solution :** le gestionnaire ne fait rien s'il n'y a plus de session (`AuthProvider`) : un 401 sans session
 n'est pas une expiration.
 
+### 11. Pas de vidéo de test pour vérifier l'envoi (M5.6)
+
+**Cause :** aucune vidéo dans le dépôt (`*.mp4` ignorés par Git) ni sur le poste ; le Chromium de Playwright
+n'encode pas le H.264 (fichier vide malgré `isTypeSupported`).
+**Solution :** vidéo de 2,5 s fabriquée dans le navigateur (canvas + `MediaRecorder`, VP9 dans un conteneur MP4),
+gardée hors du dépôt ; la durée de plus de 60 s est simulée en remplaçant `HTMLMediaElement.duration` dans le
+navigateur de test. Playwright est installé hors du dépôt (aucune dépendance ajoutée au projet).
+
 ## Décisions
 
 | Sujet | Décision | Pourquoi |
@@ -82,6 +90,9 @@ n'est pas une expiration.
 | Champs multipart | `file` et `exercise` | Seuls noms présents dans le squelette ; C2 ne les fixe pas (à confirmer par M4) |
 | Stockage de la session | `sessionStorage`, jeton + `UserOut` | Pas de cookie possible sans changer C2 ; limité à l'onglet (téléphone partagé) ; voir authentification.md |
 | Garde d'accès | Composant `RoleGuard` dans chaque layout, pas de `proxy.ts` | `proxy.ts` ne lit que les cookies |
+| Taille maximale | 50 × 1024 × 1024 octets | « Mo » au sens des explorateurs de fichiers ; à aligner avec le contrôle de M4 (M4.6) |
+| Durée illisible dans le navigateur | Envoi permis avec avertissement | L'API et l'IA contrôlent la durée ; bloquer empêcherait des vidéos valides (MOV HEVC sur ordinateur) |
+| Bouton « Filmer maintenant » | Affiché seulement sur écran tactile | Sur ordinateur, `capture` est ignoré : deux boutons identiques prêteraient à confusion |
 | Nom des branches | `m5/M5.x-description` | Format des autres membres (`m2/M2.8-comptage`) |
 
 ## Points pour l'équipe
@@ -90,6 +101,11 @@ n'est pas une expiration.
   compris les 422 de validation de FastAPI, doivent suivre `ApiError` `{ code, detail }` (le client sait lire
   `{ detail }` en secours). Publier la liste des `code` utilisés (`INVALID_CREDENTIALS`, `ACCOUNT_DISABLED`…).
 - **M1** — ajouter `npm test` au job « Frontend » de la CI.
+- **M4** — taille maximale : le frontend refuse au-delà de 50 × 1024 × 1024 octets ; utiliser la même valeur dans
+  `POST /videos` (sinon un fichier accepté ici pourrait être refusé par l'API, ou l'inverse). Durée : même règle
+  que l'IA (arrondi au dixième).
+- **Équipe (réunion)** — valider la consigne de cadrage du squat (« de face, légèrement de biais », M2) et le texte
+  du consentement de l'écran d'envoi.
 
 - **M1** — ajouter `npm run lint` au job « Frontend » de `.github/workflows/ci.yml` (je ne modifie pas `.github/`).
 - **M1** — Docker (`infra/frontend.Dockerfile`, Sprint 2) : le build lance `npm run sync`, qui lit

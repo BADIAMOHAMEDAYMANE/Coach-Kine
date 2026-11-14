@@ -70,3 +70,24 @@ patient, ouvrir `/kine` ou `/admin` → retour sur `/patient` ; « Se déconnect
 déconnecté → `/login`. Détail : [authentification.md](authentification.md).
 
 **Reste :** M4 — codes d'erreur d'un compte désactivé ; durée du jeton.
+
+## M5.6 — Espace patient : envoi de vidéo
+
+| | |
+|---|---|
+| Branche | `m5/M5.6-envoi-video` (base : `m5/M5.5-connexion-roles`) |
+| Critère | impossible d'envoyer sans consentement, ni un fichier > 50 Mo, > 60 s ou d'un autre format ; en mock la vidéo apparaît dans la liste |
+
+**Fait :**
+- `/patient/upload` : `UploadForm` (exercice, consignes de cadrage, vidéo, consentement, envoi avec progression et
+  annulation) ; composants `ExercisePicker`, `FramingTips`, `VideoPicker`, `ui/ProgressBar`.
+- `lib/video-checks.ts` (format, taille, durée, étapes manquantes, messages), `lib/constants.ts` (limites C1),
+  `lib/framing.ts` (consignes), `lib/format.ts` (durées, tailles, dates en français).
+- `/patient` : bouton « Envoyer une vidéo » et confirmation après envoi.
+- 21 nouveaux tests (62 au total) ; vérification dans Chromium en taille téléphone.
+
+**Vérifier :** connecté en `patient1@demo.local`, « Envoyer une vidéo » : le bouton reste gris tant que
+l'exercice, une vidéo valide et le consentement manquent ; un fichier `.avi`, de plus de 50 Mo ou de plus de 60 s
+est refusé ; après l'envoi, la vidéo apparaît « En attente ». Détail : [espace-patient.md](espace-patient.md).
+
+**Reste :** valider en réunion la consigne de cadrage du squat (M2) et le texte du consentement (M1).
