@@ -14,7 +14,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install ruff
+      # Version fixée et paquet binaire uniquement (SonarQube, M1.28) : même version que docs/INSTALLATION.md
+      - run: "pip install --only-binary=:all: ruff==0.17.5"
       - run: ruff check .
 
   contracts:
@@ -41,7 +42,8 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
+      # Aucun script d'installation des dépendances (SonarQube, M1.28) ; prebuild et pretypecheck restent lancés par npm run
+      - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - name: Les types TypeScript suivent les contrats
         run: git diff --exit-code src/types/contracts.ts
