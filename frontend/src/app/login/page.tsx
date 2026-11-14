@@ -37,7 +37,9 @@ function LoginForm() {
   // Comptes de démo (seed.json), affichés uniquement en mode mock ; absents du build réel.
   useEffect(() => {
     if (process.env.NEXT_PUBLIC_MOCK !== "1") return;
-    import("@/lib/mock/api-mock").then((m) => setAccounts(m.demoAccounts()));
+    import("@/lib/mock/api-mock")
+      .then((m) => setAccounts(m.demoAccounts()))
+      .catch(() => setAccounts([])); // liste facultative : la connexion reste possible sans elle
   }, []);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
