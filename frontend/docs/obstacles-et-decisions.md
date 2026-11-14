@@ -93,6 +93,8 @@ navigateur de test. Playwright est installé hors du dépôt (aucune dépendance
 | Taille maximale | 50 × 1024 × 1024 octets | « Mo » au sens des explorateurs de fichiers ; à aligner avec le contrôle de M4 (M4.6) |
 | Durée illisible dans le navigateur | Envoi permis avec avertissement | L'API et l'IA contrôlent la durée ; bloquer empêcherait des vidéos valides (MOV HEVC sur ordinateur) |
 | Bouton « Filmer maintenant » | Affiché seulement sur écran tactile | Sur ordinateur, `capture` est ignoré : deux boutons identiques prêteraient à confusion |
+| Rafraîchissement | Polling 5 s par `setTimeout` relancé après chaque réponse, seulement si une vidéo est en cours | Simple, pas de requêtes empilées, s'arrête seul ; pas de WebSocket dans C2 |
+| Feedback manquant | Libellé de repli générique, pas de copie du catalogue C5 | Les messages viennent du backend (C5) |
 | Nom des branches | `m5/M5.x-description` | Format des autres membres (`m2/M2.8-comptage`) |
 
 ## Points pour l'équipe
@@ -104,6 +106,8 @@ navigateur de test. Playwright est installé hors du dépôt (aucune dépendance
 - **M4** — taille maximale : le frontend refuse au-delà de 50 × 1024 × 1024 octets ; utiliser la même valeur dans
   `POST /videos` (sinon un fichier accepté ici pourrait être refusé par l'API, ou l'inverse). Durée : même règle
   que l'IA (arrondi au dixième).
+- **M4** — vidéo annotée : `<video src>` ne peut pas envoyer `Authorization: Bearer`. Prévoir une URL signée
+  temporaire dans `annotated_video_url` (Supabase Storage), ou une route publique à jeton dans l'URL.
 - **Équipe (réunion)** — valider la consigne de cadrage du squat (« de face, légèrement de biais », M2) et le texte
   du consentement de l'écran d'envoi.
 

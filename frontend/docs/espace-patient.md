@@ -6,6 +6,7 @@ Routes réservées au rôle `patient` (garde : `app/patient/layout.tsx`).
 |---|---|
 | `/patient` | liste de mes vidéos, bouton « Envoyer une vidéo » |
 | `/patient/upload` | envoi d'une vidéo |
+| `/patient/videos/[id]` | résultat d'une vidéo |
 
 ## Envoi d'une vidéo (`/patient/upload`, M5.6)
 
@@ -62,3 +63,69 @@ elle passe « Analyse en cours » après 6 s, puis « Terminée » après 15 s a
 
 Bouton désactivé au départ ; extension refusée ; fichier de 51 Mo refusé ; vidéo de 75 s refusée ;
 désactivé sans consentement ; activé avec ; barre de progression ; confirmation ; vidéo « En attente » dans la liste.
+
+## Liste des vidéos (`/patient`, M5.7)
+
+- `GET /videos`, triées **de la plus récente à la plus ancienne** (`sortByMostRecent`).
+- Chaque ligne ([`VideoList`](../src/components/video/VideoList.tsx)) : exercice en français, date et heure locales
+  (`Intl`, fr-FR), durée, **badge de statut** ([`StatusBadge`](../src/components/video/StatusBadge.tsx)) :
+  `pending` « ◷ En attente », `processing` « ↻ Analyse en cours », `done` « ✓ Terminée », `failed` « ! Échec »
+  (texte + symbole + couleur : la couleur n'est jamais la seule information). Toute la ligne mène au détail.
+- États gérés : chargement, liste vide (« Vous n'avez pas encore envoyé de vidéo » + bouton), erreur (+ « Réessayer »).
+- Après un envoi (`?sent=<id>`) : message de confirmation et ligne surlignée.
+
+### Rafraîchissement automatique
+
+[`usePolledData`](../src/lib/usePolledData.ts) recharge toutes les **5 s** (`POLL_INTERVAL_MS`) **tant qu'une
+vidéo est `pending` ou `processing`** (`needsPolling`), et s'arrête dès que tout est terminé. Le minuteur est
+relancé après chaque réponse (jamais deux requêtes en parallèle) et annulé quand on quitte la page. Une erreur
+passagère garde les dernières données affichées. Même mécanisme sur la page détail.
+
+## Détail d'une vidéo (`/patient/videos/[id]`, M5.7)
+
+`GET /videos/{id}` → `VideoDetail`, affiché par [`VideoDetailView`](../src/components/video/VideoDetailView.tsx)
+(réutilisable par l'espace kiné au Sprint 2 : `backHref`, `uploadHref`). `params` est une promesse en Next.js 16 :
+la page serveur l'attend puis passe `id` au composant client.
+
+| Situation | Affichage |
+|---|---|
+| `pending` / `processing` (`analysis = null`) | statut + « Cette page se met à jour toute seule », sans erreur |
+| `done` | résumé « N répétitions : X correctes, Y à corriger », vidéo annotée, répétitions |
+| `failed` | [`FailureNotice`](../src/components/video/FailureNotice.tsx) : message et conseil selon `failure.code`, détail technique, bouton « Refaire une vidéo » |
+| toujours | commentaires du kiné en lecture seule ([`CommentList`](../src/components/video/CommentList.tsx)), version du modèle en petit |
+
+Messages des codes d'échec (C4, `FAILURE_MESSAGE` dans [`lib/results.ts`](../src/lib/results.ts)) :
+
+| Code | Message | Conseil |
+|---|---|---|
+| `NO_PERSON_DETECTED` | Aucune personne n'a été détectée sur la vidéo. | Corps entier dans le champ, pièce éclairée |
+| `LOW_VISIBILITY` | Votre corps n'était pas assez visible… | Éloigner le téléphone, lumière, tenue près du corps |
+| `VIDEO_TOO_LONG` | La vidéo dépasse 60 secondes. | Vidéo plus courte |
+| `UNSUPPORTED_FORMAT` | La vidéo n'a pas pu être lue. | MP4 / MOV de l'appareil photo |
+| `INTERNAL_ERROR` | L'analyse a rencontré un problème technique. | Renvoyer plus tard, prévenir le kiné |
+
+### Répétitions ([`RepetitionList`](../src/components/video/RepetitionList.tsx))
+
+Pour chaque répétition : numéro, début–fin (s), « ✓ Correcte » (vert) ou « ⚠ À corriger » (orange), angle clé
+(`key_angle_deg`, libellé selon l'exercice : genou au plus bas / bras-tronc au plus haut, d'après les journaux M2
+et M3), puis pour chaque code d'erreur son **message et son conseil** ([`FeedbackItem`](../src/components/video/FeedbackItem.tsx)),
+pris dans `feedback` par `rep_index` **et** `code`. Le frontend ne recopie pas le catalogue C5 : sans feedback
+pour un code, il affiche un libellé de repli (« Mouvement à corriger sur cette répétition. »).
+
+Bouton « Voir dans la vidéo (5,1 s) » : place la vidéo annotée au début de la répétition. Il n'apparaît que si
+la vidéo est réellement chargée.
+
+### Vidéo annotée ([`AnnotatedVideo`](../src/components/video/AnnotatedVideo.tsx))
+
+`<video controls playsInline>`. `annotated_video_url` relative (« /videos/… ») est préfixée par
+`NEXT_PUBLIC_API_URL` ; une URL absolue (URL signée de stockage) est gardée telle quelle. Messages : pas encore
+disponible (`null`), mode démo (aucun serveur vidéo), échec de chargement.
+
+**Point ouvert (M4) :** un élément `<video>` ne peut pas envoyer l'en-tête `Authorization`. Si la route de la
+vidéo annotée exige le jeton, il faudra une **URL signée** temporaire (Supabase Storage) ou un jeton dans l'URL.
+
+### Vérifié dans un navigateur (iPhone 12, mode démo)
+
+Liste triée avec les 4 badges ; détail terminé (résumé, feedback, conseil, angle, commentaire, version du
+modèle) ; échec traduit avec « Refaire une vidéo » ; attente et en cours sans erreur ; vidéo envoyée qui passe
+seule « Analyse en cours » puis « Terminée » ; Patient Deux : libellé de repli pour les codes sans feedback.
