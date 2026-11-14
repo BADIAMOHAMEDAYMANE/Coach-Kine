@@ -95,6 +95,15 @@ Conséquence à connaître : ouvrir un lien dans un nouvel onglet demande de se 
 **Solution :** vérifications finales sur le build de production (`npm run build && npx next start`), plus
 proche de Vercel et sans l'indicateur de développement.
 
+### 14. Quality gate SonarQube en échec sur la PR M5.5
+
+**Cause :** « Reliability Rating C on New Code » : l'import dynamique des comptes de démo (`/login`) était une
+promesse sans gestion d'échec, la même règle que celle corrigée par M5.19.
+**Solution :** `.catch()` ajouté (la liste est facultative, la connexion reste possible) sur la branche M5.5, puis
+M5.6 à M5.8 rejouées dessus (`git rebase --update-refs`) et poussées avec `--force-with-lease`.
+**À retenir :** toute promesse lancée dans un effet ou un gestionnaire d'événement a un `.catch` ou est attendue
+dans un `try`.
+
 ## Décisions
 
 | Sujet | Décision | Pourquoi |
