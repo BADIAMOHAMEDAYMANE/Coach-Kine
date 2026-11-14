@@ -65,3 +65,11 @@ Tri des 15 alertes (tâches dans `docs/sprints/sprint-1.md`) :
 - **2026-11-14** — M1.27 : 2 avertissements d'analyse traités par `.sonarcloud.properties`
   (`sonar.python.version` non renseigné ; fichiers de test non déclarés par `sonar.tests`).
   Le fichier n'est pris en compte qu'une fois fusionné sur `main`.
+- **2026-11-14** — M1.27 : 2 bibliothèques à risque, toutes deux transitives et de développement, apportées par
+  `json-schema-to-typescript` (`npm run gen:types`, `frontend/`) : `@apidevtools/json-schema-ref-parser` 11.9.3
+  (CVE-2026-15195, injection de code) et `picomatch` 4.0.7 (CVE-2026-112366, ReDoS). **Accepted** avec un commentaire :
+  absentes du code et du build de l'application, entrées fixées par le dépôt (notre schéma, nos motifs de fichiers),
+  aucune version corrigée compatible au 2026-11-14. À revoir à chaque nouvelle version de `json-schema-to-typescript`.
+- **Point ouvert** — la page « Dependency risks » signale des erreurs d'analyse (« Results may be missing ») :
+  certaines dépendances, probablement celles de Python (versions minimales seulement), ne sont pas analysées. À traiter
+  avant de considérer l'analyse des dépendances comme complète.

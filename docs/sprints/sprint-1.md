@@ -21,7 +21,7 @@ Livrable : **CI active, Compose de base, test du Space présenté à J10**
 | [ ] | M1.9 | Noter le résultat du test dans la décision 0006 ; animer la démo interne de J10 | M1.8 | — |
 | [ ] | M1.10 | README : démarrer le projet en une commande | M1.6 | — |
 | [x] | M1.26 | SonarQube : trier les alertes ; accepter avec un commentaire les 6 justifiées (seed.json ×3, contracts/pyproject.toml, ci.yml ligne 28 ×2) | — | M1.30 |
-| [ ] | M1.27 | SonarQube : analyser les 2 bibliothèques à risque (Dependency risks) et les 2 avertissements d'analyse | — | M1.30 |
+| [x] | M1.27 | SonarQube : analyser les 2 bibliothèques à risque (Dependency risks) et les 2 avertissements d'analyse | — | M1.30 |
 | [x] | M1.28 | SonarQube : ci.yml — Ruff en version fixée avec --only-binary (ligne 17) ; essayer npm ci --ignore-scripts (ligne 44) | — | M1.30 |
 | [x] | M1.29 | SonarQube : documentation (décision 0009, modèle de PR, AGENTS.md, CONTEXT.md, sprint 1) | — | — |
 | [ ] | M1.30 | SonarQube : rendre l'analyse obligatoire avant fusion (protection de main) | M1.26, M1.27, M1.28, M2.23, M4.23, M5.19 | — |
