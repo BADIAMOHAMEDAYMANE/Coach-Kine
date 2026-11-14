@@ -14,7 +14,7 @@ les équivalents macOS / Linux sont indiqués quand ils diffèrent.
 | **Docker Desktop** (Docker Compose v2) | récente | PostgreSQL, MLflow, démo complète | Sur le poste |
 | **VS Code** | récente | Éditeur recommandé | Sur le poste |
 | Pydantic | 2.x | Contrats (formats partagés) | `pip` |
-| pytest, Ruff | récentes | Tests, qualité du code Python | `pip` |
+| pytest ; Ruff | récente ; **0.17.5** (même version que la CI) | Tests, qualité du code Python | `pip` |
 | MediaPipe, OpenCV | 1.2.x (API Tasks), 4.x ou plus | Estimation de pose, lecture vidéo | `pip` (M2, M3, M4) |
 | NumPy, pandas, scikit-learn | récentes | Variables, Random Forest, évaluation | `pip` (M2, M3, M4) |
 | MLflow (client) | 2.x | Suivi et registre des modèles | `pip` (M2, M3, M4) |
@@ -79,7 +79,7 @@ Un seul environnement virtuel, à la racine du dépôt, en **Python 3.11** :
 py -3.11 -m venv .venv
 .venv\Scripts\Activate.ps1                 # macOS / Linux : source .venv/bin/activate
 python --version                           # doit afficher 3.11.x
-pip install -e "./contracts[dev]" ruff
+pip install -e "./contracts[dev]" ruff==0.17.5
 pytest                                     # tests de contrat : tout doit passer
 ruff check .
 ```
