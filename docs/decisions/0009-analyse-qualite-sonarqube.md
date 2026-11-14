@@ -12,7 +12,8 @@ bibliothèques vulnérables. Contraintes : budget nul, pas de serveur (décision
 
 Le dépôt est analysé par **SonarQube Cloud**, offre gratuite, en **analyse automatique** : organisation
 `badiamohamedaymane`, projet `BADIAMOHAMEDAYMANE_Coach-Kine`. Sonar analyse `main` et les pull requests récentes ;
-aucun fichier de configuration ni job de CI n'est nécessaire.
+aucun job de CI n'est nécessaire. Un seul fichier de configuration, `.sonarcloud.properties` (racine du dépôt,
+M1, ajouté par M1.27), fixe les versions de Python visées (3.11, 3.12) et sépare le code de production des tests.
 
 ## Alternatives écartées
 
@@ -56,3 +57,11 @@ Tri des 15 alertes (tâches dans `docs/sprints/sprint-1.md`) :
 | `.github/workflows/ci.yml` (l. 28) | `--only-binary`, version non fixée (2) | Accepted : installe notre propre `contracts/` | M1.26 |
 | `contracts/examples/seed.json` (l. 4 à 6) | « password » détecté (3) | Accepted : mots de passe de démonstration (C7) | M1.26 |
 | `contracts/pyproject.toml` | Pas de fichier de versions verrouillées | Accepted : zone contrat | M1.26 |
+
+## Suivi
+
+- **2026-11-14** — M1.28 (PR #24) : 3 alertes de `ci.yml` corrigées. M1.26 : 6 alertes acceptées avec un commentaire.
+  M2.23, M4.23, M5.19 fusionnées. **0 alerte ouverte sur `main`.**
+- **2026-11-14** — M1.27 : 2 avertissements d'analyse traités par `.sonarcloud.properties`
+  (`sonar.python.version` non renseigné ; fichiers de test non déclarés par `sonar.tests`).
+  Le fichier n'est pris en compte qu'une fois fusionné sur `main`.
