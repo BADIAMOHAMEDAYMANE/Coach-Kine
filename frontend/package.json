@@ -13,7 +13,9 @@
     "start": "next start",
     "pretypecheck": "npm run sync",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "pretest": "npm run sync",
+    "test": "vitest run"
   },
   "dependencies": {
     "next": "^16.0.0",
@@ -29,7 +31,8 @@
     "eslint-config-next": "^16.4.3",
     "json-schema-to-typescript": "^15.0.0",
     "tailwindcss": "^4.0.0",
-    "typescript": "^5.6.0"
+    "typescript": "^5.6.0",
+    "vitest": "^5.1.0"
   },
   "engines": {
     "node": ">=22"

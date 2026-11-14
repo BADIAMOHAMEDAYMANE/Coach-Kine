@@ -14,7 +14,7 @@ export default function AdminPage() {
   useEffect(() => {
     if (session) {
       api
-        .getUsage(session.token)
+        .getUsage()
         .then(setStats)
         .catch((e: unknown) => setError(e instanceof Error ? e.message : "Impossible de charger les statistiques"));
     }

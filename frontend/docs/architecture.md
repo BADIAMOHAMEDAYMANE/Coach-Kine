@@ -18,7 +18,11 @@ src/
 ├── components/                  composants réutilisables (layout/, …)
 ├── lib/
 │   ├── config.ts                NEXT_PUBLIC_API_URL, NEXT_PUBLIC_MOCK
-│   ├── api.ts                   client unique de l'API (contrat C2)
+│   ├── api.ts                   client unique de l'API (contrat C2) : seul point d'entrée des pages
+│   ├── api-backend.ts           interface commune aux implémentations réelle et mock
+│   ├── api-http.ts              implémentation réelle (fetch, XMLHttpRequest pour l'envoi)
+│   ├── api-error.ts             ApiRequestError, gestion du 401
+│   ├── mock/                    implémentation mock (data.ts, api-mock.ts, uploads.ts) et ses tests
 │   ├── session.ts               session du navigateur
 │   └── labels.ts                libellés français des valeurs des contrats
 ├── mocks/                       copie de contracts/examples (générée par npm run sync, hors Git)

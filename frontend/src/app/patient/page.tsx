@@ -16,10 +16,11 @@ export default function PatientPage() {
   useEffect(() => {
     if (!session) return;
     api
-      .listVideos(session.token)
+      .listVideos()
       .then(async (list) => {
         setVideos(list);
-        if (list[0]) setDetail(await api.getVideo(list[0].id, session.token));
+        const done = list.find((v) => v.status === "done");
+        if (done) setDetail(await api.getVideo(done.id));
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Impossible de charger vos données"));
   }, [session]);
