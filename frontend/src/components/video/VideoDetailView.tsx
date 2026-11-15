@@ -33,7 +33,8 @@ export function VideoDetailView({ id, backHref, uploadHref }: Readonly<{ id: str
     const element = player.current;
     if (!element) return;
     element.currentTime = seconds;
-    element.scrollIntoView({ behavior: "smooth", block: "center" });
+    const reduceMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    element.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
     element.play().catch(() => undefined); // lecture automatique refusée : le moment est quand même sélectionné
   }, []);
 

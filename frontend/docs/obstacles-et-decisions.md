@@ -81,6 +81,37 @@ n'encode pas le H.264 (fichier vide malgré `isTypeSupported`).
 gardée hors du dépôt ; la durée de plus de 60 s est simulée en remplaçant `HTMLMediaElement.duration` dans le
 navigateur de test. Playwright est installé hors du dépôt (aucune dépendance ajoutée au projet).
 
+### 12. Audit mobile faussé par la session par onglet (M5.8)
+
+**Cause :** le premier audit ouvrait un nouvel onglet par page ; la session étant dans le `sessionStorage` de
+l'onglet (choix voulu, M5.5), chaque page protégée redirigeait vers `/login` et l'audit ne contrôlait que la
+connexion, en affichant « aucun problème ».
+**Solution :** l'audit garde un onglet par rôle et vérifie l'URL de chaque page avant de la contrôler.
+Conséquence à connaître : ouvrir un lien dans un nouvel onglet demande de se reconnecter.
+
+### 13. Serveur de développement instable pendant les vérifications (M5.8)
+
+**Cause :** `ERR_NETWORK_IO_SUSPENDED` sur `next dev` après plusieurs builds lancés en parallèle.
+**Solution :** vérifications finales sur le build de production (`npm run build && npx next start`), plus
+proche de Vercel et sans l'indicateur de développement.
+
+### 14. Quality gate SonarQube en échec sur la PR M5.5
+
+**Cause :** « Reliability Rating C on New Code » : l'import dynamique des comptes de démo (`/login`) était une
+promesse sans gestion d'échec, la même règle que celle corrigée par M5.19.
+**Solution :** `.catch()` ajouté (la liste est facultative, la connexion reste possible) sur la branche M5.5, puis
+M5.6 à M5.8 rejouées dessus (`git rebase --update-refs`) et poussées avec `--force-with-lease`.
+**À retenir :** toute promesse lancée dans un effet ou un gestionnaire d'événement a un `.catch` ou est attendue
+dans un `try`.
+
+### 15. « The last analysis has failed » sur SonarQube (PR M5.7 et M5.8)
+
+**Cause :** plusieurs branches de la pile poussées en même temps : l'analyse automatique de Sonar échoue alors sur
+l'une d'elles (ce n'est pas une alerte du code). GitHub ne permet pas de relancer ce contrôle à la main.
+**Solution :** nouveau SHA sans changement de contenu (`git commit --amend --no-edit`, contenu vérifié identique),
+poussé **seul** avec `--force-with-lease` : l'analyse passe. À l'avenir, pousser les branches d'une pile une par
+une et attendre l'analyse.
+
 ## Décisions
 
 | Sujet | Décision | Pourquoi |

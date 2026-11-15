@@ -8,3 +8,11 @@
   /* Variante foncée de warn pour le texte : contraste ≥ 4,5:1 sur fond blanc (WCAG AA) */
   --color-warn-dark: #a8400f;
 }
+
+/* Accessibilité : focus clavier toujours visible, même sur les éléments sans style de focus propre. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}

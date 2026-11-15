@@ -22,7 +22,7 @@ export function VideoList({
               <span className="block font-medium">{EXERCISE_LABEL[video.exercise]}</span>
               <span className="block text-sm text-slate-600">
                 {formatDateTime(video.uploaded_at)}
-                {video.duration_s != null && <> · {formatDuration(video.duration_s)}</>}
+                {video.duration_s != null && <span className="whitespace-nowrap"> · {formatDuration(video.duration_s)}</span>}
               </span>
             </span>
             <StatusBadge status={video.status} />
