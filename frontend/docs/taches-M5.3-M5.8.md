@@ -48,3 +48,25 @@ le script `lint`, et une adresse d'API écrite en dur restait dans `config.ts`.
 Détail : [api-client-et-mock.md](api-client-et-mock.md).
 
 **Reste :** M4 — confirmer les champs multipart `file` / `exercise` et le format `ApiError` des erreurs 422.
+
+## M5.5 — Connexion, session et redirection selon le rôle
+
+| | |
+|---|---|
+| Branche | `m5/M5.5-connexion-roles` (base : `m5/M5.4-client-api-mock`) |
+| Critère | les 4 comptes de démo se connectent et arrivent dans le bon espace ; accès croisé impossible depuis l'interface |
+
+**Fait :**
+- `/login` : validation (e-mail, mot de passe ≥ 8), messages français, comptes de démo cliquables (mock seulement),
+  message « session expirée ».
+- `lib/session.ts` (`{ token, user }` dans le `sessionStorage`) et `components/auth/AuthProvider.tsx` (`useAuth`) :
+  connexion = `POST /auth/login` puis `GET /me` ; compte inactif refusé ; 401 → retour à `/login?expired=1`.
+- `components/auth/RoleGuard.tsx` dans les layouts `/patient`, `/kine`, `/admin`.
+- En-tête `AppHeader` : nom et rôle de l'utilisateur, « Se déconnecter » (zone tactile ≥ 44 px).
+- `lib/auth.ts` (validation, messages, `ROLE_HOME`) ; 17 nouveaux tests (41 au total).
+
+**Vérifier :** sur `/login`, toucher chaque compte de démo puis « Se connecter » → bon espace ; connecté en
+patient, ouvrir `/kine` ou `/admin` → retour sur `/patient` ; « Se déconnecter » → `/login` ; ouvrir `/patient`
+déconnecté → `/login`. Détail : [authentification.md](authentification.md).
+
+**Reste :** M4 — codes d'erreur d'un compte désactivé ; durée du jeton.

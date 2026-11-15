@@ -53,6 +53,26 @@ sa valeur et l'import disparaît du build réel (vérifié dans `.next/static`).
 **Solution :** Vitest 5 (dépendance de développement, environnement Node, sans navigateur) pour la logique :
 client mock, erreurs, validations. Les composants React sont vérifiés à la main et par captures (M5.8).
 
+### 8. `useSearchParams` et pré-rendu de `/login` (M5.5)
+
+**Cause :** Next.js exige une frontière `Suspense` autour d'un composant client qui lit `useSearchParams` dans une
+page pré-rendue, sinon le build échoue.
+**Solution :** le formulaire (`LoginForm`) est rendu dans `<Suspense>` ; la page reste statique.
+
+### 9. Texte d'alerte orange peu contrasté (M5.5)
+
+**Cause :** `--color-warn` (#eb6834) sur fond blanc donne un contraste d'environ 3:1, insuffisant pour du petit texte.
+**Solution :** nouvelle couleur `--color-warn-dark` (#a8400f, contraste supérieur à 4,5:1) pour les textes
+d'erreur ; `warn` reste réservé aux surfaces et aux bordures.
+
+### 10. « Session expirée » affiché après une déconnexion volontaire (M5.5)
+
+**Cause :** trouvé par la vérification dans le navigateur. Si l'on se déconnecte pendant qu'un appel est en cours
+(page patient : liste puis détail), l'appel suivant part sans jeton, reçoit un 401 et déclenchait le gestionnaire
+de session expirée.
+**Solution :** le gestionnaire ne fait rien s'il n'y a plus de session (`AuthProvider`) : un 401 sans session
+n'est pas une expiration.
+
 ## Décisions
 
 | Sujet | Décision | Pourquoi |
@@ -60,6 +80,8 @@ client mock, erreurs, validations. Les composants React sont vérifiés à la ma
 | Copie des exemples des contrats | Garder `scripts/sync-contracts.mjs` → `src/mocks/` (hors Git), lancé avant `dev`, `build`, `typecheck` | Déjà en place (M5.2) ; Turbopack n'importe pas de fichier hors du projet de façon fiable ; la copie est toujours à jour |
 | Choix de l'implémentation | Interface `ApiBackend` + deux implémentations, `api` comme façade | Les pages ne savent pas si elles parlent au mock ; même code dans les deux modes |
 | Champs multipart | `file` et `exercise` | Seuls noms présents dans le squelette ; C2 ne les fixe pas (à confirmer par M4) |
+| Stockage de la session | `sessionStorage`, jeton + `UserOut` | Pas de cookie possible sans changer C2 ; limité à l'onglet (téléphone partagé) ; voir authentification.md |
+| Garde d'accès | Composant `RoleGuard` dans chaque layout, pas de `proxy.ts` | `proxy.ts` ne lit que les cookies |
 | Nom des branches | `m5/M5.x-description` | Format des autres membres (`m2/M2.8-comptage`) |
 
 ## Points pour l'équipe

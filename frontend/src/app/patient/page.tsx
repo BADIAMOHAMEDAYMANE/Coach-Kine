@@ -3,18 +3,15 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { EXERCISE_LABEL, STATUS_LABEL } from "@/lib/labels";
-import { useSession } from "@/lib/useSession";
 import type { VideoDetail, VideoOut } from "@/types/contracts";
 
 // Espace patient (M5) : liste des vidéos et résultat de l'analyse. Upload, programme : Sprint 1–2.
 export default function PatientPage() {
-  const session = useSession("patient");
   const [videos, setVideos] = useState<VideoOut[]>([]);
   const [detail, setDetail] = useState<VideoDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!session) return;
     api
       .listVideos()
       .then(async (list) => {
@@ -23,9 +20,8 @@ export default function PatientPage() {
         if (done) setDetail(await api.getVideo(done.id));
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Impossible de charger vos données"));
-  }, [session]);
+  }, []);
 
-  if (!session) return null;
   return (
     <section className="space-y-6">
       <h1 className="text-2xl font-bold text-brand-dark">Mes vidéos</h1>

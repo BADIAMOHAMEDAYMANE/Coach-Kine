@@ -1,14 +1,16 @@
-// Session côté navigateur : jeton et rôle renvoyés par POST /auth/login.
+// Session côté navigateur : jeton (POST /auth/login) et utilisateur (GET /me), dans le sessionStorage de l'onglet.
+// Choix et limites du stockage : docs/authentification.md. Le jeton n'est jamais écrit dans la console.
 // Petit « store » externe lu par React avec useSyncExternalStore (pas de setState dans un effet).
-import type { Role } from "@/types/contracts";
+import type { UserOut } from "@/types/contracts";
 
 export interface Session {
   token: string;
-  role: Role;
+  user: UserOut;
 }
 
 const KEY = "coach-kine-session";
 const listeners = new Set<() => void>();
+let memory: string | null = null; // repli si le sessionStorage est indisponible (tests, stockage bloqué)
 
 // Dernière valeur lue : useSyncExternalStore exige le même objet tant que rien n'a changé.
 let cachedRaw: string | null = null;
@@ -22,30 +24,44 @@ function storage(): Storage | null {
   }
 }
 
-function notify(): void {
+function readRaw(): string | null {
+  const store = storage();
+  return store ? store.getItem(KEY) : memory;
+}
+
+function writeRaw(raw: string | null): void {
+  const store = storage();
+  if (!store) memory = raw;
+  else if (raw === null) store.removeItem(KEY);
+  else store.setItem(KEY, raw);
   for (const listener of listeners) listener();
 }
 
+function isSession(value: unknown): value is Session {
+  if (typeof value !== "object" || value === null) return false;
+  const { token, user } = value as Partial<Session>;
+  return typeof token === "string" && typeof user === "object" && user !== null && typeof user.role === "string";
+}
+
 export function saveSession(session: Session): void {
-  storage()?.setItem(KEY, JSON.stringify(session));
-  notify();
+  writeRaw(JSON.stringify(session));
 }
 
 export function readSession(): Session | null {
-  const raw = storage()?.getItem(KEY) ?? null;
+  const raw = readRaw();
   if (raw === cachedRaw) return cachedSession;
   cachedRaw = raw;
   try {
-    cachedSession = raw ? (JSON.parse(raw) as Session) : null;
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    cachedSession = isSession(parsed) ? parsed : null; // valeur ancienne ou corrompue : déconnecté
   } catch {
-    cachedSession = null; // valeur corrompue : considérée comme déconnectée
+    cachedSession = null;
   }
   return cachedSession;
 }
 
 export function clearSession(): void {
-  storage()?.removeItem(KEY);
-  notify();
+  writeRaw(null);
 }
 
 export function subscribeSession(listener: () => void): () => void {
