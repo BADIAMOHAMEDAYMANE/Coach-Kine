@@ -1,0 +1,153 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { api } from "@/lib/api";
+import {
+  checkVideoDuration,
+  checkVideoFile,
+  missingSteps,
+  readVideoDuration,
+  type SelectedVideo,
+  uploadErrorMessage,
+} from "@/lib/video-checks";
+import type { Exercise } from "@/types/contracts";
+import { ProgressBar } from "../ui/ProgressBar";
+import { ExercisePicker } from "./ExercisePicker";
+import { FramingTips } from "./FramingTips";
+import { VideoPicker } from "./VideoPicker";
+
+/**
+ * Envoi d'une vidéo par le patient : exercice, consignes de cadrage, contrôles avant envoi, consentement,
+ * envoi direct du navigateur vers l'API (jamais via une route Next.js) avec barre de progression.
+ */
+export function UploadForm() {
+  const router = useRouter();
+  const [exercise, setExercise] = useState<Exercise | null>(null);
+  const [selected, setSelected] = useState<SelectedVideo | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  const selection = useRef(0); // ignore la lecture de durée d'un fichier remplacé entre-temps
+
+  // Libère l'URL locale de l'aperçu quand la vidéo change ou que la page se ferme.
+  const previewUrl = selected?.previewUrl;
+  useEffect(
+    () => () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    },
+    [previewUrl],
+  );
+  useEffect(() => () => abort.current?.abort(), []);
+
+  async function onSelect(file: File) {
+    setError(null);
+    const current = ++selection.current;
+    const problems = checkVideoFile(file);
+    if (problems.length > 0) {
+      setSelected({ file, previewUrl: null, problems, durationState: "skipped", durationS: null });
+      return;
+    }
+    setSelected({ file, previewUrl: URL.createObjectURL(file), problems, durationState: "reading", durationS: null });
+    try {
+      const durationS = await readVideoDuration(file);
+      if (current !== selection.current) return;
+      const tooLong = checkVideoDuration(durationS);
+      setSelected((s) => s && { ...s, durationS, durationState: "ok", problems: tooLong ? [tooLong] : [] });
+    } catch {
+      if (current !== selection.current) return;
+      setSelected((s) => s && { ...s, durationState: "unknown" });
+    }
+  }
+
+  const missing = missingSteps(exercise, selected, consent);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (missing.length > 0 || !exercise || !selected || uploading) return;
+    const controller = new AbortController();
+    abort.current = controller;
+    setUploading(true);
+    setProgress(0);
+    setError(null);
+    try {
+      const video = await api.uploadVideo(selected.file, exercise, {
+        onProgress: setProgress,
+        signal: controller.signal,
+        durationS: selected.durationS ?? undefined,
+      });
+      router.push(`/patient?sent=${encodeURIComponent(video.id)}`);
+    } catch (e) {
+      setError(uploadErrorMessage(e));
+      setUploading(false);
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-6">
+      <ExercisePicker value={exercise} onChange={setExercise} disabled={uploading} />
+      <div>
+        <p className="mb-2 font-semibold">2. Avant de filmer</p>
+        <FramingTips exercise={exercise} />
+      </div>
+      <VideoPicker selected={selected} onSelect={onSelect} disabled={uploading} />
+
+      <section aria-labelledby="consent-title" className="space-y-2">
+        <h2 id="consent-title" className="font-semibold">
+          4. Consentement
+        </h2>
+        <label className="flex cursor-pointer gap-3 rounded-lg border border-slate-300 p-3 has-checked:border-brand has-focus-visible:outline-2 has-focus-visible:outline-brand">
+          <input
+            type="checkbox"
+            checked={consent}
+            onChange={(e) => setConsent(e.target.checked)}
+            disabled={uploading}
+            className="mt-0.5 size-5 shrink-0 accent-brand"
+          />
+          <span className="text-sm">
+            J&apos;accepte l&apos;envoi de cette vidéo. C&apos;est une donnée de santé : elle sert uniquement à analyser
+            mon exercice et n&apos;est visible que par moi et mon kinésithérapeute. L&apos;analyse compare mon geste au
+            geste attendu ; elle ne pose aucun diagnostic.
+          </span>
+        </label>
+      </section>
+
+      {error && (
+        <p role="alert" className="rounded-md bg-orange-50 p-3 text-sm font-medium text-warn-dark">
+          {error}
+        </p>
+      )}
+
+      {uploading ? (
+        <div className="space-y-3">
+          <ProgressBar value={progress} label={progress < 1 ? "Envoi en cours…" : "Enregistrement…"} />
+          <button
+            type="button"
+            onClick={() => abort.current?.abort()}
+            className="min-h-11 w-full rounded-lg border border-slate-400 px-4 font-medium hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-brand"
+          >
+            Annuler l&apos;envoi
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <button
+            type="submit"
+            disabled={missing.length > 0}
+            aria-describedby={missing.length > 0 ? "upload-missing" : undefined}
+            className="min-h-12 w-full rounded-lg bg-brand px-4 text-lg font-semibold text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
+          >
+            Envoyer la vidéo
+          </button>
+          {missing.length > 0 && (
+            <p id="upload-missing" className="text-sm text-slate-600">
+              Pour envoyer : {missing.join(", ")}.
+            </p>
+          )}
+        </div>
+      )}
+    </form>
+  );
+}
