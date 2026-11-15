@@ -4,26 +4,172 @@ API FastAPI + PostgreSQL ; l'analyse IA tourne dans le même processus, en tâch
 Contrats produits : **C2** (API), **C3** (base de données).
 Contrats consommés : C4 (analyse IA), C5 (catalogues de messages), C7 (données de démo) ; C6 (webhook n8n) en réserve.
 
-Structure prévue (à créer au Sprint 1) :
+## Démarrer le serveur
+
+```powershell
+cd backend
+..\.venv\Scripts\Activate.ps1
+uvicorn app.main:create_app --factory --reload --port 8000 --env-file ../.env
+```
+
+Puis http://localhost:8000/docs (documentation interactive : bouton **Authorize** pour coller le jeton de connexion).
+Au démarrage, les tables absentes sont créées (contrat C3) et, si `DEMO_MODE=1`, les comptes de `seed.json` sont ajoutés.
+
+| Variable | Rôle |
+|---|---|
+| `DATABASE_URL` | Base PostgreSQL (`sqlite:///coach.db` possible pour un essai rapide). Obligatoire. |
+| `JWT_SECRET` | Clé de signature des jetons, **32 caractères au moins** (sinon le serveur refuse de démarrer). En générer une : `python -c "import secrets; print(secrets.token_urlsafe(48))"`. |
+| `JWT_EXPIRE_MINUTES` | Durée de validité d'un jeton (120 par défaut). |
+| `ALLOWED_ORIGINS` | Adresses du frontend autorisées (CORS), séparées par des virgules : `http://localhost:3000` en local, l'adresse Vercel en ligne. |
+| `DEMO_MODE` | `1` : ajoute au démarrage les comptes, liens et programmes de `contracts/examples/seed.json` (C7), sans jamais modifier l'existant. |
+| `STORAGE_BACKEND`, `STORAGE_DIR` | Stockage des vidéos (`local` : dossier `STORAGE_DIR`). |
+
+## Routes disponibles (Sprint 1)
+
+| Route | Rôle | Réponse |
+|---|---|---|
+| `GET /health` | public | `{status, schema_version}` |
+| `POST /auth/login` | public | `TokenResponse` ; puis en-tête `Authorization: Bearer <access_token>` |
+| `GET /me` | connecté | `UserOut` |
+| `GET /kine/patients` | kiné | `list[UserOut]` : ses patients |
+| `POST /kine/patients` | kiné | `UserOut` (201) : rattache le patient, crée son compte s'il n'existe pas |
+| `POST /videos` | patient | `VideoOut` (201) : multipart, champs `file` (MP4 / MOV, ≤ 60 s, ≤ 50 Mo) et `exercise` |
+| `GET /videos` | patient, kiné | `list[VideoOut]` : patient → les siennes ; kiné → celles de ses patients ; plus récentes d'abord |
+
+Limites connues : une vidéo reste `pending` (l'analyse en tâche de fond arrive au Sprint 2) ; un patient créé par
+`POST /kine/patients` n'a pas encore de mot de passe et ne peut pas se connecter (point ouvert du contrat C2 avec M5).
+
+**Erreurs** : toujours au format `ApiError` `{"code": "…", "detail": "…"}` (texte en français, affichable tel quel).
+
+| Code | HTTP | Quand |
+|---|---|---|
+| `VALIDATION_ERROR` | 422 | Champ absent ou invalide |
+| `INVALID_CREDENTIALS` | 401 | E-mail ou mot de passe incorrect |
+| `UNAUTHORIZED` | 401 | Jeton absent, invalide ou expiré : se reconnecter |
+| `ACCOUNT_DISABLED` | 403 | Compte désactivé |
+| `FORBIDDEN` | 403 | Rôle non autorisé pour cette route |
+| `NOT_FOUND`, `METHOD_NOT_ALLOWED` | 404, 405 | Adresse ou méthode inconnue |
+| `CONFLICT` | 409 | Patient déjà rattaché, ou e-mail d'un compte qui ne peut pas l'être |
+| `VIDEO_TOO_LARGE` | 413 | Vidéo de plus de 50 Mo |
+| `UNSUPPORTED_FORMAT` | 415 | Ni MP4 ni MOV, ou fichier illisible |
+| `VIDEO_TOO_LONG` | 422 | Vidéo de plus de 60 s |
+| `INTERNAL_ERROR` | 500 | Erreur du serveur |
+
+## Organisation du code
 
 ```
 backend/
 ├── app/
-│   ├── main.py          application FastAPI, /health, CORS (ALLOWED_ORIGINS)
+│   ├── main.py          create_app : configuration, tables, CORS, erreurs, comptes de démo, routes
 │   ├── config.py        lecture de toutes les variables d'environnement
-│   ├── db.py            connexion PostgreSQL (SQLAlchemy, DATABASE_URL)
+│   ├── db.py            connexion (SQLAlchemy, DATABASE_URL), session par requête
 │   ├── models.py        tables (contrat C3)
-│   ├── auth.py          JWT, mots de passe hachés, dépendances par rôle
-│   ├── routers/         auth, videos, kine, patients, admin
+│   ├── repository.py    couche unique d'accès à la base : aucune requête SQL ailleurs (vérifié par un test)
+│   ├── auth.py          JWT, mots de passe hachés (bcrypt), dépendances par rôle
+│   ├── errors.py        format ApiError pour toutes les erreurs
+│   ├── seed.py          chargement de seed.json en mode démo
+│   ├── routers/         auth (login, me), kine, videos
 │   └── services/
-│       ├── analysis.py  tâche de fond ; AI_MODE=stub → ai.stub.analyze, AI_MODE=local → ai.core.analyze.analyze
-│       ├── storage.py   interface de stockage des vidéos (local au Sprint 1, Supabase Storage au Sprint 2)
-│       ├── catalog.py   traduit les codes d'erreur en messages (data/catalogs/)
-│       └── webhook.py   événements C6, envoyés seulement si N8N_WEBHOOK_URL est renseignée (n8n en réserve)
-└── tests/               dont les tests d'autorisation (l'admin ne voit aucune vidéo)
+│       ├── storage.py   interface de stockage des vidéos (local, Supabase Storage)
+│       └── video_check.py  contrôle de l'envoi : format, taille, durée lue dans l'en-tête MP4 / MOV
+└── tests/               dont les tests d'autorisation (un patient ne voit que ses vidéos, l'admin aucune)
 ```
 
+À venir : `services/analysis.py` (tâche de fond ; `AI_MODE=stub` → `ai.stub`, `AI_MODE=local` → `ai.core.analyze`),
+`services/catalog.py` (messages du catalogue C5), routes `/videos/{id}`, programmes, commentaires et admin.
+
 Les schémas de requête et de réponse viennent de `coach_contracts.api` : ne pas les redéfinir ici.
+
+## Schéma de la base (contrat C3)
+
+Source de vérité : [app/models.py](app/models.py) (SQLAlchemy). Les mêmes tables servent en local (PostgreSQL du Compose),
+en ligne (Supabase PostgreSQL) et dans les tests (SQLite).
+
+```mermaid
+erDiagram
+    users ||--o| patient_links : "patient"
+    users ||--o{ patient_links : "kiné"
+    users ||--o| programs : "patient"
+    users ||--o{ videos : "patient"
+    videos ||--o| analyses : "résultat"
+    videos ||--o{ comments : "sur"
+    users ||--o{ comments : "kiné"
+    users |o--o{ usage_events : "user_id, kine_id"
+
+    users {
+        uuid id PK
+        string email UK "en minuscules"
+        string password_hash
+        string full_name
+        string role "patient, kine, admin"
+        bool active
+        timestamptz created_at
+    }
+    patient_links {
+        uuid patient_id PK, FK
+        uuid kine_id FK
+        timestamptz created_at
+    }
+    programs {
+        uuid patient_id PK, FK
+        json items "liste de ProgramItem (C2)"
+        timestamptz updated_at
+    }
+    videos {
+        uuid id PK
+        uuid patient_id FK
+        string exercise "squat, arm_abduction"
+        string status "pending, processing, done, failed"
+        string storage_key UK "clé dans le stockage"
+        float duration_s
+        timestamptz uploaded_at
+    }
+    analyses {
+        uuid video_id PK, FK
+        json result_json "AnalysisResult (C4) tel quel"
+        string model_version "extrait du résultat"
+        timestamptz created_at
+    }
+    comments {
+        uuid id PK
+        uuid video_id FK
+        uuid kine_id FK
+        text text
+        timestamptz created_at
+    }
+    usage_events {
+        uuid id PK
+        uuid user_id FK
+        uuid kine_id FK
+        string event_type "LOGIN, PATIENT_LINKED, VIDEO_UPLOADED, ANALYSIS_DONE"
+        float value "1, ou durée en s"
+        timestamptz occurred_at
+    }
+```
+
+| Table | Rôle |
+|---|---|
+| `users` | Comptes patient, kiné et admin ; désactivés (`active`), jamais supprimés par l'application. |
+| `patient_links` | Rattachement patient → kiné : **un seul kiné par patient** (`patient_id` en clé primaire). |
+| `programs` | Programme d'un patient, remplacé en entier à chaque `PUT` ; `items` validé par `ProgramItem` (C2). |
+| `videos` | Vidéo envoyée : la vidéo elle-même reste dans le stockage, seule sa clé est en base. |
+| `analyses` | Une analyse par vidéo ; `result_json` validé par `AnalysisResult` (C4), `model_version` en est extrait. |
+| `comments` | Commentaires du kiné sur une vidéo. |
+| `usage_events` | **Seule source de l'espace admin** : identifiants et chiffres, jamais de nom ni de contenu. |
+
+Choix de conception :
+
+- **Formats des contrats jamais redéfinis** : les colonnes JSON sont validées par `coach_contracts`
+  à l'écriture comme à la lecture ; une donnée invalide n'entre pas en base.
+- **Énumérations stockées par leur valeur C1** (`patient`, `squat`…) dans un `VARCHAR` avec contrainte `CHECK`,
+  sans type `ENUM` PostgreSQL : schéma identique sous SQLite, et une nouvelle valeur ne demande qu'une contrainte.
+- **Dates en UTC avec fuseau** (`timestamptz`) ; une date sans fuseau est refusée.
+- **Suppression d'un patient** : ses liens, son programme, ses vidéos, leurs analyses et commentaires sont supprimés
+  (`ON DELETE CASCADE`) ; ses événements d'usage restent comptés, sans identifiant (`SET NULL`). Les vidéos
+  du stockage sont à supprimer par l'application.
+- **`usage_events.kine_id`** : permet de calculer les statistiques par kiné (`UsageStats.by_kine`) sans lire d'autre table.
+- **Mot de passe obligatoire** (`password_hash` non nul) : à revoir si le contrat C2 retient une invitation
+  du patient sans mot de passe (point en discussion avec M5).
 
 ## Règles qui permettent la mise en ligne sans changer le code
 
