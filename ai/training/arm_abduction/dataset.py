@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 
 from ai.core.toolkit import clean, load_rehab26
-from ai.exercises.arm_abduction import FEATURES, REP_STATS, arm_features, repetition_features
+from ai.exercises.arm_abduction import FEATURES, REP_STATS, RULES, arm_features, repetition_features
 from ai.training.squat.data_check import FPS, camera_view_angle, with_views
 from ai.training.squat.dataset import separation_table
 
@@ -51,14 +51,8 @@ def _table_row(rep, features: pd.DataFrame) -> dict:
 
 
 # Variable de référence de chaque erreur, dans l'ordre du catalogue arm_abduction.csv (choisie dans le notebook M3.7
-# sur son pouvoir de séparation)
-KEY_VARIABLES = {
-    "LOW_ABDUCTION": "arm_trunk_angle_peak",
-    "ARM_FORWARD": "arm_forward_max",
-    "BENT_ARM": "elbow_angle_min",
-    "ELEVATED_SHOULDER": "ear_shoulder_gap_min",
-    "HEAD_TO_SIDE": "head_tilt_peak",
-}
+# sur son pouvoir de séparation) : celle des règles du module (RULES, M3.8)
+KEY_VARIABLES = {code: column for code, (column, _, _) in RULES.items()}
 
 
 def feature_columns() -> list[str]:
