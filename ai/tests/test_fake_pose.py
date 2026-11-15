@@ -38,7 +38,7 @@ def video(monkeypatch):
 
 @pytest.fixture
 def arm_module(monkeypatch):
-    """Module du bras simulé (le comptage arrive avec M3.8), avec les vrais REQUIRED_POINTS du bras."""
+    """Module du bras simulé, pour voir ce qu'il reçoit d'analyze(), avec les vrais REQUIRED_POINTS du bras."""
     _, points = exercise_module(Exercise.ARM_ABDUCTION)
     received = []
 

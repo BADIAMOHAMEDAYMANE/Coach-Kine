@@ -9,18 +9,27 @@ distance à la caméra. Seule exception : l'écart oreille / épaule se mesure d
 l'épaule qui remonte se voit bien mieux que dans l'espace « world » (REHAB26, notebook M3.7) ; il est divisé par
 la hauteur du tronc dans l'image.
 Mesure sur REHAB26 : ai/training/arm_abduction/notebooks/M3.7_variables_bras.ipynb.
+
+Comptage et baseline par règles (M3.8, réglés et mesurés sur REHAB26 : notebooks/M3.8_comptage_bras.ipynb) :
+- un pic de l'angle bras / tronc par répétition, sur l'angle ramené à l'amplitude propre à la vidéo ; les bornes sont
+  les dernières images au repos avant et après le pic ;
+- tant qu'il n'y a pas de modèle (model=None) : une règle par code C5 sur sa variable de référence (RULES).
 """
 
+import logging
 import warnings
 
 import numpy as np
 import pandas as pd
+from scipy.signal import find_peaks  # installé avec scikit-learn
 
 from ai.core.analyze import register
-from ai.core.toolkit import joint_angle
+from ai.core.toolkit import clean, joint_angle
 from coach_contracts.analysis import Repetition
-from coach_contracts.conventions import Exercise
+from coach_contracts.conventions import Exercise, RepLabel
 from coach_contracts.keypoints import INDEX
+
+logger = logging.getLogger(__name__)
 
 # Points utilisés pour le bras droit (noms C8) : analyze() s'en sert pour décider LOW_VISIBILITY (décision 0008).
 # Ce sont exactement les points lus par les variables (M3.7) : oreilles (HEAD_TO_SIDE, ELEVATED_SHOULDER ; le nez
@@ -33,6 +42,31 @@ REQUIRED_POINTS = (
 FEATURES = ["arm_trunk_angle", "elbow_angle", "arm_forward", "ear_shoulder_gap", "head_tilt"]
 REP_STATS = ("peak", "min", "max", "delta", "maxdev")
 BASELINE_FRAMES = 5  # début de la répétition (bras le long du corps) : posture de référence de la personne
+
+# Comptage (M3.8). Niveau du bras : angle bras / tronc ramené à l'amplitude de la vidéo, 0 au repos et 1 au plus haut
+# (centiles 5 et 95 : seuils relatifs, valables aussi pour un patient qui lève peu le bras)
+PEAK_HEIGHT = 0.40  # une répétition monte au moins à 40 % de l'amplitude…
+PEAK_PROMINENCE = 0.35  # … et redescend d'au moins 35 % de part et d'autre du pic (sinon, même répétition)
+REST_LEVEL = 0.15  # bornes : dernières images sous 15 % de l'amplitude avant et après le pic
+LEVEL_PERCENTILES = (5, 95)
+MIN_ARM_AMPLITUDE = 30.0  # bras qui bouge de moins de 30° : aucune répétition
+MIN_REP_S, MAX_REP_S = 1.0, 8.0  # durée d'une répétition dans REHAB26 : 1,8 à 7,5 s
+EDGE_S = 1.0  # bornes repoussées jusqu'à l'image la plus basse, à au plus 1 s de la sortie du repos
+
+# Baseline par règles (M3.8) : code C5 -> (variable de repetition_features, sens, seuil). Seuils réglés sur REHAB26
+# pour qu'au plus 2 % des répétitions correctes déclenchent chaque règle, comme pour le squat (M2.8) ; ordre du
+# catalogue arm_abduction.csv. Les variables sont celles de référence de M3.7.
+RULES = {
+    "LOW_ABDUCTION": ("arm_trunk_angle_peak", "<", 115.149),  # sommet de l'angle bras / tronc sous 115°
+    "ARM_FORWARD": ("arm_forward_max", ">", 39.501),  # bras à plus de 39,5° en avant du plan du corps
+    "BENT_ARM": ("elbow_angle_min", "<", 70.269),  # coude fermé à moins de 70°
+    "ELEVATED_SHOULDER": ("ear_shoulder_gap_min", "<", 0.221),  # oreille à moins de 0,22 tronc de l'épaule
+    "HEAD_TO_SIDE": ("head_tilt_peak", ">", 9.668),  # tête penchée de plus de 9,7° au sommet
+}
+# Erreurs de côté : invisibles de profil (REHAB26, au-delà de 60° : AUC 0,61 et 0,64) ; leurs règles ne s'appliquent
+# pas quand la personne est filmée de profil
+SIDE_CODES = ("ELEVATED_SHOULDER", "HEAD_TO_SIDE")
+PROFILE_VIEW_DEG = 60.0
 
 
 def _p(points: np.ndarray, name: str) -> np.ndarray:
@@ -128,12 +162,127 @@ def repetition_features(features: pd.DataFrame, start: int, end: int) -> dict[st
     return out
 
 
+def estimated_view_angle(world: np.ndarray) -> float:
+    """Angle de vue de la caméra estimé sur le squelette (points « world », de préférence nettoyés) : 0° = de face,
+    90° = de profil, d'après l'axe avant du repère du corps. Écart médian de 6,5° avec l'angle réel des caméras de
+    REHAB26 (M3.8). NaN si inconnu."""
+    forward = body_frame(world)[2]
+    with warnings.catch_warnings():  # personne absente de toute la séquence : médiane vide, NaN
+        warnings.simplefilter("ignore", RuntimeWarning)
+        across, along = np.abs(np.nanmedian(forward[:, [0, 2]], axis=0))
+    return float(np.degrees(np.arctan2(across, along)))
+
+
+def arm_level(angle: np.ndarray) -> np.ndarray | None:
+    """Niveau du bras image par image : angle bras / tronc ramené à l'amplitude de la vidéo (0 au repos, 1 au plus
+    haut, centiles LEVEL_PERCENTILES). Les trous entre deux valeurs connues sont interpolés ; le bras invisible au début
+    ou à la fin compte comme au repos. None si le bras bouge de moins de MIN_ARM_AMPLITUDE degrés."""
+    series = pd.Series(angle, dtype=float).interpolate(limit_area="inside")
+    if series.notna().sum() < 2:
+        return None
+    rest, top = np.nanpercentile(series, LEVEL_PERCENTILES)
+    if top - rest < MIN_ARM_AMPLITUDE:
+        return None
+    return ((series - rest) / (top - rest)).fillna(0.0).to_numpy()
+
+
+def _merge_shallow_dips(level: np.ndarray, peaks: np.ndarray, prominence: float) -> list[int]:
+    """Deux pics voisins entre lesquels le bras ne redescend pas d'au moins `prominence` sous le plus bas des deux ne
+    font qu'une répétition : on garde le plus haut (tremblements au sommet, bras qui fléchit pendant le maintien)."""
+    kept: list[int] = []
+    for peak in map(int, peaks):
+        if kept and level[kept[-1]:peak + 1].min() > min(level[kept[-1]], level[peak]) - prominence:
+            if level[peak] > level[kept[-1]]:
+                kept[-1] = peak
+            continue
+        kept.append(peak)
+    return kept
+
+
+def _rest_before(level: np.ndarray, peak: int, first: int, edge: int) -> int:
+    """Début d'une répétition : en remontant depuis le pic, dernière image au repos (sous REST_LEVEL), puis l'image la
+    plus basse à au plus `edge` images avant elle, sans remonter avant `first`."""
+    i = peak
+    while i > first and level[i - 1] > REST_LEVEL:
+        i -= 1
+    before = level[max(first, i - edge):i + 1]
+    return i - int(np.argmin(before[::-1]))  # à valeur égale, l'image la plus proche du mouvement
+
+
+def _rest_after(level: np.ndarray, peak: int, last: int, edge: int) -> int:
+    """Fin d'une répétition : même règle que _rest_before, après le pic, sans dépasser `last`."""
+    i = peak
+    while i < last and level[i + 1] > REST_LEVEL:
+        i += 1
+    return i + int(np.argmin(level[i:min(last, i + edge) + 1]))
+
+
+def count_repetitions(angle: np.ndarray, fps: float, height: float = PEAK_HEIGHT,
+                      prominence: float = PEAK_PROMINENCE) -> list[tuple[int, int]]:
+    """Une répétition par pic de l'angle bras / tronc : (première image, dernière image) de chaque répétition.
+
+    Un pic compte s'il monte à `height` du niveau du bras et s'il dépasse d'au moins `prominence` les creux qui
+    l'entourent (deux pics sans vraie redescente entre eux font une seule répétition). Une répétition de moins de
+    MIN_REP_S est ignorée ; une de plus de MAX_REP_S est gardée et signalée dans les journaux.
+    """
+    level = arm_level(angle)
+    if level is None:
+        return []
+    peaks, _ = find_peaks(level, height=height, distance=max(1, round(MIN_REP_S * fps)))
+    peaks = _merge_shallow_dips(level, peaks, prominence)
+    edge = max(1, round(EDGE_S * fps))
+    reps, previous_end = [], -1
+    for k, peak in enumerate(peaks):
+        following = peaks[k + 1] if k + 1 < len(peaks) else len(level)
+        start = _rest_before(level, peak, previous_end + 1, edge)
+        end = _rest_after(level, peak, following - 1, edge)
+        duration = (end - start + 1) / fps
+        if duration < MIN_REP_S:
+            continue
+        if duration > MAX_REP_S:
+            logger.warning("répétition du bras de %.1f s (plus de %.0f s) : gardée", duration, MAX_REP_S)
+        reps.append((start, end))
+        previous_end = end
+    return reps
+
+
+def rule_errors(summary: dict[str, float], profile: bool = False,
+                rules: dict[str, tuple[str, str, float]] | None = None) -> list[str]:
+    """Codes C5 déclenchés par la baseline par règles (`rules`, RULES par défaut), dans l'ordre du catalogue ; valeur
+    manquante : rien. De profil (`profile`), les règles des erreurs de côté (SIDE_CODES) ne s'appliquent pas."""
+    codes = []
+    for code, (column, direction, threshold) in (RULES if rules is None else rules).items():
+        value = summary.get(column, np.nan)
+        if (profile and code in SIDE_CODES) or not np.isfinite(value):
+            continue
+        if (value < threshold) if direction == "<" else (value > threshold):
+            codes.append(code)
+    return codes
+
+
 @register(Exercise.ARM_ABDUCTION)
 def analyze_arm_abduction(world: np.ndarray, image: np.ndarray, fps: float, model=None) -> list[Repetition]:
-    """Comptage (pic de l'angle bras / tronc), puis classification de chaque répétition. Sprints 1–2 (M3).
+    """Comptage (un pic de l'angle bras / tronc par répétition), puis étiquette de chaque répétition.
 
-    world, image : tableaux bruts de pose.extract() (float32, (images, 33, 4), NaN sans personne) ; le module
-    les nettoie lui-même (toolkit.clean). model : modèle arm-abduction-classifier@production chargé par analyze(),
-    None tant qu'il n'y a pas de modèle entraîné.
+    world, image : tableaux bruts de pose.extract() (float32, (images, 33, 4), NaN sans personne) ; le module les
+    nettoie lui-même (toolkit.clean). model : modèle arm-abduction-classifier@production chargé par analyze() au
+    Sprint 3 ; None d'ici là, et l'étiquette vient de la baseline par règles (RULES).
+    Répétitions au format C4 : index 1..n dans l'ordre, temps arrondis au dixième de seconde, angle clé = angle
+    bras / tronc au sommet du mouvement.
     """
-    raise NotImplementedError("Sprints 1–2 (M3)")
+    if model is not None:
+        raise NotImplementedError("modèle du bras : Sprint 3 (M3)")
+    world = clean(world)
+    features = arm_features(world, clean(image))
+    profile = estimated_view_angle(world) > PROFILE_VIEW_DEG
+    reps = []
+    for index, (start, end) in enumerate(count_repetitions(features["arm_trunk_angle"].to_numpy(), fps), start=1):
+        summary = repetition_features(features, start, end)
+        errors = rule_errors(summary, profile=profile)
+        peak = summary["arm_trunk_angle_peak"]
+        reps.append(Repetition(
+            index=index, start_s=round(start / fps, 1), end_s=round((end + 1) / fps, 1),
+            label=RepLabel.INCORRECT if errors else RepLabel.CORRECT, errors=errors,
+            key_angle_deg=round(float(np.clip(peak, 0, 180)), 1) if np.isfinite(peak) else None,
+        ))
+    return reps
