@@ -15,6 +15,7 @@ export class ApiRequestError extends Error {
 }
 
 async function request<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
+  if (!API_URL) throw new ApiRequestError("CONFIG_ERROR", "NEXT_PUBLIC_API_URL n'est pas définie (voir .env.example)");
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const res = await fetch(`${API_URL}${path}`, { ...init, headers });

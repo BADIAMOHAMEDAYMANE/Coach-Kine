@@ -1,0 +1,57 @@
+# Documentation du frontend (M5)
+
+Interface Next.js du Coach de kinésithérapie à domicile : 3 espaces (patient, kiné, admin) et une page de connexion.
+Présentation générale et règles : [../README.md](../README.md). Contexte du projet : [docs/CONTEXT.md](../../docs/CONTEXT.md).
+
+## Sommaire
+
+| Document | Contenu |
+|---|---|
+| [architecture.md](architecture.md) | Arborescence de `src/`, routes par rôle, flux de données |
+| [api-client-et-mock.md](api-client-et-mock.md) | Client `src/lib/api.ts`, types générés, mode mock, erreurs `ApiError` |
+| [authentification.md](authentification.md) | Connexion, session, garde d'accès, redirections, stockage du jeton |
+| [espace-patient.md](espace-patient.md) | Envoi de vidéo, liste, détail du résultat, rafraîchissement |
+| [mobile-et-qualite.md](mobile-et-qualite.md) | Responsive, accessibilité, commandes de qualité |
+| [taches-M5.3-M5.8.md](taches-M5.3-M5.8.md) | Suivi des tâches du Sprint 1 : fait, fichiers, vérification, PR |
+| [obstacles-et-decisions.md](obstacles-et-decisions.md) | Obstacles rencontrés, solutions, points à trancher en équipe |
+| [comptes-demo.md](comptes-demo.md) | Comptes et données de démonstration (C7, M5.2) |
+
+Certains documents n'existent qu'à partir de la tâche qui les introduit (pile de PR M5.3 → M5.8).
+
+## Démarrage rapide (mode démo, sans backend)
+
+Prérequis : Node.js 22 (ou 24), npm.
+
+```bash
+cd frontend
+npm ci                              # installe exactement les versions de package-lock.json
+cp .env.example .env.local          # Windows : copy .env.example .env.local
+npm run dev                         # http://localhost:3000
+```
+
+`npm run dev` lance d'abord `npm run sync` : copie des exemples des contrats dans `src/mocks/` et régénération
+des types (`src/types/contracts.ts`). Avec `NEXT_PUBLIC_MOCK=1`, un bandeau « Mode démo (données fictives) »
+s'affiche et les comptes de démo de `contracts/examples/seed.json` sont utilisés (voir [comptes-demo.md](comptes-demo.md)).
+
+## Passer sur la vraie API
+
+Dans `.env.local` :
+
+```bash
+NEXT_PUBLIC_MOCK=0
+NEXT_PUBLIC_API_URL=http://localhost:8000   # adresse du backend FastAPI (M4)
+```
+
+Puis relancer `npm run dev` (les variables `NEXT_PUBLIC_*` sont figées au démarrage et au build).
+Le backend doit autoriser l'origine du frontend dans `ALLOWED_ORIGINS` (CORS, M4.7).
+
+## Commandes
+
+| Commande | Rôle |
+|---|---|
+| `npm run dev` | Serveur de développement (après `sync`) |
+| `npm run build` / `npm start` | Build de production (`output: "standalone"`) et démarrage |
+| `npm run typecheck` | TypeScript strict (`tsc --noEmit`), après `sync` |
+| `npm run lint` | ESLint (règles Next.js, React Hooks, TypeScript) |
+| `npm run gen:types` | Régénère `src/types/contracts.ts` depuis `contracts/schemas/` |
+| `npm run sync` | Copie les exemples des contrats et régénère les types |
