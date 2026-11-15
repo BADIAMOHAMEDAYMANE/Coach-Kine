@@ -91,3 +91,25 @@ l'exercice, une vidéo valide et le consentement manquent ; un fichier `.avi`, d
 est refusé ; après l'envoi, la vidéo apparaît « En attente ». Détail : [espace-patient.md](espace-patient.md).
 
 **Reste :** valider en réunion la consigne de cadrage du squat (M2) et le texte du consentement (M1).
+
+## M5.7 — Espace patient : liste et résultat des vidéos
+
+| | |
+|---|---|
+| Branche | `m5/M5.7-liste-resultats` (base : `m5/M5.6-envoi-video`) |
+| Critère | en mock, les 4 états (pending, processing, done, failed) s'affichent correctement |
+
+**Fait :**
+- `/patient` : liste triée, badges de statut, états chargement / vide / erreur, rafraîchissement toutes les 5 s
+  tant qu'une analyse est en cours (`lib/usePolledData.ts`).
+- `/patient/videos/[id]` : `VideoDetailView` (résumé, vidéo annotée, répétitions avec feedback et saut au bon
+  moment, échec traduit, commentaires du kiné, version du modèle), rafraîchi lui aussi.
+- Composants réutilisables par le kiné : `StatusBadge`, `VideoList`, `RepetitionList`, `FeedbackItem`,
+  `AnnotatedVideo`, `FailureNotice`, `CommentList`, `VideoDetailView`.
+- `lib/results.ts` (tri, polling, résumé, feedback par répétition avec repli, messages d'échec, URL des vidéos).
+- 70 tests ; 21 vérifications dans Chromium (iPhone 12).
+
+**Vérifier :** connecté en `patient1@demo.local`, ouvrir chacune des 4 vidéos ; envoyer une vidéo puis ouvrir son
+détail : il passe seul à « Analyse en cours » puis « Terminée » (15 s). Détail : [espace-patient.md](espace-patient.md).
+
+**Reste :** M4 — accès à la vidéo annotée depuis `<video>` (URL signée) ; espace kiné au Sprint 2 (réutilise ces composants).

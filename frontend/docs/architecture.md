@@ -18,7 +18,9 @@ src/
 ├── components/
 │   ├── auth/                    AuthProvider (useAuth), RoleGuard
 │   ├── layout/                  AppHeader, DemoBanner
-│   └── ui/                      petits composants communs (LoadingState…)
+│   ├── upload/                  envoi de vidéo (UploadForm, ExercisePicker, FramingTips, VideoPicker)
+│   ├── video/                   liste et résultat (StatusBadge, VideoList, VideoDetailView, RepetitionList…)
+│   └── ui/                      petits composants communs (LoadingState, ProgressBar)
 ├── lib/
 │   ├── config.ts                NEXT_PUBLIC_API_URL, NEXT_PUBLIC_MOCK
 │   ├── api.ts                   client unique de l'API (contrat C2) : seul point d'entrée des pages
@@ -28,6 +30,8 @@ src/
 │   ├── mock/                    implémentation mock (data.ts, api-mock.ts, uploads.ts) et ses tests
 │   ├── session.ts               session du navigateur (jeton + utilisateur)
 │   ├── auth.ts                  validation de la connexion, messages, espace de chaque rôle
+│   ├── constants.ts, framing.ts, format.ts, video-checks.ts   envoi de vidéo
+│   ├── results.ts, usePolledData.ts                           résultats et rafraîchissement
 │   └── labels.ts                libellés français des valeurs des contrats
 ├── mocks/                       copie de contracts/examples (générée par npm run sync, hors Git)
 └── types/contracts.ts           types générés depuis contracts/schemas (ne jamais modifier)
@@ -39,7 +43,9 @@ src/
 |---|---|---|
 | `/` | tous | redirige vers `/login` |
 | `/login` | non connecté | formulaire de connexion |
-| `/patient` | patient | ses vidéos et leurs résultats |
+| `/patient` | patient | ses vidéos (statut, rafraîchissement) |
+| `/patient/upload` | patient | envoi d'une vidéo |
+| `/patient/videos/[id]` | patient | résultat d'une vidéo |
 | `/kine` | kiné | vidéos de ses patients (complet au Sprint 2) |
 | `/admin` | admin | statistiques d'usage agrégées, jamais de vidéo ni de résultat |
 

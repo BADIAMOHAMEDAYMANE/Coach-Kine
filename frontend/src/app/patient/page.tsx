@@ -2,53 +2,74 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense } from "react";
+import { LoadingState } from "@/components/ui/LoadingState";
+import { VideoList } from "@/components/video/VideoList";
 import { api } from "@/lib/api";
-import { EXERCISE_LABEL, STATUS_LABEL } from "@/lib/labels";
+import { needsPolling, sortByMostRecent } from "@/lib/results";
+import { usePolledData } from "@/lib/usePolledData";
 import type { VideoOut } from "@/types/contracts";
 
-// Espace patient (M5) : liste des vidéos ; détail du résultat et rafraîchissement automatique : M5.7.
+const loadVideos = () => api.listVideos().then(sortByMostRecent);
+const detailHref = (video: VideoOut) => `/patient/videos/${video.id}`;
+
+function UploadLink() {
+  return (
+    <Link
+      href="/patient/upload"
+      className="inline-flex min-h-12 items-center justify-center rounded-lg bg-brand px-4 font-semibold text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+    >
+      Envoyer une vidéo
+    </Link>
+  );
+}
+
+// Espace patient : mes vidéos, de la plus récente à la plus ancienne, rafraîchies tant qu'une analyse est en cours.
 function PatientVideos() {
   const sent = useSearchParams().get("sent");
-  const [videos, setVideos] = useState<VideoOut[]>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    api
-      .listVideos()
-      .then(setVideos)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Impossible de charger vos données"));
-  }, []);
+  const { data: videos, error, polling, reload } = usePolledData(loadVideos, needsPolling);
 
   return (
     <section className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-brand-dark">Mes vidéos</h1>
-        <Link
-          href="/patient/upload"
-          className="inline-flex min-h-12 items-center rounded-lg bg-brand px-4 font-semibold text-white hover:bg-brand-dark"
-        >
-          Envoyer une vidéo
-        </Link>
+        <UploadLink />
       </div>
+
       {sent && (
         <p role="status" className="rounded-md bg-green-50 p-3 text-sm font-medium text-green-900">
-          Vidéo envoyée. L&apos;analyse va démarrer : le résultat apparaîtra ici.
+          Vidéo envoyée. L&apos;analyse va démarrer : son statut se met à jour tout seul ci-dessous.
         </p>
       )}
+
       {error && (
-        <p role="alert" className="text-sm text-warn-dark">
-          {error}
-        </p>
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md bg-orange-50 p-3 text-sm text-warn-dark">
+          <span>{error}</span>
+          <button type="button" onClick={reload} className="min-h-11 rounded-md border border-warn px-3 font-medium">
+            Réessayer
+          </button>
+        </div>
       )}
-      <ul className="divide-y rounded border">
-        {videos.map((v) => (
-          <li key={v.id} className="flex justify-between px-4 py-2">
-            <span>{EXERCISE_LABEL[v.exercise]}</span>
-            <span className="text-slate-600">{STATUS_LABEL[v.status]}</span>
-          </li>
-        ))}
-      </ul>
+
+      {!videos && !error && <LoadingState label="Chargement de vos vidéos…" />}
+
+      {videos?.length === 0 && (
+        <div className="rounded-lg border border-dashed border-slate-300 p-6 text-center">
+          <p className="mb-4">Vous n&apos;avez pas encore envoyé de vidéo.</p>
+          <UploadLink />
+        </div>
+      )}
+
+      {videos && videos.length > 0 && (
+        <>
+          <VideoList videos={videos} hrefFor={detailHref} highlight={sent} />
+          {polling && (
+            <p className="text-sm text-slate-600" aria-live="polite">
+              Une analyse est en cours : la liste se met à jour toutes les 5 secondes.
+            </p>
+          )}
+        </>
+      )}
     </section>
   );
 }

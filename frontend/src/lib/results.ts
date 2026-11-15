@@ -1,0 +1,109 @@
+// Règles d'affichage des vidéos et des résultats d'analyse (C2 VideoDetail, C4 AnalysisResult), sans React.
+import type { AnalysisResult, Exercise, Feedback, FailureCode, Repetition, Status2, VideoOut } from "@/types/contracts";
+import { ApiRequestError, CLIENT_ERROR } from "./api-error";
+import { API_URL } from "./config";
+
+/** Message français quand une liste ou un détail ne peut pas être chargé. */
+export function loadErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiRequestError)) return "Impossible de charger les données. Réessayez.";
+  if (error.status === 404) return "Cette vidéo est introuvable.";
+  if (error.status === 403) return "Vous n'avez pas accès à ces données.";
+  if (error.code === CLIENT_ERROR.NETWORK) return "Le serveur est injoignable. Vérifiez votre connexion puis réessayez.";
+  if (error.code === CLIENT_ERROR.CONFIG) return "Application mal configurée : adresse de l'API manquante.";
+  if (error.status >= 500) return "Le serveur a rencontré une erreur. Réessayez dans un instant.";
+  return `Impossible de charger les données : ${error.detail}`;
+}
+
+/** Intervalle du rafraîchissement automatique tant qu'une analyse n'est pas terminée. */
+export const POLL_INTERVAL_MS = 5000;
+
+/** Statuts pour lesquels le résultat peut encore changer. */
+const RUNNING: ReadonlySet<Status2> = new Set(["pending", "processing"]);
+
+export function isRunning(status: Status2): status is "pending" | "processing" {
+  return RUNNING.has(status);
+}
+
+/** Vrai si au moins une vidéo attend ou est en cours d'analyse : il faut rafraîchir. */
+export function needsPolling(videos: readonly Pick<VideoOut, "status">[] | null): boolean {
+  return videos?.some((v) => isRunning(v.status)) ?? false;
+}
+
+/** De la plus récente à la plus ancienne (uploaded_at, ISO 8601 UTC). */
+export function sortByMostRecent<T extends Pick<VideoOut, "uploaded_at">>(videos: readonly T[]): T[] {
+  return [...videos].sort((a, b) => Date.parse(b.uploaded_at) - Date.parse(a.uploaded_at));
+}
+
+export interface AnalysisSummary {
+  total: number;
+  correct: number;
+  toFix: number;
+}
+
+export function summarize(analysis: Pick<AnalysisResult, "repetitions" | "correct">): AnalysisSummary {
+  return { total: analysis.repetitions, correct: analysis.correct, toFix: analysis.repetitions - analysis.correct };
+}
+
+/** « 3 répétitions : 2 correctes, 1 à corriger » (accords en nombre). */
+export function summaryText({ total, correct, toFix }: AnalysisSummary): string {
+  if (total === 0) return "Aucune répétition détectée";
+  const reps = `${total} répétition${total > 1 ? "s" : ""}`;
+  return `${reps} : ${correct} correcte${correct > 1 ? "s" : ""}, ${toFix} à corriger`;
+}
+
+/**
+ * Messages de correction d'une répétition : un par code d'erreur, pris dans `feedback` (catalogue C5, traduit par
+ * le backend) par rep_index + code. Le frontend ne recopie pas le catalogue : si un code n'a pas de feedback, un
+ * libellé de repli est affiché.
+ */
+export function feedbackForRepetition(rep: Pick<Repetition, "index" | "errors">, feedback: readonly Feedback[]): Feedback[] {
+  return (rep.errors ?? []).map(
+    (code) =>
+      feedback.find((f) => f.rep_index === rep.index && f.code === code) ?? {
+        rep_index: rep.index,
+        code,
+        message_fr: "Mouvement à corriger sur cette répétition.",
+        advice_fr: "Revoyez ce passage de la vidéo ou demandez conseil à votre kinésithérapeute.",
+      },
+  );
+}
+
+/** Message et conseil pour le patient selon le code d'échec de l'analyse (C4). */
+export const FAILURE_MESSAGE: Record<FailureCode, { title: string; advice: string }> = {
+  NO_PERSON_DETECTED: {
+    title: "Aucune personne n'a été détectée sur la vidéo.",
+    advice: "Vérifiez que tout votre corps est dans le champ, de la tête aux pieds, et que la pièce est bien éclairée.",
+  },
+  LOW_VISIBILITY: {
+    title: "Votre corps n'était pas assez visible pour analyser le mouvement.",
+    advice: "Éloignez un peu le téléphone, améliorez la lumière et portez une tenue près du corps.",
+  },
+  VIDEO_TOO_LONG: {
+    title: "La vidéo dépasse 60 secondes.",
+    advice: "Filmez une vidéo plus courte : quelques répétitions suffisent.",
+  },
+  UNSUPPORTED_FORMAT: {
+    title: "La vidéo n'a pas pu être lue.",
+    advice: "Envoyez une vidéo MP4 ou MOV filmée avec l'appareil photo de votre téléphone.",
+  },
+  INTERNAL_ERROR: {
+    title: "L'analyse a rencontré un problème technique.",
+    advice: "Renvoyez la vidéo un peu plus tard. Si le problème continue, prévenez votre kinésithérapeute.",
+  },
+};
+
+/** Ce que mesure `key_angle_deg` selon l'exercice (journaux M2 et M3 : genou au plus bas, bras au plus haut). */
+export const KEY_ANGLE_LABEL: Record<Exercise, string> = {
+  squat: "Angle du genou au plus bas",
+  arm_abduction: "Angle bras / tronc au plus haut",
+};
+
+/**
+ * Adresse lisible par le lecteur vidéo : `annotated_video_url` peut être relative à l'API (« /videos/… »).
+ * null si aucune vidéo, ou si l'adresse de l'API manque pour une adresse relative.
+ */
+export function resolveMediaUrl(url: string | null | undefined, apiUrl: string = API_URL): string | null {
+  if (!url) return null;
+  if (/^https?:\/\//i.test(url)) return url;
+  return apiUrl ? `${apiUrl}${url.startsWith("/") ? "" : "/"}${url}` : null;
+}
