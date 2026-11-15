@@ -1,73 +1,68 @@
-// Client de l'API (contrat C2). En mode mock, les réponses viennent des exemples officiels des contrats.
-import seed from "@/mocks/seed.json";
-import videoDetail from "@/mocks/video_detail.json";
-import weeklyReport from "@/mocks/webhook_weekly_report.json";
-import type { Exercise, TokenResponse, UsageStats, VideoDetail, VideoOut } from "@/types/contracts";
-import { API_URL, MOCK } from "./config";
+// Client unique de l'API (contrat C2). Les pages et composants n'appellent que `api` : jamais fetch, jamais de JSON.
+// Deux implémentations derrière la même interface, choisies par NEXT_PUBLIC_MOCK (figée au build) :
+// - réelle (api-http.ts) : NEXT_PUBLIC_API_URL, en-tête Authorization: Bearer, erreurs ApiError ;
+// - mock (mock/api-mock.ts) : exemples officiels des contrats, chargé à la demande.
+import type {
+  CommentIn,
+  CommentOut,
+  Exercise,
+  LoginRequest,
+  TokenResponse,
+  UsageStats,
+  UserOut,
+  VideoDetail,
+  VideoOut,
+} from "@/types/contracts";
+import type { ApiBackend, UploadOptions } from "./api-backend";
+import { ApiRequestError, handleUnauthorized } from "./api-error";
+import { httpApi } from "./api-http";
+import { readSession } from "./session";
 
-export class ApiRequestError extends Error {
-  constructor(
-    public readonly code: string,
-    detail: string,
-  ) {
-    super(detail);
-  }
+export { ApiRequestError, CLIENT_ERROR, setUnauthorizedHandler } from "./api-error";
+export type { UploadOptions } from "./api-backend";
+
+function backend(): Promise<ApiBackend> {
+  // Variable lue ici et non via MOCK (config.ts) : Next.js la remplace par sa valeur au build, le test devient
+  // constant et, en mode réel, l'import du mock (et des mots de passe de démo) disparaît du build.
+  return process.env.NEXT_PUBLIC_MOCK === "1"
+    ? import("./mock/api-mock").then((m) => m.mockApi)
+    : Promise.resolve(httpApi);
 }
 
-async function request<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
-  if (!API_URL) throw new ApiRequestError("CONFIG_ERROR", "NEXT_PUBLIC_API_URL n'est pas définie (voir .env.example)");
-  const headers = new Headers(init.headers);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetch(`${API_URL}${path}`, { ...init, headers });
-  if (!res.ok) {
-    // Toutes les erreurs de l'API suivent le format ApiError : { code, detail }
-    const error = await res.json().catch(() => ({ code: "HTTP_ERROR", detail: res.statusText }));
-    throw new ApiRequestError(error.code, error.detail);
-  }
-  return (await res.json()) as T;
-}
+const sessionToken = (): string | null => readSession()?.token ?? null;
 
-// TypeScript type les fichiers JSON largement (string au lieu des valeurs autorisées) : on les ramène au contrat
-const mock = <T>(value: unknown): Promise<T> => Promise.resolve(value as T);
+/** Exécute un appel ; un 401 (hors connexion) signale une session expirée à l'AuthProvider. */
+async function call<T>(run: (b: ApiBackend) => Promise<T>, isLogin = false): Promise<T> {
+  const b = await backend();
+  try {
+    return await run(b);
+  } catch (e) {
+    if (!isLogin && e instanceof ApiRequestError && e.status === 401) handleUnauthorized();
+    throw e;
+  }
+}
 
 export const api = {
-  login(email: string, password: string): Promise<TokenResponse> {
-    if (MOCK) {
-      const user = seed.users.find((u) => u.email === email && u.password === password);
-      if (!user) return Promise.reject(new ApiRequestError("INVALID_CREDENTIALS", "E-mail ou mot de passe incorrect"));
-      return mock<TokenResponse>({ access_token: `mock-${user.id}`, token_type: "bearer", role: user.role });
-    }
-    return request<TokenResponse>("/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-    });
-  },
+  /** POST /auth/login */
+  login: (body: LoginRequest): Promise<TokenResponse> => call((b) => b.login(body), true),
 
-  listVideos(token: string): Promise<VideoOut[]> {
-    if (MOCK) {
-      const { id, patient_id, exercise, status, uploaded_at, duration_s } = videoDetail;
-      return mock<VideoOut[]>([{ id, patient_id, exercise, status, uploaded_at, duration_s }]);
-    }
-    return request<VideoOut[]>("/videos", {}, token);
-  },
+  /** GET /me ; `token` sert juste après la connexion, avant l'enregistrement de la session. */
+  getMe: (token?: string): Promise<UserOut> => call((b) => b.getMe(token ?? sessionToken())),
 
-  getVideo(id: string, token: string): Promise<VideoDetail> {
-    if (MOCK) return mock<VideoDetail>(videoDetail);
-    return request<VideoDetail>(`/videos/${id}`, {}, token);
-  },
+  /** POST /videos (patient, multipart), envoyé directement par le navigateur → VideoOut au statut pending. */
+  uploadVideo: (file: File, exercise: Exercise, options?: UploadOptions): Promise<VideoOut> =>
+    call((b) => b.uploadVideo(sessionToken(), file, exercise, options)),
 
-  /** Envoi direct du navigateur vers l'API, jamais via une route Next.js (règle de portabilité 4). */
-  uploadVideo(file: File, exercise: Exercise, token: string): Promise<VideoOut> {
-    if (MOCK) return api.listVideos(token).then((videos) => ({ ...videos[0], status: "pending" }));
-    const form = new FormData();
-    form.append("file", file);
-    form.append("exercise", exercise);
-    return request<VideoOut>("/videos", { method: "POST", body: form }, token);
-  },
+  /** GET /videos (filtré par rôle côté API) */
+  listVideos: (): Promise<VideoOut[]> => call((b) => b.listVideos(sessionToken())),
 
-  getUsage(token: string): Promise<UsageStats> {
-    if (MOCK) return mock<UsageStats>(weeklyReport.stats);
-    return request<UsageStats>("/admin/usage", {}, token);
-  },
+  /** GET /videos/{id} → VideoOut + analyse, feedback, vidéo annotée, commentaires */
+  getVideo: (id: string): Promise<VideoDetail> => call((b) => b.getVideo(sessionToken(), id)),
+
+  /** POST /videos/{id}/comments (kiné, Sprint 2) */
+  addComment: (videoId: string, body: CommentIn): Promise<CommentOut> =>
+    call((b) => b.addComment(sessionToken(), videoId, body)),
+
+  /** GET /admin/usage (admin : statistiques agrégées uniquement) */
+  getUsage: (): Promise<UsageStats> => call((b) => b.getUsage(sessionToken())),
 };

@@ -27,3 +27,24 @@ le script `lint`, et une adresse d'API écrite en dur restait dans `config.ts`.
 `/login`, bandeau démo visible ; `npm run lint && npm run typecheck && npm run build`.
 
 **Reste :** CI — ajouter `npm run lint` au job frontend (fichier de M1, voir obstacles).
+
+## M5.4 — Client de l'API typé, mode mock
+
+| | |
+|---|---|
+| Branche | `m5/M5.4-client-api-mock` (base : `m5/M5.3-squelette-mock`) |
+| Critère | les pages appellent `api.ts` et affichent les faux résultats ; aucune donnée en dur dans les composants |
+
+**Fait :**
+- `api.ts` : client unique (`login`, `getMe`, `uploadVideo`, `listVideos`, `getVideo`, plus `addComment` et
+  `getUsage` pour le Sprint 2), jeton lu dans la session, 401 → gestionnaire de session expirée.
+- `api-http.ts` (réel) : `fetch` + `Authorization: Bearer`, envoi par `XMLHttpRequest` avec avancement et annulation.
+- `api-error.ts` : `ApiRequestError` (`code`, `detail`, `status`), lecture des réponses `ApiError` et FastAPI.
+- `mock/` : 5 vidéos construites depuis les exemples officiels (4 états pour Patient Un), filtre par rôle,
+  envoi simulé qui progresse `pending` → `processing` → `done` ; chargé à la demande, absent du build réel.
+- Vitest (`npm test`) : 24 tests (erreurs, comptes de démo, rôles, 4 états, envoi, annulation, cohérence C4).
+
+**Vérifier :** `npm test` ; `npm run dev` → se connecter en `patient1@demo.local` : 4 vidéos dans la liste.
+Détail : [api-client-et-mock.md](api-client-et-mock.md).
+
+**Reste :** M4 — confirmer les champs multipart `file` / `exercise` et le format `ApiError` des erreurs 422.

@@ -15,7 +15,7 @@ export default function KinePage() {
   useEffect(() => {
     if (session) {
       api
-        .listVideos(session.token)
+        .listVideos()
         .then(setVideos)
         .catch((e: unknown) => setError(e instanceof Error ? e.message : "Impossible de charger les vidéos"));
     }

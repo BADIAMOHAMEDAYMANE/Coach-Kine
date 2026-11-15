@@ -33,14 +33,41 @@ par notre configuration. `npm audit --omit=dev` : 0 vulnérabilité. À revoir �
 adresse dans le code ».
 **Solution :** aucune valeur par défaut ; en mode réel sans variable, erreur `CONFIG_ERROR` explicite.
 
+### 5. Vitest « failed to find the runner » sous Windows (M5.4)
+
+**Cause :** VS Code ouvre le terminal sur `c:\Users\…` (lecteur en minuscule) ; Vitest charge alors deux fois son
+propre module (`c:` et `C:`). Sous Linux (CI) le problème n'existe pas.
+**Solution :** lancer `npm test` depuis un terminal dont le chemin commence par `C:\` (`cd C:\Users\…\frontend`).
+Aucun contournement dans le code.
+
+### 6. Code du mock présent dans le build réel (M5.4)
+
+**Cause :** Turbopack ne propage pas la constante `MOCK` (importée de `config.ts`) d'un module à l'autre : l'import
+dynamique du mock restait dans le build, avec les mots de passe de démo, même avec `NEXT_PUBLIC_MOCK=0`.
+**Solution :** `api.ts` lit `process.env.NEXT_PUBLIC_MOCK` à l'endroit même de l'import ; Next.js la remplace par
+sa valeur et l'import disparaît du build réel (vérifié dans `.next/static`).
+
+### 7. Tests du frontend absents (M5.4)
+
+**Cause :** `AGENTS.md` demande des tests pour chaque bloc modifié ; le frontend n'en avait aucun.
+**Solution :** Vitest 5 (dépendance de développement, environnement Node, sans navigateur) pour la logique :
+client mock, erreurs, validations. Les composants React sont vérifiés à la main et par captures (M5.8).
+
 ## Décisions
 
 | Sujet | Décision | Pourquoi |
 |---|---|---|
 | Copie des exemples des contrats | Garder `scripts/sync-contracts.mjs` → `src/mocks/` (hors Git), lancé avant `dev`, `build`, `typecheck` | Déjà en place (M5.2) ; Turbopack n'importe pas de fichier hors du projet de façon fiable ; la copie est toujours à jour |
+| Choix de l'implémentation | Interface `ApiBackend` + deux implémentations, `api` comme façade | Les pages ne savent pas si elles parlent au mock ; même code dans les deux modes |
+| Champs multipart | `file` et `exercise` | Seuls noms présents dans le squelette ; C2 ne les fixe pas (à confirmer par M4) |
 | Nom des branches | `m5/M5.x-description` | Format des autres membres (`m2/M2.8-comptage`) |
 
 ## Points pour l'équipe
+
+- **M4** — `POST /videos` : confirmer les noms des champs multipart (`file`, `exercise`). Toutes les erreurs, y
+  compris les 422 de validation de FastAPI, doivent suivre `ApiError` `{ code, detail }` (le client sait lire
+  `{ detail }` en secours). Publier la liste des `code` utilisés (`INVALID_CREDENTIALS`, `ACCOUNT_DISABLED`…).
+- **M1** — ajouter `npm test` au job « Frontend » de la CI.
 
 - **M1** — ajouter `npm run lint` au job « Frontend » de `.github/workflows/ci.yml` (je ne modifie pas `.github/`).
 - **M1** — Docker (`infra/frontend.Dockerfile`, Sprint 2) : le build lance `npm run sync`, qui lit

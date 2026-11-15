@@ -53,5 +53,6 @@ Le backend doit autoriser l'origine du frontend dans `ALLOWED_ORIGINS` (CORS, M4
 | `npm run build` / `npm start` | Build de production (`output: "standalone"`) et démarrage |
 | `npm run typecheck` | TypeScript strict (`tsc --noEmit`), après `sync` |
 | `npm run lint` | ESLint (règles Next.js, React Hooks, TypeScript) |
+| `npm test` | Tests unitaires (Vitest), après `sync` |
 | `npm run gen:types` | Régénère `src/types/contracts.ts` depuis `contracts/schemas/` |
 | `npm run sync` | Copie les exemples des contrats et régénère les types |

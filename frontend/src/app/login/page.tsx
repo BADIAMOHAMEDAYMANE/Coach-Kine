@@ -15,7 +15,7 @@ export default function LoginPage() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     try {
-      const token = await api.login(String(form.get("email")), String(form.get("password")));
+      const token = await api.login({ email: String(form.get("email")), password: String(form.get("password")) });
       saveSession({ token: token.access_token, role: token.role });
       router.push(`/${token.role}`);
     } catch (e) {
