@@ -15,3 +15,4 @@ Copier [TEMPLATE.md](TEMPLATE.md).
 | [0007](0007-n8n-en-reserve.md) | n8n en réserve tant que le professeur ne le demande pas | Acceptée |
 | [0008](0008-interface-des-modules-d-exercice.md) | Interface des modules d'exercice et contrôles communs de l'analyse | Acceptée |
 | [0009](0009-analyse-qualite-sonarqube.md) | Analyse de la qualité du code avec SonarQube Cloud | Acceptée |
+| [0010](0010-videos-du-bras-en-ligne.md) | Vidéos réelles du bras : vidéos libres de droits en attendant celles de l'équipe | Proposée |
