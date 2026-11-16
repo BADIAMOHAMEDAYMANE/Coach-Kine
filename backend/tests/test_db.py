@@ -1,6 +1,7 @@
 import pytest
 from app.db import create_db_engine, engine_options, normalize_database_url
 from sqlalchemy import text
+from sqlalchemy.pool import StaticPool
 
 SUPABASE_POOLER = "postgres.abcd:pw@aws-0-eu-central-1.pooler.supabase.com:6543/postgres"
 
@@ -23,6 +24,18 @@ def test_postgres_engine_is_compatible_with_supabase_pooler():
 
 
 def test_sqlite_engine_runs_queries():
-    assert engine_options("sqlite://") == {}
     with create_db_engine("sqlite://").connect() as connection:
         assert connection.execute(text("select 1")).scalar_one() == 1
+
+
+def test_sqlite_options_allow_several_threads():
+    # Base en mémoire (tests) : une seule connexion partagée ; fichier : connexions ordinaires
+    assert engine_options("sqlite://")["poolclass"] is StaticPool
+    assert "poolclass" not in engine_options("sqlite:///coach.db")
+    for url in ("sqlite://", "sqlite:///coach.db"):
+        assert engine_options(url)["connect_args"] == {"check_same_thread": False}
+
+
+def test_sqlite_enforces_foreign_keys():
+    with create_db_engine("sqlite://").connect() as connection:
+        assert connection.execute(text("pragma foreign_keys")).scalar_one() == 1

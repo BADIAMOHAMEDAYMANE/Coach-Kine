@@ -1,0 +1,19 @@
+# Caddy (propriétaire : M1) : HTTPS automatique (Let's Encrypt) pour le nom DNS Azure de la VM.
+# API_DOMAIN vient du .env de la VM (ex. coach-kine.francecentral.cloudapp.azure.com).
+{$API_DOMAIN} {
+	encode gzip
+
+	# Garde-fou contre les envois énormes. La limite du contrat C1 (50 Mo) est contrôlée par le backend,
+	# qui répond une erreur ApiError lisible (VIDEO_TOO_LARGE) : la limite de Caddy reste donc au-dessus.
+	request_body {
+		max_size 100MB
+	}
+
+	reverse_proxy backend:8000
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+}
