@@ -1,6 +1,6 @@
 """Vidéos réelles du bras (M3.9, propriétaire : M3) : vérité terrain et contrôle des vidéos de calibration et de test.
 
-Vidéos libres de droits trouvées en ligne (décision 0010), en attendant celles de l'équipe : jamais pour
+Vidéos libres de droits trouvées en ligne (décision 0011), en attendant celles de l'équipe : jamais pour
 l'entraînement (REHAB26 seulement). Elles restent hors du dépôt, dans <KINE_DATASETS>/videos_test/bras/<groupe>/
 <personne>/. Leur vérité terrain est data/ground_truth/arm_abduction.csv (séparateur « ; », une ligne par vidéo) :
 
@@ -33,12 +33,14 @@ import argparse
 import math
 import os
 import re
+import string
 import sys
 import time
 import warnings
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
 
 import numpy as np
 import pandas as pd
@@ -65,7 +67,8 @@ GROUPS = ("calibration", "test")
 FOLDER = "bras"  # sous videos_test/ ; le squat range ses vidéos à part
 PERSON_CODE = re.compile(r"p\d+")
 TEAM = "équipe"  # source d'une vidéo tournée par l'équipe
-SOURCE_PAGE = re.compile(r"https://(?:www\.)?([a-z]+)\.[a-z]+/\S*?(\d+)/?")  # page d'une vidéo libre de droits
+SITE = re.compile(r"(?:www\.)?([a-z]+)\.[a-z]+")  # site d'une vidéo libre de droits : pexels.com, www.pexels.com…
+FILE_NAME = re.compile(r"[\w-][\w.-]*")  # nom de fichier simple : ni dossier, ni « .. », ni lecteur (C:)
 CLIP = re.compile(r"(\d+(?:[.,]\d+)?)-(\d+(?:[.,]\d+)?)")  # « début-fin » en secondes
 
 # Qualité d'une vidéo : seuils fixés avant de voir les vidéos, jamais réglés sur les vidéos de test
@@ -77,10 +80,11 @@ REST_WINDOW_S = 0.5  # bras au repos (niveau sous REST_LEVEL) pendant la premiè
 def load_ground_truth(path: str | Path = GROUND_TRUTH, catalog: str | Path = CATALOG) -> pd.DataFrame:
     """Lit la vérité terrain du bras et la contrôle ; lève ValueError avec tous les problèmes trouvés.
 
-    Contrôles : colonnes COLUMNS ; vidéo unique, MP4 ou MOV, rangée dans bras/<group>/<person>/ ; code de personne
-    p1, p2… ; groupe calibration ou test ; une personne n'est que dans un groupe et une seule sert à la calibration ;
-    répétitions : nombre entier, au moins 1 ; erreur : vide ou code du catalogue C5 du bras ; source : page de la
-    vidéo ou « équipe » ; extrait : vide ou « début-fin », 60 s au plus."""
+    Contrôles : colonnes COLUMNS ; vidéo unique, MP4 ou MOV, rangée dans bras/<group>/<person>/ sous un nom de
+    fichier simple (aucun chemin ne sort de videos_test/) ; code de personne p1, p2… ; groupe calibration ou test ;
+    une personne n'est que dans un groupe et une seule sert à la calibration ; répétitions : nombre entier, au
+    moins 1 ; erreur : vide ou code du catalogue C5 du bras ; source : page de la vidéo ou « équipe » ; extrait :
+    vide ou « début-fin », 60 s au plus."""
     table = pd.read_csv(path, sep=";", dtype=str, keep_default_na=False)
     if tuple(table.columns) != COLUMNS:
         raise ValueError(f"colonnes attendues {COLUMNS}, reçues {tuple(table.columns)}")
@@ -110,8 +114,9 @@ def _row_problems(row: dict[str, str], codes: set[str]) -> list[str]:
     if group not in GROUPS:
         problems.append(f"groupe « {group} » : calibration ou test")
     path = PurePosixPath(video)
-    if path.parent != PurePosixPath(FOLDER, group, person) or not path.name:
-        problems.append(f"vidéo « {video} » : à ranger dans {FOLDER}/{group}/{person}/")
+    if path.parent != PurePosixPath(FOLDER, group, person) or not FILE_NAME.fullmatch(path.name):
+        problems.append(f"vidéo « {video} » : à ranger dans {FOLDER}/{group}/{person}/ sous un nom de fichier simple "
+                        "(lettres, chiffres, - _ .)")
     if path.suffix.lower() not in ACCEPTED_VIDEO_EXTENSIONS:
         problems.append(f"vidéo « {video} » : MP4 ou MOV")
     if not repetitions.isdigit() or int(repetitions) < 1:
@@ -135,9 +140,20 @@ def _row_problems(row: dict[str, str], codes: set[str]) -> list[str]:
 
 def source_file(source: str) -> str | None:
     """Nom du fichier d'origine d'une vidéo en ligne, rangé dans videos_test/sources/ : <site>_<numéro>.mp4, d'après
-    la page de la vidéo (https://www.pexels.com/video/…-5319084/ : pexels_5319084.mp4) ; None pour une autre source."""
-    match = SOURCE_PAGE.fullmatch(source)
-    return f"{match[1]}_{match[2]}.mp4" if match else None
+    la page de la vidéo (https://www.pexels.com/video/…-5319084/ : pexels_5319084.mp4) ; None pour une autre source.
+    Page attendue : https, site.domaine ou www.site.domaine, chemin qui finit par le numéro, sans paramètre ni espace.
+    Le nom ne garde que des lettres et des chiffres de l'adresse : le fichier reste dans sources/."""
+    try:
+        page = urlsplit(source)
+    except ValueError:  # adresse mal formée
+        return None
+    site = SITE.fullmatch(page.netloc)
+    path = page.path.removesuffix("/")
+    number = path[len(path.rstrip(string.digits)):]  # chiffres de la fin du chemin : numéro de la vidéo
+    if (not source.startswith("https://") or site is None or not number or page.query or page.fragment
+            or any(char.isspace() for char in source)):
+        return None
+    return f"{site[1]}_{number}.mp4"
 
 
 def clip_bounds(clip: str) -> tuple[float, float]:
@@ -150,8 +166,8 @@ def clip_bounds(clip: str) -> tuple[float, float]:
 
 def cut_clip(source: str | Path, target: str | Path, start_s: float = 0.0, end_s: float = math.inf) -> int:
     """Copie les images de start_s (incluse) à end_s (exclue) d'une vidéo dans un nouveau fichier MP4, même cadence et
-    même taille, sans le son ; renvoie le nombre d'images écrites. Les vidéos libres de droits (licence Pexels) peuvent
-    être modifiées."""
+    même taille, sans le son ; renvoie le nombre d'images écrites. Le fichier n'est créé qu'à la première image
+    copiée : un extrait vide ne laisse rien. Les vidéos libres de droits (licence Pexels) peuvent être modifiées."""
     import cv2  # import local, comme dans analyze : seul ce traitement a besoin d'OpenCV
 
     capture = cv2.VideoCapture(str(source))
@@ -160,34 +176,48 @@ def cut_clip(source: str | Path, target: str | Path, start_s: float = 0.0, end_s
     fps = capture.get(cv2.CAP_PROP_FPS)
     size = (int(capture.get(cv2.CAP_PROP_FRAME_WIDTH)), int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT)))
     first, last = round(start_s * fps), (math.inf if math.isinf(end_s) else round(end_s * fps))
-    Path(target).parent.mkdir(parents=True, exist_ok=True)
-    writer = cv2.VideoWriter(str(target), cv2.VideoWriter_fourcc(*"mp4v"), fps, size)
-    index = written = 0
+    writer, index, written = None, 0, 0
     try:
         while index < last:
             ok, frame = capture.read()
             if not ok:
                 break
             if index >= first:
+                if writer is None:  # première image de l'extrait : le fichier n'existe qu'à partir d'ici
+                    Path(target).parent.mkdir(parents=True, exist_ok=True)
+                    writer = cv2.VideoWriter(str(target), cv2.VideoWriter_fourcc(*"mp4v"), fps, size)
                 writer.write(frame)
                 written += 1
             index += 1
     finally:
         capture.release()
-        writer.release()
+        if writer is not None:
+            writer.release()
     return written
+
+
+def video_path(videos_dir: str | Path, relative: str) -> Path:
+    """Chemin d'un fichier de videos_test/ (vidéo de la vérité terrain ou vidéo d'origine), relatif à videos_dir ;
+    ValueError s'il en sortirait (« .. », chemin absolu). load_ground_truth refuse déjà ces chemins : ce contrôle
+    protège aussi les appels directs, avant toute lecture ou écriture."""
+    base = Path(videos_dir).resolve()
+    path = (base / relative).resolve()
+    if not path.is_relative_to(base):
+        raise ValueError(f"vidéo hors du dossier des vidéos ({base}) : {relative}")
+    return path
 
 
 def prepare_clips(truth: pd.DataFrame, videos_dir: str | Path) -> tuple[list[str], list[str]]:
     """Fabrique les vidéos en ligne qui manquent : extrait de videos_test/sources/<source_file> selon la colonne clip.
-    Les vidéos déjà présentes et celles de l'équipe ne sont pas touchées. Renvoie les vidéos écrites et les problèmes
-    (vidéo d'origine absente ou illisible, extrait vide) : un problème n'arrête pas les autres vidéos."""
+    Les vidéos déjà présentes et celles de l'équipe ne sont pas touchées : rien n'est écrasé ni supprimé, et aucun
+    chemin ne sort de videos_dir (video_path). Renvoie les vidéos écrites et les problèmes (vidéo d'origine absente
+    ou illisible, extrait vide) : un problème n'arrête pas les autres vidéos."""
     written, problems = [], []
     for row in truth.to_dict("records"):
-        name, target = source_file(row["source"]), Path(videos_dir) / row["video"]
+        name, target = source_file(row["source"]), video_path(videos_dir, row["video"])
         if name is None or target.exists():
             continue
-        source = Path(videos_dir) / "sources" / name
+        source = video_path(videos_dir, f"sources/{name}")
         if not source.is_file():
             problems.append(f"{row['video']} : vidéo d'origine absente, à télécharger dans sources/{name} "
                             f"({row['source']})")
@@ -198,8 +228,7 @@ def prepare_clips(truth: pd.DataFrame, videos_dir: str | Path) -> tuple[list[str
         except FileNotFoundError as error:
             problems.append(f"{row['video']} : {error}")
             continue
-        if frames == 0:
-            target.unlink(missing_ok=True)
+        if frames == 0:  # extrait hors de la vidéo : cut_clip n'a créé aucun fichier
             problems.append(f"{row['video']} : aucune image entre {start:g} et {end:g} s dans sources/{name}")
             continue
         written.append(row["video"])
@@ -287,7 +316,7 @@ def check_video(row: dict, videos_dir: str | Path) -> VideoCheck:
     """Contrôle une vidéo de la vérité terrain, avec une seule extraction de pose. Le module du bras ne tourne que
     pour une vidéo de calibration : une vidéo de test ne doit rien apprendre à personne avant l'évaluation finale."""
     check = VideoCheck(video=row["video"], group=row["group"])
-    path = str(Path(videos_dir) / row["video"])
+    path = str(video_path(videos_dir, row["video"]))
     try:
         info = analysis.read_video_info(path)  # format, lisibilité, 60 s au plus : comme analyze()
     except analysis.AnalysisFailed as failed:

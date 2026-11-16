@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from ai.core import analyze as analysis
@@ -86,6 +87,8 @@ def test_every_ground_truth_mistake_is_reported(tmp_path):
         "bras/test/p3/pexels_10.mp4;p3;test;5;;équipe;18-2;",  # fin avant le début
         "bras/test/p3/pexels_11.mp4;p3;test;5;;équipe;0-75;",  # extrait trop long
         "bras/test/p3/pexels_12.mp4;p3;test;5;;équipe;de 2 à 18 s;",  # extrait mal écrit
+        "bras/test/p3/..\\..\\..\\pexels_13.mp4;p3;test;5;;équipe;;",  # nom qui sortirait du dossier (sous Windows)
+        "bras/test/p3/pexels 14.mp4;p3;test;5;;équipe;;",  # espace dans le nom
     ]
     with pytest.raises(ValueError) as error:
         load_ground_truth(write_truth(tmp_path, rows))
@@ -94,14 +97,21 @@ def test_every_ground_truth_mistake_is_reported(tmp_path):
                      "p2 est dans plusieurs groupes", "une seule personne en calibration, trouvé : p1, p2",
                      "ligne 9 : vidéo « bras/test/p4/pexels_7.mp4 » : à ranger dans bras/test/p3/",
                      "ligne 10 : source vide", "« une vidéo YouTube »",
-                     "extrait « 18-2 » : la fin après le début", "extrait « 0-75 »", "extrait « de 2 à 18 s »"):
+                     "extrait « 18-2 » : la fin après le début", "extrait « 0-75 »", "extrait « de 2 à 18 s »",
+                     "ligne 15 : vidéo « bras/test/p3/..\\..\\..\\pexels_13.mp4 » : à ranger",
+                     "ligne 16 : vidéo « bras/test/p3/pexels 14.mp4 » : à ranger dans bras/test/p3/ sous un nom"):
         assert expected in message
 
 
 def test_source_file_and_clip_bounds():
     assert real_videos.source_file(f"{PAGE}a-man-working-out-using-dumbbell-5319084/") == "pexels_5319084.mp4"
     assert real_videos.source_file("https://pixabay.com/videos/arm-raise-12345/") == "pixabay_12345.mp4"
-    assert real_videos.source_file("équipe") is None and real_videos.source_file("youtube 5319084") is None
+    others = [
+        "équipe", "youtube 5319084", "https://[pexels/a-1/",  # pas une page, adresse mal formée
+        "//www.pexels.com/video/a-1/", "https://www.pexels.com:8080/video/a-1/", "https://videos.pexels.com/a-1/",
+        f"{PAGE}a-1/?utm_source=x", f"{PAGE}a-1/#top", f"{PAGE}a 1/", f"{PAGE}{'1' * 5000}a",
+    ]
+    assert [real_videos.source_file(other) for other in others] == [None] * len(others)
     assert real_videos.clip_bounds("2.1-18.2") == (2.1, 18.2) == real_videos.clip_bounds("2,1 - 18,2")
     with pytest.raises(ValueError):
         real_videos.clip_bounds("2.1 à 18.2")
@@ -289,6 +299,8 @@ def test_cut_clip_keeps_the_frames_between_start_and_end(tmp_path):
     source, clip = read_grays(tmp_path / "source.mp4"), read_grays(tmp_path / "a" / "clip.mp4")
     nearest = [min(range(len(source)), key=lambda k, g=g: abs(source[k] - g)) for g in clip]
     assert nearest == list(range(5, 12))  # images 5 à 11 : de 0,5 s (incluse) à 1,2 s (exclue), à 10 images/s
+    assert real_videos.cut_clip(tmp_path / "source.mp4", tmp_path / "c" / "vide.mp4", 5.0, 6.0) == 0
+    assert not (tmp_path / "c").exists()  # extrait hors de la vidéo : ni fichier ni dossier créés
     with pytest.raises(FileNotFoundError):
         real_videos.cut_clip(tmp_path / "absente.mp4", tmp_path / "b.mp4")
 
@@ -317,6 +329,18 @@ def test_prepare_reports_missing_sources_and_empty_clips_and_goes_on(tmp_path, c
     assert "vidéo d'origine absente, à télécharger dans sources/pexels_1000001.mp4" in out
     assert "aucune image entre 5 et 6 s dans sources/pexels_1000002.mp4" in out
     assert not (tmp_path / "bras" / "calibration" / "p1" / "pexels_1000002.mp4").exists()
+
+
+def test_video_paths_never_leave_the_videos_folder(tmp_path):
+    assert real_videos.video_path(tmp_path, "bras/test/p2/a.mp4") == (tmp_path / "bras/test/p2/a.mp4").resolve()
+    for video in ("../a.mp4", "bras/test/p2/../../../../a.mp4", str(tmp_path.parent / "a.mp4")):
+        with pytest.raises(ValueError, match="hors du dossier des vidéos"):
+            real_videos.video_path(tmp_path, video)
+    row = {"video": "bras/test/p2/../../../../a.mp4", "group": "test", "source": f"{PAGE}a-1/", "clip": ""}
+    with pytest.raises(ValueError, match="hors du dossier des vidéos"):  # ligne qui n'est pas passée par le contrôle
+        real_videos.prepare_clips(pd.DataFrame([row]), tmp_path)
+    with pytest.raises(ValueError, match="hors du dossier des vidéos"):
+        check_video(row, tmp_path)
 
 
 # ------------------------------------------------------------------------------------------------- REHAB26

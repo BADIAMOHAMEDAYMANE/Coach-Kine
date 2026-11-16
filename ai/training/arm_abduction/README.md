@@ -50,7 +50,7 @@ on les lit sur GitHub sans rien relancer. Outils locaux : `pip install -r ai/req
 
 ## M3.9 — Vidéos réelles du bras (calibration et test)
 
-Vidéos libres de droits trouvées en ligne (Pexels), en attendant celles de l'équipe (décision 0010) : jamais pour
+Vidéos libres de droits trouvées en ligne (Pexels), en attendant celles de l'équipe (décision 0011) : jamais pour
 l'entraînement, une seule personne en calibration (réglage des seuils au Sprint 3), les autres en test (évaluation
 finale au Sprint 4).
 
@@ -58,7 +58,8 @@ finale au Sprint 4).
   dans `datasets/videos_test/bras/<groupe>/<personne>/`.
 - Vérité terrain : `data/ground_truth/arm_abduction.csv`, une ligne par vidéo (`video`, `person`, `group`,
   `repetitions`, `error`, `source`, `clip`, `note`) ; les répétitions sont comptées image par image, et l'extrait
-  (`clip`, en secondes) commence et finit bras au repos. Un test contrôle chaque ligne.
+  (`clip`, en secondes) commence et finit bras au repos. Un test contrôle chaque ligne ; noms de fichier simples,
+  aucun chemin hors de `datasets/videos_test/`.
 - Commandes, depuis la racine du dépôt :
 
   ```
