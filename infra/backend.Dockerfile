@@ -10,13 +10,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Dépendances d'abord (cache Docker). Les contrats sont installés en mode éditable (-e ../contracts dans
-# backend/requirements.txt) : app/seed.py lit contracts/examples/seed.json à côté du paquet coach_contracts.
-COPY contracts/ contracts/
-COPY backend/requirements.txt backend/requirements.txt
-RUN cd backend && pip install -r requirements.txt
+# Dépendances d'abord (cache Docker) : versions verrouillées avec empreintes, paquets binaires uniquement
+# (aucun script d'installation exécuté). Fichier tiré de backend/requirements.txt : infra/backend-requirements.lock.
+COPY infra/backend-requirements.lock /tmp/requirements.lock
+RUN pip install --only-binary=:all: --require-hashes --no-deps -r /tmp/requirements.lock \
+    && rm /tmp/requirements.lock
 
+# Contrats lus par PYTHONPATH (sans installation) : app/seed.py trouve contracts/examples/seed.json à côté du paquet.
+COPY contracts/ contracts/
 COPY backend/ backend/
+ENV PYTHONPATH=/app/contracts
 
 # Pas de root dans le conteneur ; /storage reçoit le volume « videos » (STORAGE_DIR)
 RUN useradd --create-home --uid 10001 coach \

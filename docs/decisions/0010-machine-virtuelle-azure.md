@@ -64,9 +64,10 @@ avec `AI_MODE=local`.
   avant J18 (sauvegarde de la base et des vidéos d'abord).
 - **Secrets :** uniquement dans `/opt/coach-kine/.env` sur la VM (droits 600) et dans les secrets GitHub ;
   `.env.example` n'en contient aucun (`JWT_SECRET` vide, avec la commande pour le générer).
-- **M4 :** `STORAGE_BACKEND=local`, `STORAGE_DIR=/storage`, `DATABASE_URL` vers le service `postgres` ; l'image
-  installe les contrats en mode éditable (pour `seed.json`) et ne contient pas encore `ai/`, à ajouter avec
-  `services/analysis.py`.
+- **M4 :** `STORAGE_BACKEND=local`, `STORAGE_DIR=/storage`, `DATABASE_URL` vers le service `postgres`. L'image
+  installe les dépendances de `infra/backend-requirements.lock` (versions et empreintes verrouillées, paquets
+  binaires uniquement, exigence SonarQube) : prévenir M1 à chaque changement de `backend/requirements.txt` pour
+  régénérer ce fichier. Les contrats sont lus par `PYTHONPATH` ; `ai/` sera ajouté avec `services/analysis.py`.
 - **M5 :** adresse de l'API en ligne : `https://coach-kine.francecentral.cloudapp.azure.com` ; `ALLOWED_ORIGINS`
   sera réglé sur l'adresse Vercel au premier déploiement (J18).
 - **M2, M3 :** temps d'analyse à mesurer sur la VM au Sprint 3 ; modèle MediaPipe à placer sur la VM (`AI_POSE_MODEL`).
