@@ -1,6 +1,6 @@
 # 0006 — Plan de déploiement : plateformes gratuites
 
-**Statut :** Acceptée · **Date :** 2026-11-02 · **Auteur :** M1 · **Blocs concernés :** tous
+**Statut :** Remplacée en partie par [0010](0010-machine-virtuelle-azure.md) (API, base, vidéos) · **Date :** 2026-11-02 · **Auteur :** M1 · **Blocs concernés :** tous
 
 ## Contexte
 
@@ -47,4 +47,4 @@ changement (CPU basic : 2 vCPU, 16 Go de RAM) : il est réutilisé et renommé a
 
 ## Résultat du test de faisabilité (Sprint 1)
 
-_À compléter par M1 avant J10 : connexion PostgreSQL depuis le Space (port 6543 / 5432), dépôt dans Supabase Storage._
+Non réalisé : l'API, la base et les vidéos passent sur une machine virtuelle Azure ; test et résultats dans la décision [0010](0010-machine-virtuelle-azure.md).

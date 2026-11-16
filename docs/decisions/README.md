@@ -11,7 +11,8 @@ Copier [TEMPLATE.md](TEMPLATE.md).
 | [0003](0003-documentation-obligatoire.md) | Journal obligatoire et contexte pour les assistants IA | Proposée |
 | [0004](0004-un-modele-par-exercice.md) | Un modèle par exercice, une boîte à outils commune | Proposée |
 | [0005](0005-frontend-nextjs.md) | Frontend en Next.js au lieu de Streamlit | Acceptée |
-| [0006](0006-plan-de-deploiement.md) | Plan de déploiement : plateformes gratuites (Vercel, Hugging Face, Supabase, DagsHub) | Acceptée |
+| [0006](0006-plan-de-deploiement.md) | Plan de déploiement : plateformes gratuites (Vercel, Hugging Face, Supabase, DagsHub) | Remplacée en partie par 0010 |
 | [0007](0007-n8n-en-reserve.md) | n8n en réserve tant que le professeur ne le demande pas | Acceptée |
 | [0008](0008-interface-des-modules-d-exercice.md) | Interface des modules d'exercice et contrôles communs de l'analyse | Acceptée |
 | [0009](0009-analyse-qualite-sonarqube.md) | Analyse de la qualité du code avec SonarQube Cloud | Acceptée |
+| [0010](0010-machine-virtuelle-azure.md) | API, base et vidéos sur une machine virtuelle Azure | Acceptée |
