@@ -1,0 +1,27 @@
+# Contexte des images Docker = racine du dépôt (infra/*.Dockerfile) : n'envoyer que le nécessaire
+.git
+.github
+**/.DS_Store
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+**/.ipynb_checkpoints
+.venv
+venv
+.env
+.env.*
+!.env.example
+
+# Lourd ou inutile à l'API
+frontend/node_modules
+frontend/.next
+datasets
+storage
+mlruns
+mlartifacts
+**/*.mp4
+**/*.mov
+**/*.npy
+**/*.zip
+docs

@@ -2,7 +2,7 @@
 
 > **Plan retenu : une machine virtuelle Azure** pour l'API, l'IA (les modèles), la base de données et les vidéos ;
 > Vercel pour l'interface ; DagsHub pour le suivi des modèles. Ce plan **remplace le Space Hugging Face et Supabase**
-> de la décision [0006](../docs/decisions/0006-plan-de-deploiement.md) (nouvelle fiche 0010 à rédiger).
+> de la décision [0006](../docs/decisions/0006-plan-de-deploiement.md) : décision [0010](../docs/decisions/0010-machine-virtuelle-azure.md).
 > Les Sprints 0 à 2 se font **en local** (`docker compose up`, stubs) : personne n'a besoin du déploiement
 > pour travailler. Premier déploiement en ligne à **J18** ; `docker compose up` reste le plan B de la démo.
 
@@ -57,16 +57,18 @@ Le code ne change pas entre le local et la mise en ligne : seules ces valeurs ch
 
 ## La machine virtuelle Azure
 
-### Caractéristiques (à compléter par M1 à la création)
+### Caractéristiques (créée le 2026-11-16, M1.8)
 
 | | |
 |---|---|
-| Abonnement | à compléter (offre utilisée, crédit restant) |
-| Région | Europe (par exemple France Central) |
-| Taille | au moins 2 vCPU et 8 Go de RAM pour MediaPipe et FastAPI (par exemple B2ms) |
-| Système | Ubuntu Server 24.04 LTS, Docker et Docker Compose |
-| Adresse | IP publique statique et nom DNS Azure : `<nom>.<région>.cloudapp.azure.com` |
-| Accès | M1 administre la VM (SSH par clé) ; M4 peut recevoir un accès pour lire les journaux de l'API |
+| Abonnement | Azure for Students (compte EMSI de M1), groupe de ressources `rg-coach-kine` |
+| Région | France Central |
+| Taille | `Standard_D2as_v7` (2 vCPU, 8 Go) en **Spot** (éviction « capacité seulement », arrêt et désallocation) : le quota des VM standard est à 0 pour cet abonnement (décision 0010) |
+| Système | Ubuntu Server 24.04 LTS (x64, Gen2, lancement fiable) ; Docker et Docker Compose installés par cloud-init |
+| Disque | SSD Standard 30 Go (système, base et vidéos) |
+| Adresse | IP publique statique, nom DNS `coach-kine.francecentral.cloudapp.azure.com` |
+| Accès | SSH par clé (utilisateur `azureuser`), administré par M1 ; ports ouverts : 22, 80, 443 |
+| Arrêt automatique | 23:00 UTC chaque soir, avec un e-mail d'avertissement ; la redémarrer depuis le portail |
 
 ### Règles
 
@@ -101,6 +103,17 @@ cd /opt/coach-kine && git pull && docker compose -f infra/docker-compose.prod.ym
    de 50 Mo, noter la mémoire utilisée (`docker stats`).
 4. Noter le résultat dans la décision 0010 et le présenter à la démo interne de J10.
 
+Commandes (sur la VM, après avoir copié le dépôt dans `/opt/coach-kine` et créé `/opt/coach-kine/.env`
+à partir de `.env.example` : `API_DOMAIN`, mots de passe et `JWT_SECRET` propres à la VM, `DATABASE_URL` vers `postgres`) :
+
+```bash
+cd /opt/coach-kine
+docker compose -f infra/docker-compose.prod.yml --env-file .env up -d --build
+docker compose -f infra/docker-compose.prod.yml --env-file .env ps     # 3 services, backend « healthy »
+curl https://$API_DOMAIN/health                                        # {"status":"ok",...}
+docker stats --no-stream                                               # mémoire de chaque conteneur
+```
+
 ## Limites à connaître
 
 | Plateforme | Limite | Conséquence |
@@ -133,14 +146,16 @@ annonce déjà « pas de limite de taille » : les deux pages sont à mettre en 
 3. **Ancien plan (décision 0006)** : Space Hugging Face existant et Supabase, si le crédit Azure est épuisé.
    Ne pas supprimer le Space existant tant que la VM n'a pas fait ses preuves.
 
-## Fichiers (Sprint 2)
+## Fichiers
 
 ```
 infra/
-├── backend.Dockerfile        Python 3.11 + backend + ai + contracts, port 8000 (derrière Caddy)
-├── frontend.Dockerfile       build Next.js standalone, pour la démo complète en local (Vercel construit lui-même)
-├── docker-compose.prod.yml   VM Azure : caddy, backend, postgres ; volumes pgdata, videos et caddy_data
-└── Caddyfile                 HTTPS automatique pour le nom DNS de la VM, renvoi vers backend:8000
+├── backend.Dockerfile        Python 3.11 + backend + contracts, port 8000 derrière Caddy (M1.8) ; ai/ ajouté avec l'analyse (M4, Sprint 2)
+├── frontend.Dockerfile       à venir : build Next.js standalone, pour la démo complète en local (Vercel construit lui-même)
+├── docker-compose.prod.yml   VM Azure : caddy, backend, postgres ; volumes pgdata, videos, caddy_data, caddy_config (M1.8)
+└── Caddyfile                 HTTPS automatique pour API_DOMAIN, corps de requête limité à 100 Mo (50 Mo contrôlés par le backend), renvoi vers backend:8000 (M1.8)
+
+.dockerignore (racine)        contexte des images : ni .git, ni node_modules, ni données, ni .env
 ```
 
 n8n est **en réserve** (décision [0007](../docs/decisions/0007-n8n-en-reserve.md)) : il n'est pas déployé.
