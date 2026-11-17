@@ -11,6 +11,7 @@ on les lit sur GitHub sans rien relancer. Outils locaux : `pip install -r ai/req
 |---|---|---|---|
 | M3.7 — Variables du bras | `ai/exercises/arm_abduction.py`, `dataset.py` | [M3.7_variables_bras.ipynb](notebooks/M3.7_variables_bras.ipynb) | voir ci-dessous |
 | M3.8 — Comptage et baseline par règles | `ai/exercises/arm_abduction.py`, `counting.py` | [M3.8_comptage_bras.ipynb](notebooks/M3.8_comptage_bras.ipynb) | voir ci-dessous |
+| M3.9 — Vidéos réelles du bras (calibration et test) | `real_videos.py`, `data/ground_truth/arm_abduction.csv` | — | voir ci-dessous |
 
 ## Décisions de M3.7 (variables du bras, REHAB26 exercice 1)
 
@@ -46,3 +47,37 @@ on les lit sur GitHub sans rien relancer. Outils locaux : `pip install -r ai/req
    cadrage conseillé) ; point de comparaison du Random Forest du Sprint 2 (objectif F1 > 0,80).
 6. Erreurs de côté (tête, épaule) non cherchées au-delà de 60° d'angle de vue estimé (écart médian de 6,5° avec
    l'angle réel).
+
+## M3.9 — Vidéos réelles du bras (calibration et test)
+
+Vidéos libres de droits trouvées en ligne (Pexels), en attendant celles de l'équipe (décision 0011) : jamais pour
+l'entraînement, une seule personne en calibration (réglage des seuils au Sprint 3), les autres en test (évaluation
+finale au Sprint 4).
+
+- Rangement, hors du dépôt : vidéos d'origine dans `datasets/videos_test/sources/` (`pexels_<numéro>.mp4`), extraits
+  dans `datasets/videos_test/bras/<groupe>/<personne>/`.
+- Vérité terrain : `data/ground_truth/arm_abduction.csv`, une ligne par vidéo (`video`, `person`, `group`,
+  `repetitions`, `error`, `source`, `clip`, `note`) ; les répétitions sont comptées image par image, et l'extrait
+  (`clip`, en secondes) commence et finit bras au repos. Un test contrôle chaque ligne ; noms de fichier simples,
+  aucun chemin hors de `datasets/videos_test/`.
+- Commandes, depuis la racine du dépôt :
+
+  ```
+  python -m ai.training.arm_abduction.real_videos --prepare   # coupe les extraits qui manquent
+  python -m ai.training.arm_abduction.real_videos             # contrôle de qualité de chaque vidéo
+  ```
+
+- Contrôle de qualité, seuils fixés avant de voir les vidéos : règles d'`analyze()` (personne, points visibles),
+  points utiles dans le cadre sur au moins 95 % des images, angle de vue entre −10° et 60° (caméra de face ou du
+  côté du bras droit, consigne de M3.7), bras au repos au début et à la fin, bras qui bouge d'au moins 30°. Une
+  vidéo qui échoue est écartée, pas corrigée.
+- Le résultat du module (répétitions, erreurs) ne s'affiche que pour la calibration ; celui des vidéos de test
+  attend l'évaluation finale.
+- Angle de vue signé (`signed_view_angle`, positif quand la caméra est du côté du bras droit) vérifié sur REHAB26 :
+  bon côté sur 100 % des blocs de biais (20 à 70°), écart médian de 5,7° avec l'angle réel.
+- Premier jeu : 3 vidéos de 2 personnes (p1 en calibration, 2 vidéos, 12 répétitions ; p2 en test, 1 vidéo, 3
+  répétitions), toutes des élévations latérales avec haltères arrêtées vers l'horizontale (`LOW_ABDUCTION`). Il mesure
+  le comptage et cette erreur ; les autres erreurs restent mesurées sur REHAB26. Écartée par le contrôle :
+  `pexels_32239227` (caméra du côté gauche de la personne, −18°).
+- Contrôle (16/11) : les 3 vidéos exploitables (personne, points visibles et cadre à 100 %, vue de +2 à +5°) ;
+  calibration : 12 répétitions comptées sur 12, `LOW_ABDUCTION` sur les 12. Résultats du test non regardés.
