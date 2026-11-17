@@ -12,6 +12,7 @@ on les lit sur GitHub sans rien relancer. Outils locaux : `pip install -r ai/req
 | M2.6 — Données du squat | `data_check.py` | [M2.6_donnees_squat.ipynb](notebooks/M2.6_donnees_squat.ipynb) | voir ci-dessous |
 | M2.7 — Variables du squat | `ai/exercises/squat.py`, `dataset.py` | [M2.7_variables_squat.ipynb](notebooks/M2.7_variables_squat.ipynb) | voir ci-dessous |
 | M2.8 — Comptage et baseline par règles | `ai/exercises/squat.py`, `counting.py` | [M2.8_comptage.ipynb](notebooks/M2.8_comptage.ipynb) | voir ci-dessous |
+| M2.9 — Vidéos réelles du squat | `real_videos.py`, `ai/core/real_videos.py` | — (ligne de commande) | voir ci-dessous, décision 0012 |
 
 ## Décisions de M2.6 (données REHAB26, exercice 6)
 
@@ -71,3 +72,34 @@ personne × orientation × caméra (≈ 10 répétitions, ≈ 30 s), proche d'un
 8. Vidéo lancée pendant la descente : posture de référence prise en fin de répétition.
 
 Relancer la mesure : `python -m ai.training.squat.counting` (≈ 25 s).
+
+## M2.9 — Vidéos réelles du squat (calibration et test)
+
+Vidéos libres de droits trouvées en ligne (Pexels), en attendant celles de l'équipe (décision 0012, même règle que
+0011 pour le bras) : jamais pour l'entraînement, une seule personne en calibration (réglage des seuils au Sprint 3),
+les autres en test (évaluation finale au Sprint 4).
+
+- Rangement, hors du dépôt : vidéos d'origine en 720p dans `datasets/videos_test/sources/` (`pexels_<numéro>.mp4`,
+  version HD 720p de la page Pexels), extraits dans `datasets/videos_test/squat/<groupe>/<personne>/`.
+- Vérité terrain : `data/ground_truth/squat.csv`, une ligne par vidéo, même format que le bras ; squats comptés en
+  regardant la vidéo image par image (jamais avec le module) ; l'extrait (`clip`) commence et finit debout.
+- Code commun au squat et au bras : `ai/core/real_videos.py` ; contrôles propres au squat : `real_videos.py`.
+- Commandes, depuis la racine du dépôt :
+
+  ```
+  python -m ai.training.squat.real_videos --prepare   # coupe les extraits qui manquent
+  python -m ai.training.squat.real_videos             # contrôle de qualité de chaque vidéo
+  ```
+
+- Contrôle de qualité, avec les seuils du module squat (rien n'est réglé sur ces vidéos) : règles d'`analyze()`
+  (personne, points visibles), points utiles dans le cadre sur au moins 95 % des images, la personne descend vraiment
+  (`depth_signal`), position debout (profondeur sous `DEPTH_LOW`) atteinte dans la première et la dernière seconde
+  (`EDGE_S`). L'angle de vue est mesuré mais n'écarte pas de vidéo : le module juge un squat de profil, sans les
+  erreurs latérales. Une vidéo qui échoue est écartée, pas corrigée.
+- Premier jeu : 4 vidéos de 4 personnes, 17 squats, tous corrects. p1 en calibration (de face, 5 squats) ; p2 à p4 en
+  test (12 squats : de face, de biais vers 60°, presque de profil). Il mesure le comptage et les fausses alertes ;
+  la détection des erreurs reste mesurée sur REHAB26. Écartée par le contrôle : `pexels_8402111` (entre deux
+  squats, la personne se redresse moins qu'au départ : profondeur 0,16 à 0,18, au-dessus de `DEPTH_LOW`).
+- Contrôle (17/11) : les 4 vidéos exploitables (personne et cadre à 100 %, points visibles de 97 à 100 %, vue de
+  +1° à +60°). Calibration : 5 squats comptés sur 5, mais `LIFTED_HEELS` sur les 5 alors que les talons restent au
+  sol (vue de face) : à reprendre au Sprint 3. Résultats du test non regardés.
