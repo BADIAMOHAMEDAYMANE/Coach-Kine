@@ -47,7 +47,7 @@ Livrable : **Modèles SQLAlchemy, routes documentées**
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M4.1 | Schéma de la base (C3) : users, patient_links, programs, videos, analyses, comments, usage_events | — | M4.3 |
+| [x] | M4.1 | Schéma de la base (C3) : users, patient_links, programs, videos, analyses, comments, usage_events | — | M4.3 |
 | [x] | M4.2 | Avec M5 : figer les routes et les schémas de l'API (C2) | — | M5.4 |
 
 ## M5 — Frontend Next.js
@@ -56,10 +56,10 @@ Livrable : **seed.json, maquettes, projet Next.js**
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M4.2 | Avec M4 : figer les routes et les schémas de l'API (C2) (tâche commune) | — | M5.4 |
-| [ ] | M5.1 | Maquettes des 3 espaces, version mobile comprise | — | M5.6 |
+| [x] | M4.2 | Avec M4 : figer les routes et les schémas de l'API (C2) (tâche commune) | — | M5.4 |
+| [x] | M5.1 | Maquettes des 3 espaces, version mobile comprise | — | M5.6 |
 | [x] | M5.2 | Données de démo seed.json (C7) : 1 admin, 1 kiné, 2 patients, programmes | — | M4.7, M5.5 |
-| [ ] | M5.3 | Lancer le squelette Next.js en mode mock (NEXT_PUBLIC_MOCK=1) | M1.1 | — |
+| [x] | M5.3 | Lancer le squelette Next.js en mode mock (NEXT_PUBLIC_MOCK=1) | M1.1 | — |
 
 ## Dépendances entre membres
 
@@ -76,4 +76,21 @@ Livrable : **seed.json, maquettes, projet Next.js**
 
 ## Revue de fin de sprint
 
-_À compléter à J2._
+_Rédigée par M1 le 2026-11-18 (non notée à J2), à partir des PR fusionnées, du code et des journaux._
+
+**Objectif atteint :** chacun a pu travailler seul ensuite. Contrats en **version 1.0** (`SCHEMA_VERSION = "1.0"`,
+paquet `coach-contracts` 1.0.0, C6 en réserve), tests de contrat au vert dans la CI (job « Tests de contrat »).
+
+| Critère de fin | Résultat |
+|---|---|
+| Contrats 1.0, tests de contrat au vert | ✅ |
+| Première entrée de journal de chaque membre | ✅ M1 et M3 le 2026-11-02, M2 et M5 le 2026-11-06, M4 le 2026-11-08 (après J2) |
+
+**Tâches :** toutes cochées. Sous réserve : **M5.1** (maquettes des 3 espaces), cochée sans livrable visible dans
+le dépôt (ni PR ni fichier) : à confirmer avec M5.
+
+**Décisions du sprint :** 0001 à 0004 (monolithe modulaire, contrats figés, documentation obligatoire, un modèle par
+exercice) **encore « Proposée »** : à passer en « Acceptée » ; 0005 (Next.js) et 0007 (n8n en réserve) acceptées ;
+0006 (plan de déploiement) remplacée depuis en partie par la 0010.
+
+**À améliorer :** noter la revue le jour du jalon ; cocher chaque tâche dans la PR qui la livre.
