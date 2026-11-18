@@ -51,7 +51,37 @@ jobs:
         env:
           NEXT_PUBLIC_MOCK: "1"
 
-  # Chaque bloc Python ajoute ici son job de tests (backend, ai) au Sprint 1.
+  # Un job de tests par bloc Python (M1.7). Installation depuis le dossier du bloc, à cause de « -e ../contracts ».
+  backend:
+    name: Tests du backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+        working-directory: backend
+      # SQLite en mémoire et clé de test fixées par backend/tests/conftest.py : aucun service à démarrer
+      - run: pytest
+        working-directory: backend
+
+  ai:
+    name: Tests du bloc IA
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: ai/requirements.txt
+      - run: pip install -r requirements.txt pytest
+        working-directory: ai
+      # REHAB26 et le modèle MediaPipe sont hors dépôt : les tests qui en ont besoin sont ignorés (skip), pas en échec
+      - run: pytest ai/tests -rs
 
   journal:
     name: Journal mis à jour
