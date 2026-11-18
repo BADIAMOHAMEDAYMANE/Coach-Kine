@@ -1,7 +1,7 @@
-# Propriétaire : M1. Démarrage : cp .env.example .env && docker compose up
-# Sprint 1 : services de base. Sprint 2 : ajout du backend et du frontend (sections commentées).
-# Sert au développement local et de plan B pour la démo ; la mise en ligne utilise Vercel,
-# Hugging Face, Supabase et DagsHub (infra/README.md).
+# Propriétaire : M1. Développement local et plan B des démonstrations (mise en ligne : infra/README.md, décision 0010).
+# Première fois : cp .env.example .env, puis remplir JWT_SECRET (commande indiquée dans .env.example).
+# Démarrer (M1.10) : docker compose up -d --build --wait   → PostgreSQL, MLflow et l'API (http://localhost:8000/docs)
+# Arrêter : docker compose down (les données restent dans les volumes ; down -v les efface)
 
 services:
   postgres:
@@ -11,6 +11,12 @@ services:
       - pgdata:/var/lib/postgresql/data
     ports:
       - "5432:5432"
+    # Le backend attend que la base accepte les connexions avant de créer les tables (même contrôle que sur la VM)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   mlflow:
     image: ghcr.io/mlflow/mlflow:v2.16.2
@@ -19,6 +25,31 @@ services:
       - mlflow:/mlflow
     ports:
       - "5000:5000"
+
+  # API FastAPI : même image que la VM Azure (infra/backend.Dockerfile, M1.8). AI_MODE=stub tant que ai/ n'est pas dans l'image
+  backend:
+    build:
+      context: .
+      dockerfile: infra/backend.Dockerfile
+    env_file: .env
+    environment:
+      # Message clair si la clé manque, sans écrire de secret dans ce fichier
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET vide dans .env, en générer une avec la commande indiquée dans .env.example}
+      STORAGE_BACKEND: local
+      STORAGE_DIR: /storage
+    volumes:
+      - videos:/storage
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   # n8n : en réserve (docs/decisions/0007), à réactiver si le professeur le demande
   # n8n:
@@ -29,13 +60,7 @@ services:
   #   ports:
   #     - "5678:5678"
 
-  # backend:
-  #   build: { context: ., dockerfile: infra/backend.Dockerfile }
-  #   env_file: .env
-  #   volumes: [storage:/storage]
-  #   depends_on: [postgres, mlflow]
-  #   ports: ["8000:7860"]
-
+  # frontend : en local, npm run dev dans frontend/ (docs/INSTALLATION.md, § 6). Image Docker à écrire si besoin :
   # frontend:
   #   build:
   #     context: .
@@ -47,4 +72,4 @@ services:
 volumes:
   pgdata:
   mlflow:
-  storage:
+  videos:

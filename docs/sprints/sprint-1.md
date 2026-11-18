@@ -19,7 +19,7 @@ Livrable : **CI active, Compose de base, test de la VM Azure présenté à J10**
 | [x] | M1.7 | CI : un job de tests par bloc Python (backend, ai), en plus du job frontend | M1.1 | — |
 | [x] | M1.8 | Test de la VM Azure (plan de infra/README.md) : Caddy en HTTPS → `/health`, PostgreSQL, envoi d'une vidéo de 50 Mo, mémoire (`docker stats`) | — | M1.9, M4 (S2) |
 | [ ] | M1.9 | Noter le résultat du test dans la décision 0010 (VM Azure, remplace en partie la 0006) ; animer la démo interne de J10 | M1.8 | — |
-| [ ] | M1.10 | README : démarrer le projet en une commande | M1.6 | — |
+| [x] | M1.10 | README : démarrer le projet en une commande | M1.6 | — |
 | [x] | M1.26 | SonarQube : trier les alertes ; accepter avec un commentaire les 6 justifiées (seed.json ×3, contracts/pyproject.toml, ci.yml ligne 28 ×2) | — | M1.30 |
 | [x] | M1.27 | SonarQube : analyser les 2 bibliothèques à risque (Dependency risks) et les 2 avertissements d'analyse | — | M1.30 |
 | [x] | M1.28 | SonarQube : ci.yml — Ruff en version fixée avec --only-binary (ligne 17) ; essayer npm ci --ignore-scripts (ligne 44) | — | M1.30 |

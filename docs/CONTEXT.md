@@ -57,21 +57,23 @@ Périmètre : 2 exercices (`squat`, `arm_abduction`), vidéos uploadées (pas de
 - Code en anglais, commentaires et documentation en français. Python 3.11 (MediaPipe ≤ 3.12) ; frontend en TypeScript.
 - Qualité : `ruff check .`, `npm run typecheck` et **SonarQube Cloud** (analyse automatique de `main` et des PR, décision 0009).
 - **Toute adresse et tout secret viennent de variables d'environnement** (`.env`), jamais du code.
-- `AI_MODE=stub|local` choisit le stub ou le vrai modèle ; le stockage des vidéos passe par une interface (local / Supabase). Vidéos ≤ 60 s et ≤ 50 Mo.
+- `AI_MODE=stub|local` choisit le stub ou le vrai modèle ; le stockage des vidéos passe par une interface (`local` ; `supabase` reste possible, ancien plan 0006). Vidéos ≤ 60 s et ≤ 50 Mo.
 - Le navigateur envoie les vidéos **directement à l'API**, jamais via une route Next.js.
 
-## Déploiement (décision 0006, détail dans `infra/README.md`)
+## Déploiement (décision 0010, qui remplace en partie la 0006 ; détail dans `infra/README.md`)
 
 | Élément | Plateforme | Responsable du contenu |
 |---|---|---|
 | Next.js | Vercel | M5 |
-| FastAPI + IA | Space Hugging Face Docker (existant, renommé `coach-kine-api`) | M4, M2, M3 |
-| PostgreSQL + vidéos | Supabase | M4 |
+| FastAPI + IA | VM Azure (Docker Compose, Caddy en HTTPS) | M4, M2, M3 |
+| PostgreSQL + vidéos | VM Azure : conteneur PostgreSQL et volume `videos` | M4 |
 | MLflow | DagsHub | M2, M3 |
-| Déploiement continu | GitHub Actions | M1 |
+| Déploiement continu | GitHub Actions (mise à jour de la VM par SSH) | M1 |
 
-M1 crée les comptes et les secrets. Tout se développe **en local** jusqu'à J18 (premier déploiement) ;
-`docker compose up` reste le plan B de la démo. Le disque du Space n'est pas persistant : rien n'y est écrit.
+M1 crée les comptes et les secrets et administre la VM (`https://coach-kine.francecentral.cloudapp.azure.com`).
+VM en Spot : Azure peut l'arrêter, la démarrer depuis le portail avant de s'en servir. Tout se développe **en local**
+jusqu'à J18 (premier déploiement) ; `docker compose up -d --build --wait` reste le plan B de la démo. Sur la VM,
+seuls les volumes Docker (`pgdata`, `videos`) survivent à une mise à jour.
 
 ## Planning
 

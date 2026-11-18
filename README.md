@@ -28,25 +28,49 @@ Hors du dépôt, à côté de `coach-kine/` : `datasets/` (jeux publics, vidéos
 ## Démarrer
 
 **Guide complet (technologies, installation par rôle, vérifications) : [docs/INSTALLATION.md](docs/INSTALLATION.md).**
-Résumé :
+### Le projet en une commande (Docker Desktop suffit)
+
+Première fois seulement : créer le `.env` (PowerShell : `copy` au lieu de `cp`), puis y remplir `JWT_SECRET`
+avec la commande indiquée dans le fichier.
+
+```bash
+cp .env.example .env
+```
+
+Ensuite, à chaque fois :
+
+```bash
+docker compose up -d --build --wait     # rend la main quand la base et l'API sont prêtes
+```
+
+| Service | Adresse |
+|---|---|
+| API (documentation interactive) | http://localhost:8000/docs |
+| MLflow | http://localhost:5000 |
+| PostgreSQL | `localhost:5432` (identifiants dans `.env`) |
+
+Comptes de démonstration (`DEMO_MODE=1`) : `contracts/examples/seed.json`. Arrêter : `docker compose down`
+(les données restent dans les volumes). Sur Mac, libérer d'abord les ports 5000 et 5432 (docs/INSTALLATION.md, § 10).
+
+### Développer un bloc
 
 ```bash
 # Python 3.11 (MediaPipe n'est pas disponible pour Python 3.13+)
 python -m venv .venv && source .venv/bin/activate     # Windows : .venv\Scripts\activate
 pip install -e "./contracts[dev]"
 pytest                                                 # tests de contrat
-cp .env.example .env && docker compose up              # PostgreSQL, MLflow
 
-# Frontend (Node 22)
-cd frontend && npm install && cp .env.example .env.local && npm run dev   # http://localhost:3000, mode mock
+# Frontend (Node 22) : mode mock ; NEXT_PUBLIC_MOCK=0 dans .env.local pour utiliser l'API du Compose
+cd frontend && npm install && cp .env.example .env.local && npm run dev   # http://localhost:3000
 ```
 
 ## Déploiement
 
-Plateformes gratuites (décision 0006) : **Vercel** (Next.js), **Space Hugging Face** (FastAPI + IA),
-**Supabase** (PostgreSQL + vidéos), **DagsHub** (MLflow), **GitHub Actions** (déploiement continu).
-Éléments, responsables, secrets et calendrier : [infra/README.md](infra/README.md). Premier déploiement à J18 ;
-d'ici là, tout tourne en local. Le code ne change pas : seules les variables d'environnement changent.
+Décision [0010](docs/decisions/0010-machine-virtuelle-azure.md) (remplace en partie la 0006) : **machine virtuelle
+Azure** pour l'API, la base PostgreSQL et les vidéos (Docker Compose, Caddy en HTTPS), **Vercel** pour le frontend,
+**DagsHub** pour MLflow, **GitHub Actions** pour la mise à jour de la VM. Éléments, responsables, secrets et
+calendrier : [infra/README.md](infra/README.md). Premier déploiement à J18 ; `docker compose up` en local reste le
+plan B des démonstrations. Le code ne change pas : seules les variables d'environnement changent.
 
 ## Règles d'équipe
 

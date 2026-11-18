@@ -26,7 +26,8 @@ les équivalents macOS / Linux sont indiqués quand ils diffèrent.
 | n8n | 1.x | Automatisations (**en réserve**, decisions/0007) | — |
 | GitHub Actions | — | CI : Ruff, tests, build du frontend | Rien à installer |
 
-Déploiement en ligne (à partir du Sprint 2, `infra/README.md`) : **Vercel, Hugging Face, Supabase, DagsHub, GitHub Actions**.
+Déploiement en ligne (à partir du Sprint 2, `infra/README.md`, décision 0010) : **VM Azure** (API, base, vidéos),
+**Vercel, DagsHub, GitHub Actions**.
 Rien à installer : M1 crée les comptes et configure les secrets. M2 et M3 reçoivent seulement un accès DagsHub
 (MLflow) au Sprint 2, à mettre dans leur `.env`.
 
@@ -107,15 +108,21 @@ En mode mock, se connecter avec un compte de `contracts/examples/seed.json`
 ## 7. Services partagés avec Docker (tous)
 
 ```powershell
-copy .env.example .env                     # à la racine du dépôt ; ne jamais versionner .env
-docker compose up -d
-docker compose ps                          # postgres et mlflow doivent être « running »
+copy .env.example .env                     # première fois, à la racine du dépôt ; ne jamais versionner .env
+# puis remplir JWT_SECRET dans .env (commande indiquée dans le fichier) : sans elle, l'API ne démarre pas
+docker compose up -d --build --wait        # rend la main quand la base et l'API sont prêtes
+docker compose ps                          # postgres, mlflow et backend en cours d'exécution
 ```
 
 | Service | Adresse |
 |---|---|
+| API (même image que la VM, `AI_MODE=stub`) | http://localhost:8000/docs |
 | MLflow | http://localhost:5000 |
 | PostgreSQL | `localhost:5432` (identifiants dans `.env`) |
+
+Après une modification de `backend/` : relancer la même commande (`--build` reconstruit l'image). M4 peut aussi
+lancer l'API sans Docker (`backend/README.md`) en gardant PostgreSQL et MLflow dans le Compose :
+`docker compose up -d postgres mlflow`.
 
 Arrêter : `docker compose down` (les données restent dans les volumes Docker).
 
@@ -154,7 +161,7 @@ UI-PRMD (complément facultatif, politique des données du cahier des charges) :
 | Qualité Python | `ruff check .` | « All checks passed! » |
 | Node.js (M5) | `node -v` | v22 ou v24 |
 | Frontend (M5) | `npm run typecheck` dans `frontend/` | aucune erreur |
-| Docker | `docker compose ps` | 3 services en cours d'exécution |
+| Docker | `docker compose ps` | 3 services en cours d'exécution (postgres, mlflow, backend) |
 
 Quand tout est vert : cocher « Installer l'environnement » dans `docs/sprints/sprint-0.md` et écrire
 sa première entrée dans `docs/journal/Mx.md`.
@@ -166,6 +173,8 @@ sa première entrée dans `docs/journal/Mx.md`.
 | `pip install mediapipe` échoue | Mauvaise version de Python : recréer `.venv` avec `py -3.11` |
 | « l'exécution de scripts est désactivée » à l'activation de `.venv` | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` puis rouvrir PowerShell |
 | Docker ne démarre pas | Activer la virtualisation dans le BIOS et WSL 2 (`wsl --install`), redémarrer |
-| Port 5432 déjà utilisé | Un PostgreSQL local tourne déjà : l'arrêter ou changer le port dans `docker-compose.yml` |
+| Port 5432 déjà utilisé | Un PostgreSQL local tourne déjà : l'arrêter (macOS, installeur EDB : `sudo launchctl unload /Library/LaunchDaemons/postgresql-17.plist` ; `load` pour le relancer) |
+| Port 5000 déjà utilisé (macOS) | Le récepteur AirPlay l'occupe : Réglages Système → Général → AirDrop et Handoff → désactiver « Récepteur AirPlay » |
+| `docker compose` : « JWT_SECRET vide dans .env » | Remplir `JWT_SECRET` dans `.env` (32 caractères au moins, commande indiquée dans `.env.example`) |
 | `npm run dev` ne trouve pas les types | Lancer `npm run sync` (recopie les exemples et régénère les types) |
 | Un test de contrat échoue après une modification | Un format partagé a changé : voir `docs/contrats/README.md` (pull request « contrat ») |

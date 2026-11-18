@@ -22,8 +22,9 @@ Ce fichier s'adresse à tout assistant IA qui travaille dans ce dépôt. Les mem
   Une alerte dans `contracts/` ou `data/catalogs/` se signale ; elle ne se corrige pas sans PR « contrat ».
 - Frontend : utiliser les types de `frontend/src/types/contracts.ts` (générés, ne jamais les modifier à la main).
 - Aucune adresse ni secret dans le code : toujours une variable d'environnement. Le même code tourne en local
-  (Docker Compose) et en ligne (Vercel, Space Hugging Face, Supabase, DagsHub : voir infra/README.md).
-- Rien ne doit être écrit sur le disque du serveur en ligne (non persistant) : vidéos et données vont dans Supabase.
+  (Docker Compose) et en ligne (VM Azure, Vercel, DagsHub : voir infra/README.md, décision 0010).
+- En ligne, seuls les volumes Docker de la VM survivent à une mise à jour (`pgdata` pour la base, `videos` pour
+  les vidéos) : l'API écrit les vidéos uniquement par l'interface de stockage (`STORAGE_DIR`), jamais ailleurs.
 - Ajouter ou mettre à jour les tests du bloc modifié.
 
 ## En fin de session (obligatoire)
