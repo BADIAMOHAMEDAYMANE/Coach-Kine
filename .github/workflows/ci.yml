@@ -51,7 +51,43 @@ jobs:
         env:
           NEXT_PUBLIC_MOCK: "1"
 
-  # Chaque bloc Python ajoute ici son job de tests (backend, ai) au Sprint 1.
+  # Un job de tests par bloc Python (M1.7). Dépendances verrouillées avec empreintes et paquets binaires uniquement
+  # (SonarQube, décision 0009) ; contrats lus par PYTHONPATH, comme dans l'image du backend (infra/backend.Dockerfile).
+  backend:
+    name: Tests du backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: infra/backend-requirements.lock
+      # Même fichier que l'image Docker : la CI teste les versions déployées
+      - run: "pip install --only-binary=:all: --require-hashes --no-deps -r infra/backend-requirements.lock"
+      - run: "pip install --only-binary=:all: pytest==9.2.0"
+      # SQLite en mémoire et clé de test fixées par backend/tests/conftest.py : aucun service à démarrer
+      - run: pytest
+        working-directory: backend
+        env:
+          PYTHONPATH: ${{ github.workspace }}/contracts
+
+  ai:
+    name: Tests du bloc IA
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: infra/ai-requirements.lock
+      - run: "pip install --only-binary=:all: --require-hashes --no-deps -r infra/ai-requirements.lock"
+      - run: "pip install --only-binary=:all: pytest==9.2.0"
+      # REHAB26 et le modèle MediaPipe sont hors dépôt : les tests qui en ont besoin sont ignorés (skip), pas en échec
+      - run: pytest ai/tests -rs
+        env:
+          PYTHONPATH: ${{ github.workspace }}/contracts
 
   journal:
     name: Journal mis à jour
