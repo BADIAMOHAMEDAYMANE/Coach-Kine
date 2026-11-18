@@ -17,7 +17,7 @@ Tâches du [Sprint 1](sprint-1.md) non terminées : elles gardent leur identifia
 | [x] | M1.6 | Docker Compose : PostgreSQL et MLflow démarrent ; .env.example complet | M1.1 | M1.10 |
 | [x] | M1.7 | CI : un job de tests par bloc Python (backend, ai), en plus du job frontend | M1.1 | — |
 | [ ] | M1.9 | Noter le résultat du test de la VM dans la décision 0010 ; animer la démo interne | M1.8 | — |
-| [ ] | M1.10 | README : démarrer le projet en une commande | M1.6 | — |
+| [x] | M1.10 | README : démarrer le projet en une commande | M1.6 | — |
 | [ ] | M1.17 | Valider les décisions 0011 et 0012 (statut « Acceptée ») et les lignes CODEOWNERS ajoutées par M2.9 et M3.9 | M2.9, M3.9 | — |
 
 ## M1 — Projet & DevOps
