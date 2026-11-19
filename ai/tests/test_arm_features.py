@@ -29,6 +29,7 @@ BODY = {
     "left_hip": (0.10, 0.0, 0.0), "right_hip": (-0.10, 0.0, 0.0),
 }
 LATERAL, UP, FORWARD = np.array([1.0, 0.0, 0.0]), np.array([0.0, -1.0, 0.0]), np.array([0.0, 0.0, -1.0])
+IMAGE_FEATURES = ["ear_shoulder_gap", "shoulder_tilt"]  # variables mesurées dans l'image (points « image »)
 EARS_CENTER, EAR_HALF_GAP = np.array([0.0, -0.63, -0.02]), 0.075
 UPPER_ARM, FOREARM = 0.28, 0.25
 
@@ -87,6 +88,12 @@ def test_arm_trunk_angle_follows_the_arm_raised_on_the_side(angle):
     assert first(features, "arm_forward") == pytest.approx(0.0, abs=0.1)
     assert first(features, "ear_shoulder_gap") == pytest.approx(0.15 / 0.48)  # oreille 15 cm au-dessus, tronc 48 cm
     assert first(features, "head_tilt") == pytest.approx(0.0, abs=0.1)
+    assert first(features, "shoulder_tilt") == pytest.approx(0.0)
+    assert first(features, "head_offset") == pytest.approx(0.0)
+
+
+def test_the_module_lists_every_variable_it_computes():
+    assert list(features_of(pose()).columns) == FEATURES  # FEATURES sert au résumé des répétitions et au modèle
 
 
 def test_each_error_moves_its_own_variable():
@@ -97,6 +104,14 @@ def test_each_error_moves_its_own_variable():
     assert first(features_of(pose(abduction=90.0, forward=40.0)), "arm_trunk_angle") == pytest.approx(90.0, abs=0.1)
     # Épaule droite remontée de 5 cm : l'oreille n'est plus que 10 cm au-dessus, le tronc mesure 0,505 m
     assert first(features_of(pose(shoulder_raise=0.05)), "ear_shoulder_gap") == pytest.approx(0.10 / 0.505)
+    # … et l'épaule droite dépasse la gauche de 5 cm : inclinaison des épaules, en troncs ; la tête n'a pas bougé
+    assert first(features_of(pose(shoulder_raise=0.05)), "shoulder_tilt") == pytest.approx(0.05 / 0.505)
+    assert first(features_of(pose(shoulder_raise=0.05)), "head_offset") == pytest.approx(0.0)
+    # Tête décalée de 3,6 cm vers la droite (un dixième de la largeur des épaules) ; les épaules n'ont pas bougé
+    shifted = pose()
+    shifted[:, INDEX["nose"], 0] -= 0.036
+    assert first(features_of(shifted), "head_offset") == pytest.approx(0.1)
+    assert first(features_of(shifted), "shoulder_tilt") == pytest.approx(0.0)
     assert first(features_of(pose(head_tilt=15.0)), "head_tilt") == pytest.approx(15.0, abs=0.1)
     assert first(features_of(pose(head_tilt=-15.0)), "head_tilt") == pytest.approx(-15.0, abs=0.1)
     # La tête penchée vers la droite rapproche aussi l'oreille droite de l'épaule : les deux erreurs se recoupent
@@ -113,13 +128,13 @@ def test_variables_do_not_depend_on_the_camera_or_the_size_of_the_person(view):
 
 def test_variables_follow_the_trunk_when_it_leans_to_the_side():
     points = pose(abduction=100.0, forward=40.0, elbow=150.0, head_tilt=10.0)
-    expected = features_of(points).drop(columns="ear_shoulder_gap").iloc[0].to_numpy()
+    expected = features_of(points).drop(columns=IMAGE_FEATURES).iloc[0].to_numpy()
     a = np.radians(15.0)  # le haut du corps penche de 15° sur le côté, autour du milieu des hanches ; hanches fixes
     rotation = np.array([[np.cos(a), -np.sin(a), 0.0], [np.sin(a), np.cos(a), 0.0], [0.0, 0.0, 1.0]])
     leaning = points.copy()
     upper_body = [INDEX[name] for name in REQUIRED_POINTS if not name.endswith("_hip")]
     leaning[:, upper_body, :3] = points[:, upper_body, :3] @ rotation.T
-    actual = features_of(leaning).drop(columns="ear_shoulder_gap").iloc[0].to_numpy()  # mesuré dans l'image
+    actual = features_of(leaning).drop(columns=IMAGE_FEATURES).iloc[0].to_numpy()  # mesurées dans l'image
     np.testing.assert_allclose(actual, expected, atol=1e-3)
 
 
@@ -157,15 +172,15 @@ def test_frame_without_person_gives_a_row_of_nan():
 def test_missing_image_points_only_hide_the_image_variable():
     world = pose(abduction=90.0)
     features = arm_features(world, np.full_like(world, np.nan))
-    assert features["ear_shoulder_gap"].isna().all()
-    assert features.drop(columns="ear_shoulder_gap").notna().to_numpy().all()
+    assert features[IMAGE_FEATURES].isna().to_numpy().all()
+    assert features.drop(columns=IMAGE_FEATURES).notna().to_numpy().all()
 
 
 def test_required_points_are_the_points_read_by_the_variables():
     points = pose(abduction=90.0, forward=20.0, elbow=150.0, head_tilt=5.0)
     assert {name for name, i in INDEX.items() if np.isfinite(points[0, i, 0])} == set(REQUIRED_POINTS)
     assert features_of(points).notna().to_numpy().all()
-    for name in set(REQUIRED_POINTS) - {"nose"}:  # le nez sert seulement à orienter l'axe avant
+    for name in REQUIRED_POINTS:  # le nez oriente l'axe avant et donne le décalage de la tête
         missing = points.copy()
         missing[:, INDEX[name]] = np.nan
         assert features_of(missing).isna().to_numpy().any(), name

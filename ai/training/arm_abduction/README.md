@@ -12,6 +12,7 @@ on les lit sur GitHub sans rien relancer. Outils locaux : `pip install -r ai/req
 | M3.7 — Variables du bras | `ai/exercises/arm_abduction.py`, `dataset.py` | [M3.7_variables_bras.ipynb](notebooks/M3.7_variables_bras.ipynb) | voir ci-dessous |
 | M3.8 — Comptage et baseline par règles | `ai/exercises/arm_abduction.py`, `counting.py` | [M3.8_comptage_bras.ipynb](notebooks/M3.8_comptage_bras.ipynb) | voir ci-dessous |
 | M3.9 — Vidéos réelles du bras (calibration et test) | `real_videos.py`, `data/ground_truth/arm_abduction.csv` | — | voir ci-dessous |
+| M3.10 — Random Forest du bras | `model.py`, `ai/exercises/arm_abduction.py` | [M3.10_random_forest_bras.ipynb](notebooks/M3.10_random_forest_bras.ipynb) | voir ci-dessous |
 
 ## Décisions de M3.7 (variables du bras, REHAB26 exercice 1)
 
@@ -81,3 +82,47 @@ finale au Sprint 4).
   `pexels_32239227` (caméra du côté gauche de la personne, −18°).
 - Contrôle (16/11) : les 3 vidéos exploitables (personne, points visibles et cadre à 100 %, vue de +2 à +5°) ;
   calibration : 12 répétitions comptées sur 12, `LOW_ABDUCTION` sur les 12. Résultats du test non regardés.
+
+## Décisions de M3.10 (Random Forest, REHAB26 exercice 1)
+
+1. Une étiquette par répétition : « correcte » ou l'une des 5 erreurs du catalogue (REHAB26 n'en annote qu'une).
+   Random Forest de 300 arbres, classes équilibrées, graine fixée ; les valeurs manquantes sont gérées par les arbres.
+2. Entrées (`MODEL_FEATURES` du module du bras, que M3.12 calculera de la même façon) : les 35 variables résumées de
+   la répétition et l'angle de vue signé **estimé** sur le squelette de toute la vidéo (`signed_view_angle` : écart
+   médian de 6,5° avec l'angle réel, bon côté sur 100 % des vues de biais). Jamais l'angle réel de la caméra.
+3. Deux variables par image ajoutées : `shoulder_tilt` (épaule droite plus haute que la gauche, dans l'image) et
+   `head_offset` (nez décalé vers le bras, en largeurs d'épaules). Elles séparent l'épaule qui remonte de la tête qui
+   penche, qui rapprochent toutes deux l'oreille de l'épaule : F1 moyen de 0,40 à 0,44 à réglages fixes ; ce sont les
+   deux variables les plus utilisées par le modèle.
+4. **Écartées : les variables relatives aux autres répétitions de la vidéo.** Dans REHAB26, chaque bloc contient les
+   six cas : comparées à la médiane de leur bloc, les répétitions donnent un F1 moyen de 0,61. Mais une vidéo de
+   patient peut ne contenir qu'un cas (les vidéos de calibration de M3.9 : 12 répétitions, toutes
+   `LOW_ABDUCTION`) ; cette médiane serait alors elle-même une erreur.
+5. Évaluation par participant, imbriquée (C8, `participant_split`) : pour chaque personne, réglages choisis parmi 6
+   (taille des feuilles 1, 3 ou 5 ; part des variables : racine ou moitié) sur les quatre autres, avec des forêts de
+   100 arbres, puis modèle de 300 arbres jugé sur elle. Modèle livré : réglages choisis de la même façon sur les cinq
+   personnes (`min_samples_leaf` 3, `max_features` 0,5), puis entraîné sur toutes.
+6. Résultats, personne non vue :
+
+   | Mesure | Règles (M3.8) | Random Forest |
+   |---|---|---|
+   | F1 moyen des 5 erreurs | 0,31 | **0,44** |
+   | F1 moyen, cadrage conseillé (10 à 60°) | 0,41 | **0,55** |
+   | Répétitions incorrectes repérées | 43 % | **72 %** |
+   | Répétitions correctes signalées à tort | 15 % | 31 % |
+   | F1 `LOW_ABDUCTION` / `ARM_FORWARD` / `BENT_ARM` | 0,43 / 0,41 / 0,05 | 0,47 / 0,49 / 0,48 |
+   | F1 `ELEVATED_SHOULDER` / `HEAD_TO_SIDE` | 0,21 / 0,44 | 0,27 / 0,51 |
+   | Erreur de comptage (`rep_count_mae`) | 0,014 | 0,014 (comptage inchangé) |
+
+7. **L'objectif F1 > 0,80 n'est pas atteint** : les erreurs se recoupent, le style change beaucoup d'une personne à
+   l'autre (F1 moyen de 0,26 à 0,61 selon la personne jugée) et REHAB26 n'a que cinq personnes. À dire dans le
+   rapport. Pistes : plus de personnes (vidéos de l'équipe) ; réglage du Sprint 3 sur la personne de calibration,
+   jamais sur les vidéos de test.
+8. Commandes : `python -m ai.training.arm_abduction.model` (évaluation, comparée aux règles) ; `--mlflow` enregistre
+   l'essai dans l'expérience `arm-abduction-classifier` du serveur de `MLFLOW_TRACKING_URI` (tags `owner`, `dataset`,
+   `split`, métriques `f1_macro`, `recall_incorrect`, `rep_count_mae`, `f1_<CODE>` et leurs versions « cadrage
+   conseillé ») ; `--calibration` applique le modèle livré aux vidéos de calibration, jamais aux vidéos de test. La
+   publication du modèle dans le registre est M3.11.
+9. Vérification sur les vidéos de calibration de M3.9 (p1, 18/11) : 12 répétitions comptées sur 12, toutes
+   étiquetées `LOW_ABDUCTION`, comme la vérité terrain ; le modèle ne s'appuie donc pas sur un mélange des cas dans
+   la vidéo.

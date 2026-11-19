@@ -21,7 +21,6 @@ contrôle porte sur toutes celles de la vérité terrain.
 """
 
 import sys
-import warnings
 from pathlib import Path
 
 import numpy as np
@@ -45,7 +44,7 @@ from ai.exercises.arm_abduction import (
     analyze_arm_abduction,
     arm_features,
     arm_level,
-    body_frame,
+    signed_view_angle,
 )
 
 # Noms de la partie commune repris ici : l'outil du bras s'utilise comme avant (tests, notebooks)
@@ -71,17 +70,6 @@ def load_ground_truth(path: str | Path = GROUND_TRUTH, catalog: str | Path = CAT
     ValueError avec tous les problèmes trouvés."""
     return common.load_ground_truth(path, catalog, FOLDER, "du bras")
 
-
-def signed_view_angle(world: np.ndarray) -> float:
-    """Angle de vue signé, estimé sur le squelette (points « world », de préférence nettoyés) : comme
-    estimated_view_angle (0° de face, 90° de profil), positif quand la caméra est du côté droit de la personne (celui
-    du bras qui bouge), négatif du côté gauche. Même convention que l'angle des caméras de REHAB26 (M3.7). NaN si
-    inconnu."""
-    forward = body_frame(world)[2]
-    with warnings.catch_warnings():  # personne absente de toute la séquence : médiane vide, NaN
-        warnings.simplefilter("ignore", RuntimeWarning)
-        across, along = np.nanmedian(forward[:, [0, 2]], axis=0)  # x vers la gauche de la personne (C8)
-    return float(np.degrees(np.arctan2(across, abs(along))))
 
 
 def quality_checks(world: np.ndarray, image: np.ndarray, fps: float,
