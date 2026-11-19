@@ -71,7 +71,6 @@ def load_ground_truth(path: str | Path = GROUND_TRUTH, catalog: str | Path = CAT
     return common.load_ground_truth(path, catalog, FOLDER, "du bras")
 
 
-
 def quality_checks(world: np.ndarray, image: np.ndarray, fps: float,
                    duration_s: float) -> tuple[dict[str, float], list[str]]:
     """Mesures de qualité d'une vidéo du bras (tableaux bruts de pose.extract()) et problèmes trouvés, en français ;

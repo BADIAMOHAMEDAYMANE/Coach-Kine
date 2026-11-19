@@ -56,6 +56,7 @@ N_TREES = 300  # forêts jugées et livrées
 SELECTION_TREES = 100  # forêts plus petites pour choisir les réglages : même classement, trois fois plus rapide
 # Réglages essayés (le plus simple d'abord) : taille minimale des feuilles, part des variables tirée à chaque nœud
 PARAM_GRID = tuple({"min_samples_leaf": leaf, "max_features": share} for leaf in (1, 3, 5) for share in ("sqrt", 0.5))
+DEFAULT_PARAMS = {"min_samples_leaf": 1, "max_features": "sqrt"}  # valeurs par défaut de scikit-learn
 FRAMING_DEG = (10.0, 60.0)  # cadrage conseillé (M3.7) : de biais, caméra du côté du bras droit
 OWNER = "M3"
 DATASET = "REHAB26-ex1"  # REHAB26, exercice 1 (abduction du bras droit), squelettes MediaPipe livrés avec le jeu
@@ -63,10 +64,13 @@ DATASET = "REHAB26-ex1"  # REHAB26, exercice 1 (abduction du bras droit), squele
 
 def make_model(params: dict | None = None, n_trees: int | None = None) -> RandomForestClassifier:
     """Random Forest du bras : N_TREES arbres (ou `n_trees`), classes équilibrées (une erreur ne fait que 10 % des
-    répétitions), graine fixée ; `params` remplace les réglages par défaut. Les valeurs manquantes sont gérées par
-    les arbres."""
-    return RandomForestClassifier(n_estimators=n_trees or N_TREES, class_weight="balanced_subsample", random_state=0,
-                                  n_jobs=-1, **(params or {}))
+    répétitions), graine fixée. Taille minimale des feuilles et part des variables tirée à chaque nœud : celles de
+    `params`, sinon DEFAULT_PARAMS ; les autres clés de `params` passent telles quelles. Les valeurs manquantes
+    sont gérées par les arbres."""
+    settings = DEFAULT_PARAMS | (params or {})
+    leaf, share = settings.pop("min_samples_leaf"), settings.pop("max_features")
+    return RandomForestClassifier(n_estimators=n_trees or N_TREES, min_samples_leaf=leaf, max_features=share,
+                                  class_weight="balanced_subsample", random_state=0, n_jobs=-1, **settings)
 
 
 def as_errors(types: pd.Series) -> pd.Series:

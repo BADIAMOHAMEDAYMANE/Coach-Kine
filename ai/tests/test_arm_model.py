@@ -110,9 +110,9 @@ def test_the_setting_with_the_best_f1_is_chosen(few_trees):
 
 def test_framing_scores_keep_only_the_advised_camera_angles():
     table = synthetic_table(per_type=4)
-    predicted = table["type"].where(table["view_angle_signed"] == 30.0, "CORRECT")  # juste de biais, faux de profil
+    predicted = table["type"].where(table["view_angle_signed"] < 45, "CORRECT")  # juste de biais, faux de profil
     scores = evaluate(table, predicted)
-    assert scores["framing_f1_macro"] == 1.0 and scores["f1_macro"] < 1.0
+    assert scores["framing_f1_macro"] == pytest.approx(1.0) and scores["f1_macro"] < 1.0
 
 
 def test_final_model_is_trained_on_everyone_with_the_chosen_setting(few_trees):
