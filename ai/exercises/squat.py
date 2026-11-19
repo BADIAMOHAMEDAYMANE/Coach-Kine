@@ -37,6 +37,8 @@ FEATURES = [
     "knee_ankle_ratio", "knee_forward", "heel_lift", "trunk_side_tilt", "shoulder_tilt", "trunk_forward_lean",
 ]
 REP_STATS = ("bottom", "min", "max", "delta", "maxdev")
+# Variables d'entrée du modèle squat-classifier (M2.11), dans cet ordre : clés de repetition_features
+MODEL_FEATURES = tuple(f"{name}_{stat}" for name in FEATURES for stat in REP_STATS)
 BASELINE_FRAMES = 5  # début de la répétition (debout) : posture de référence de la personne
 
 # Comptage (M2.8). Profondeur 0 = debout, 1 = au plus bas de la vidéo (centiles 5 et 95 du signal : seuils relatifs)
