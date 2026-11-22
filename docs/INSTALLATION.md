@@ -17,12 +17,12 @@ les équivalents macOS / Linux sont indiqués quand ils diffèrent.
 | pytest ; Ruff | récente ; **0.17.5** (même version que la CI) | Tests, qualité du code Python | `pip` |
 | MediaPipe, OpenCV | 1.2.x (API Tasks), 4.x ou plus | Estimation de pose, lecture vidéo | `pip` (M2, M3, M4) |
 | NumPy, pandas, scikit-learn | récentes | Variables, Random Forest, évaluation | `pip` (M2, M3, M4) |
-| MLflow (client) | 2.x | Suivi et registre des modèles | `pip` (M2, M3, M4) |
+| MLflow (client) | 3.18 (`infra/ai-requirements.lock`) | Suivi et registre des modèles | `pip` (M2, M3, M4) |
 | FastAPI, Uvicorn, SQLAlchemy, psycopg, PyJWT, bcrypt | récentes | API, base de données, authentification | `pip` (M4) |
 | Next.js, React, TypeScript, Tailwind CSS | 16, 19, 5, 4 | Interface | `npm install` (M5) |
 | json-schema-to-typescript | 15 | Types TypeScript générés depuis les contrats | `npm install` (M5) |
 | PostgreSQL | 16 | Base de données | **Docker** (rien à installer) |
-| MLflow (serveur) | 2.16 | Interface web des modèles | **Docker** |
+| MLflow (serveur) | 3.18 (même version que le client) | Interface web des modèles | **Docker** |
 | n8n | 1.x | Automatisations (**en réserve**, decisions/0007) | — |
 | GitHub Actions | — | CI : Ruff, tests, build du frontend | Rien à installer |
 
@@ -175,6 +175,7 @@ sa première entrée dans `docs/journal/Mx.md`.
 | Docker ne démarre pas | Activer la virtualisation dans le BIOS et WSL 2 (`wsl --install`), redémarrer |
 | Port 5432 déjà utilisé | Un PostgreSQL local tourne déjà : l'arrêter (macOS, installeur EDB : `sudo launchctl unload /Library/LaunchDaemons/postgresql-17.plist` ; `load` pour le relancer) |
 | Port 5000 déjà utilisé (macOS) | Le récepteur AirPlay l'occupe : Réglages Système → Général → AirDrop et Handoff → désactiver « Récepteur AirPlay » |
+| Un essai MLflow finit en « Failed » à l'enregistrement du modèle, ou MLflow ne démarre plus | Le serveur MLflow local est encore en 2.16 (avant M1.18) : `docker compose up -d mlflow` télécharge la 3.18. S'il ne démarre pas, son volume vient de l'ancien serveur : `docker compose down`, `docker volume rm coach-kine_mlflow` (nom donné par `docker volume ls`), puis `docker compose up -d mlflow`. Seuls les essais locaux sont perdus ; jamais `docker compose down -v`, qui efface aussi la base et les vidéos |
 | `docker compose` : « JWT_SECRET vide dans .env » | Remplir `JWT_SECRET` dans `.env` (32 caractères au moins, commande indiquée dans `.env.example`) |
 | `npm run dev` ne trouve pas les types | Lancer `npm run sync` (recopie les exemples et régénère les types) |
 | Un test de contrat échoue après une modification | Un format partagé a changé : voir `docs/contrats/README.md` (pull request « contrat ») |
