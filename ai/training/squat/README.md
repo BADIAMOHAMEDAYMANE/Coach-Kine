@@ -13,6 +13,7 @@ on les lit sur GitHub sans rien relancer. Outils locaux : `pip install -r ai/req
 | M2.7 — Variables du squat | `ai/exercises/squat.py`, `dataset.py` | [M2.7_variables_squat.ipynb](notebooks/M2.7_variables_squat.ipynb) | voir ci-dessous |
 | M2.8 — Comptage et baseline par règles | `ai/exercises/squat.py`, `counting.py` | [M2.8_comptage.ipynb](notebooks/M2.8_comptage.ipynb) | voir ci-dessous |
 | M2.9 — Vidéos réelles du squat | `real_videos.py`, `ai/core/real_videos.py` | — (ligne de commande) | voir ci-dessous, décision 0012 |
+| M2.11 — Random Forest du squat | `train.py` | [M2.11_random_forest_squat.ipynb](notebooks/M2.11_random_forest_squat.ipynb) | voir ci-dessous |
 
 ## Décisions de M2.6 (données REHAB26, exercice 6)
 
@@ -103,3 +104,30 @@ les autres en test (évaluation finale au Sprint 4).
 - Contrôle (17/11) : les 4 vidéos exploitables (personne et cadre à 100 %, points visibles de 97 à 100 %, vue de
   +1° à +60°). Calibration : 5 squats comptés sur 5, mais `LIFTED_HEELS` sur les 5 alors que les talons restent au
   sol (vue de face) : à reprendre au Sprint 3. Résultats du test non regardés.
+
+## Décisions de M2.11 (Random Forest du squat)
+
+Évaluation C8 : une personne de côté, chacune à son tour (5 personnes), paramètres réglés sur les quatre autres
+(validation imbriquée) ; mêmes métriques et même découpage que la baseline par règles.
+
+1. Un seul Random Forest à 6 classes (`CORRECT` + les 5 codes C5 ; une erreur par répétition dans REHAB26), sur
+   les 55 variables de la répétition (`squat.MODEL_FEATURES`), classes pondérées, valeurs manquantes acceptées.
+2. Résultat sur une personne jamais vue : **F1 macro 0,43** (règles 0,38), rappel des incorrects 0,86 (règles 0,67),
+   mais **37 % de fausses alertes** (règles 14 %). Meilleure erreur : `SHALLOW_SQUAT` (0,67).
+3. **Objectif de 0,80 par erreur non atteint.** La limite vient des données : 0,75 sur une personne déjà vue, 0,43
+   sur une inconnue ; gradient boosting et régression logistique plafonnent à 0,45. Écarts forts entre personnes
+   (F1 de 0,26 à 0,60, fausses alertes de 5 % à 88 %).
+4. `KNEES_FORWARD` est souvent prise pour `LIFTED_HEELS` (65 cas sur 165) : les deux erreurs vont ensemble.
+5. Random Forest gardé (écart de +0,02 avec le gradient boosting, non significatif à 5 personnes) ; angle de vue non
+   ajouté aux variables (aucun gain).
+6. Modèle v1 sans seuil de confiance : un seuil réduit les fausses alertes (17 % au seuil 0,5) mais fait manquer la
+   moitié des erreurs ; à fixer en M2.13 / Sprint 3 avec la vidéo de calibration.
+7. Meilleur score de 10 à 30° (0,49), le moins bon de profil (0,33) : consigne de cadrage de M2.7 confirmée.
+8. Vidéo de calibration p1 : 5 squats comptés sur 5, tous jugés corrects (les règles y signalaient 5 fois
+   `LIFTED_HEELS`), avec une confiance faible (0,27 à 0,44).
+9. MLflow : expérience `squat-classifier`, métriques et tags obligatoires C8, métriques des règles en `rules_*`,
+   tableaux (confusion, par personne, par vue, importances) et modèle final (format skops de MLflow 3, arbres déclarés
+   de confiance). `MLFLOW_TRACKING_URI` si renseignée, sinon base SQLite locale dans `mlruns/` (MLflow 3.18 refuse
+   le simple dossier). Registre et alias `production` : M2.12.
+
+Relancer : `python -m ai.training.squat.train` (≈ 3 min).
