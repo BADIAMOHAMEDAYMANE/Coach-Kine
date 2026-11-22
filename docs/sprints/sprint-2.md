@@ -32,6 +32,7 @@ Livrable : **VM prête, comptes créés, premier déploiement à J18**
 | [ ] | M1.14 | Job GitHub Actions de déploiement : mise à jour de la VM par SSH, clé de déploiement en lecture seule | M1.11 | M1.16 |
 | [ ] | M1.15 | PR « contrat » : mettre C1 et C4 d'accord sur la taille des vidéos (50 Mo ou pas de limite) | — | — |
 | [ ] | M1.16 | Premier déploiement en `AI_MODE=stub` à J17–J18 ; Vercel branché sur l'adresse HTTPS de la VM | M1.14, M4.13, M5.12 | M4 (S3) |
+| [x] | M1.18 | Serveur MLflow du Compose en 3.18, même version que le client (`log_model` refusé par le serveur 2.16.2) | M1.6 | M2.12, M3.11 |
 
 ## M2 — IA squat & pose
 

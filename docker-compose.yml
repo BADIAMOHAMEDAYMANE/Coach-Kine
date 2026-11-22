@@ -18,8 +18,10 @@ services:
       timeout: 5s
       retries: 5
 
+  # Même version que le client MLflow du bloc IA (infra/ai-requirements.lock) : un client 3.x ne peut pas enregistrer
+  # de modèle (log_model) sur un serveur 2.x (M1.18)
   mlflow:
-    image: ghcr.io/mlflow/mlflow:v2.16.2
+    image: ghcr.io/mlflow/mlflow:v3.18.0
     command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:///mlflow/mlflow.db --artifacts-destination /mlflow/artifacts
     volumes:
       - mlflow:/mlflow
