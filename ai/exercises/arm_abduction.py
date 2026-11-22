@@ -5,15 +5,20 @@ Variables du bras droit (M3.7), calculées dans un repère du corps pour ne pas 
 - axe latéral : hanche droite → hanche gauche, rendu perpendiculaire à l'axe du tronc ;
 - axe avant : perpendiculaire aux deux, du côté du nez (le nez est devant les oreilles).
 Les variables de l'espace « world » sont des angles : elles ne dépendent ni de la taille de la personne ni de sa
-distance à la caméra. Seule exception : l'écart oreille / épaule se mesure dans l'image (points « image »), où
-l'épaule qui remonte se voit bien mieux que dans l'espace « world » (REHAB26, notebook M3.7) ; il est divisé par
-la hauteur du tronc dans l'image.
+distance à la caméra. Exceptions : l'écart oreille / épaule et l'inclinaison des épaules se mesurent dans l'image
+(points « image »), où l'épaule qui remonte se voit bien mieux que dans l'espace « world » (REHAB26, notebook M3.7) ;
+ils sont divisés par la hauteur du tronc dans l'image. M3.10 ajoute l'inclinaison des épaules et le décalage de la
+tête, qui séparent l'épaule qui remonte de la tête qui penche (les deux rapprochent l'oreille de l'épaule).
 Mesure sur REHAB26 : ai/training/arm_abduction/notebooks/M3.7_variables_bras.ipynb.
 
 Comptage et baseline par règles (M3.8, réglés et mesurés sur REHAB26 : notebooks/M3.8_comptage_bras.ipynb) :
 - un pic de l'angle bras / tronc par répétition, sur l'angle ramené à l'amplitude propre à la vidéo ; les bornes sont
   les dernières images au repos avant et après le pic ;
 - tant qu'il n'y a pas de modèle (model=None) : une règle par code C5 sur sa variable de référence (RULES).
+
+Modèle (M3.10, entraîné sur REHAB26 : ai/training/arm_abduction/model.py) : un Random Forest lit MODEL_FEATURES, les
+variables résumées de la répétition et l'angle de vue signé estimé sur toute la vidéo (signed_view_angle), rien qui
+dépende des autres répétitions de la vidéo.
 """
 
 import logging
@@ -39,9 +44,14 @@ REQUIRED_POINTS = (
     "nose", "left_ear", "right_ear", "left_shoulder", "right_shoulder", "right_elbow", "right_wrist",
     "left_hip", "right_hip",
 )
-FEATURES = ["arm_trunk_angle", "elbow_angle", "arm_forward", "ear_shoulder_gap", "head_tilt"]
+FEATURES = ["arm_trunk_angle", "elbow_angle", "arm_forward", "ear_shoulder_gap", "head_tilt", "shoulder_tilt",
+            "head_offset"]
 REP_STATS = ("peak", "min", "max", "delta", "maxdev")
 BASELINE_FRAMES = 5  # début de la répétition (bras le long du corps) : posture de référence de la personne
+SUMMARY_COLUMNS = [f"{name}_{stat}" for name in FEATURES for stat in REP_STATS]  # résumé d'une répétition
+# Entrées du modèle du bras (M3.10) : résumé de la répétition et angle de vue signé de la vidéo, calculés de la même
+# façon à l'entraînement (REHAB26) et sur une vidéo de patient
+MODEL_FEATURES = [*SUMMARY_COLUMNS, "view_angle_estimated"]
 
 # Comptage (M3.8). Niveau du bras : angle bras / tronc ramené à l'amplitude de la vidéo, 0 au repos et 1 au plus haut
 # (centiles 5 et 95 : seuils relatifs, valables aussi pour un patient qui lève peu le bras)
@@ -116,27 +126,36 @@ def arm_features(world: np.ndarray, image: np.ndarray) -> pd.DataFrame:
     | arm_forward | ARM_FORWARD | élévation du bras en avant du plan du corps (°, > 0 : vers l'avant) |
     | ear_shoulder_gap | ELEVATED_SHOULDER | oreille droite au-dessus de l'épaule droite, dans l'image (en troncs) |
     | head_tilt | HEAD_TO_SIDE | inclinaison de la ligne des oreilles (°, > 0 : tête penchée vers la droite) |
+    | shoulder_tilt | ELEVATED_SHOULDER | épaule droite plus haute que la gauche, dans l'image (en troncs) |
+    | head_offset | HEAD_TO_SIDE | nez à droite du milieu des épaules (en largeurs d'épaules, > 0 : vers le bras) |
 
     arm_trunk_angle sert aussi au comptage des répétitions (M3.8). ear_shoulder_gap diminue quand l'épaule remonte
-    vers l'oreille ; il est divisé par la hauteur médiane du tronc dans l'image (verticale seule : indépendant du
-    format de la vidéo). Une image où un point utile manque donne NaN pour les variables qui le lisent, sans
-    exception.
+    vers l'oreille, mais aussi quand la tête penche vers elle : shoulder_tilt (épaules seules) et head_offset (tête
+    seule) départagent les deux erreurs (M3.10). Les variables de l'image sont divisées par la hauteur médiane du
+    tronc dans l'image (verticale seule : indépendantes du format de la vidéo). Une image où un point utile manque
+    donne NaN pour les variables qui le lisent, sans exception.
     """
     up, lateral, forward = body_frame(world)
     shoulder, elbow, wrist = (_p(world, f"right_{joint}") for joint in ("shoulder", "elbow", "wrist"))
     upper_arm = _unit(elbow - shoulder)
     ears = _p(world, "left_ear") - _p(world, "right_ear")
+    shoulder_width = np.linalg.norm(_p(world, "left_shoulder") - shoulder, axis=-1)
     with np.errstate(invalid="ignore", divide="ignore"), warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
         hips_y = _mid(image, "left_hip", "right_hip")[:, 1]
         torso = np.nanmedian(hips_y - _mid(image, "left_shoulder", "right_shoulder")[:, 1])  # y vers le bas
-        gap = (_p(image, "right_shoulder")[:, 1] - _p(image, "right_ear")[:, 1]) / (torso if torso > 0 else np.nan)
+        scale = torso if torso > 0 else np.nan
+        gap = (_p(image, "right_shoulder")[:, 1] - _p(image, "right_ear")[:, 1]) / scale
+        tilt = (_p(image, "left_shoulder")[:, 1] - _p(image, "right_shoulder")[:, 1]) / scale
+        offset = -_dot(_p(world, "nose") - _mid(world, "left_shoulder", "right_shoulder"), lateral) / shoulder_width
         return pd.DataFrame({
             "arm_trunk_angle": np.degrees(np.arccos(np.clip(_dot(upper_arm, -up), -1.0, 1.0))),
             "elbow_angle": joint_angle(shoulder, elbow, wrist),
             "arm_forward": np.degrees(np.arcsin(np.clip(_dot(upper_arm, forward), -1.0, 1.0))),
             "ear_shoulder_gap": gap,
             "head_tilt": np.degrees(np.arctan2(_dot(ears, up), _dot(ears, lateral))),
+            "shoulder_tilt": tilt,
+            "head_offset": offset,
         })
 
 
@@ -171,6 +190,18 @@ def estimated_view_angle(world: np.ndarray) -> float:
         warnings.simplefilter("ignore", RuntimeWarning)
         across, along = np.abs(np.nanmedian(forward[:, [0, 2]], axis=0))
     return float(np.degrees(np.arctan2(across, along)))
+
+
+def signed_view_angle(world: np.ndarray) -> float:
+    """Angle de vue signé, estimé sur le squelette (points « world », de préférence nettoyés) : comme
+    estimated_view_angle (0° de face, 90° de profil), positif quand la caméra est du côté droit de la personne (celui
+    du bras qui bouge), négatif du côté gauche. Même convention que l'angle des caméras de REHAB26 (M3.7) : bon côté
+    sur 100 % des blocs filmés de biais, écart médian de 5,7° (M3.9). Entrée du modèle (M3.10). NaN si inconnu."""
+    forward = body_frame(world)[2]
+    with warnings.catch_warnings():  # personne absente de toute la séquence : médiane vide, NaN
+        warnings.simplefilter("ignore", RuntimeWarning)
+        across, along = np.nanmedian(forward[:, [0, 2]], axis=0)  # x vers la gauche de la personne (C8)
+    return float(np.degrees(np.arctan2(across, abs(along))))
 
 
 def arm_level(angle: np.ndarray) -> np.ndarray | None:

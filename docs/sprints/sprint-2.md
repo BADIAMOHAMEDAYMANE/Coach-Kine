@@ -49,7 +49,7 @@ Livrable : **modèle du bras v1 publié sur DagsHub, branché dans analyze()**
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M3.10 | Random Forest du bras : entraînement avec découpage par participant, conventions MLflow (C8), objectif F1 > 0,80 | M3.8 | M3.11 |
+| [x] | M3.10 | Random Forest du bras : entraînement avec découpage par participant, conventions MLflow (C8), objectif F1 > 0,80 | M3.8 | M3.11 |
 | [ ] | M3.11 | MLflow sur DagsHub ; publier le modèle v1 dans le registre | M3.10, M1.12 | M3.12 |
 | [ ] | M3.12 | Brancher le modèle dans le module du bras via `analyze()` (registre d'exercices, décision 0008) ; tests | M3.11 | — |
 
