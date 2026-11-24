@@ -14,7 +14,8 @@ from app.models import UsageEvent, User
 from app.repository import Repository
 from fastapi.testclient import TestClient
 
-from coach_contracts.conventions import Role
+from coach_contracts.api import ProgramItem
+from coach_contracts.conventions import Exercise, Role
 
 JWT_SECRET = "secret-de-test-assez-long-pour-hs256-0123456789"
 PASSWORD = "mot-de-passe-123"
@@ -56,7 +57,16 @@ class Accounts:
         with self.client.app.state.sessionmaker() as session:
             yield Repository(session)
 
-    def create(self, role: Role, *, email: str | None = None, active: bool = True, kine: User | None = None) -> User:
+    def create(
+        self,
+        role: Role,
+        *,
+        email: str | None = None,
+        active: bool = True,
+        kine: User | None = None,
+        program: tuple[Exercise, ...] = tuple(Exercise),
+    ) -> User:
+        """Compte de test ; un patient reçoit un programme avec ces exercices (les deux par défaut, () : aucun)."""
         with self.repo() as repo:
             user = repo.add_user(
                 email=email or f"{role.value}-{uuid.uuid4().hex[:8]}@demo.local",
@@ -67,6 +77,9 @@ class Accounts:
             user.active = active
             if kine is not None:
                 repo.link_patient(user.id, kine.id)
+            if role == Role.PATIENT and program:
+                items = [ProgramItem(exercise=e, sets=3, reps=10, frequency_per_week=3) for e in program]
+                repo.set_program(user.id, items)
             repo.commit()
             return user
 

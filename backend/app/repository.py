@@ -16,7 +16,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import get_session
-from app.models import Analysis, PatientLink, Program, UsageEvent, UsageEventType, User, Video
+from app.models import Analysis, Comment, PatientLink, Program, UsageEvent, UsageEventType, User, Video
 from coach_contracts.analysis import AnalysisResult
 from coach_contracts.api import ProgramItem
 from coach_contracts.conventions import Exercise, Role, Status
@@ -62,6 +62,15 @@ class Repository:
         self.session.add(PatientLink(patient_id=patient_id, kine_id=kine_id))
         self.session.flush()
 
+    def patient_of(self, kine_id: uuid.UUID, patient_id: uuid.UUID) -> User | None:
+        """Le patient s'il est rattaché à ce kiné, sinon None (patient d'un autre kiné ou inexistant)."""
+        query = (
+            select(User)
+            .join(PatientLink, PatientLink.patient_id == User.id)
+            .where(User.id == patient_id, PatientLink.kine_id == kine_id)
+        )
+        return self.session.scalar(query)
+
     def patients_of(self, kine_id: uuid.UUID) -> list[User]:
         query = (
             select(User)
@@ -74,6 +83,11 @@ class Repository:
     # ------------------------------------------------------------ Programmes
     def get_program(self, patient_id: uuid.UUID) -> Program | None:
         return self.session.get(Program, patient_id)
+
+    def program_exercises(self, patient_id: uuid.UUID) -> set[Exercise]:
+        """Exercices prescrits au patient (vide s'il n'a pas de programme)."""
+        program = self.get_program(patient_id)
+        return {item.exercise for item in program.items} if program else set()
 
     def set_program(self, patient_id: uuid.UUID, items: list[ProgramItem]) -> Program:
         program = self.get_program(patient_id)
@@ -166,6 +180,12 @@ class Repository:
         else:
             return None  # l'admin ne voit aucune vidéo
         return self.session.scalar(query)
+
+    def add_comment(self, *, video_id: uuid.UUID, kine_id: uuid.UUID, text: str) -> Comment:
+        comment = Comment(video_id=video_id, kine_id=kine_id, text=text)
+        self.session.add(comment)
+        self.session.flush()
+        return comment
 
     def unfinished_videos(self) -> list[Video]:
         """Vidéos dont l'analyse n'est pas terminée (en attente ou en cours)."""
