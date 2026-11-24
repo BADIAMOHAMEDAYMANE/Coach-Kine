@@ -113,8 +113,7 @@ def test_module_returns_valid_c4_repetitions():
     assert all(0 <= rep.start_s < rep.end_s <= 300 / FPS for rep in reps)
     assert all(reps[k].end_s <= reps[k + 1].start_s for k in range(2))
     assert all(set(rep.errors) <= catalog and (rep.label == RepLabel.INCORRECT) == bool(rep.errors) for rep in reps)
-    with pytest.raises(NotImplementedError):
-        analyze_squat(world, image, FPS, model=object())
+    # avec un modèle : ai/tests/test_squat_model.py (M2.13)
 
 
 def test_analyze_returns_a_done_result_for_a_squat_video(monkeypatch):

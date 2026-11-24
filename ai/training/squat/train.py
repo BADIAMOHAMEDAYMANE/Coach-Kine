@@ -28,15 +28,14 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import confusion_matrix
 
 from ai.core import analyze as analysis
-from ai.core.toolkit import clean, participant_split
+from ai.core.toolkit import participant_split
 from ai.exercises.squat import (
-    DEPTH_LOW,
+    CLASSES,  # CORRECT + codes C5, ordre du catalogue squat.csv
+    CORRECT,
     MODEL_FEATURES,
-    RULES,
-    count_repetitions,
-    depth_signal,
-    repetition_features,
-    squat_features,
+    classify,
+    model_probabilities,
+    repetition_summaries,
 )
 from ai.training.squat.counting import rules_summary
 from ai.training.squat.dataset import VIEW_BINS, view_bin
@@ -44,8 +43,6 @@ from coach_contracts.conventions import Exercise
 from coach_contracts.mlflow_conventions import EXPERIMENT, SPLIT_TAG_VALUE
 
 REPO = Path(__file__).resolve().parents[3]
-CORRECT = "CORRECT"
-CLASSES = (CORRECT, *RULES)  # ordre du catalogue squat.csv
 SEED = 0
 N_TREES = 300
 PARAM_GRID = {"min_samples_leaf": (1, 5), "max_features": ("sqrt", 0.5)}  # petit réglage, validation imbriquée
@@ -123,11 +120,9 @@ def cross_validate(table: pd.DataFrame, features: Sequence[str] = MODEL_FEATURES
 def with_threshold(probabilities: pd.DataFrame, threshold: float) -> pd.Series:
     """Classe annoncée quand une erreur n'est dite que si le modèle en est assez sûr : l'erreur la plus probable si
     sa probabilité dépasse `threshold` et celle de CORRECT, sinon CORRECT. threshold = 0 : classe la plus probable.
-    Un seuil plus haut donne moins de fausses alertes, mais laisse passer plus d'erreurs."""
-    errors = probabilities.drop(columns=CORRECT)
-    best, confidence = errors.idxmax(axis=1), errors.max(axis=1)
-    sure = (confidence > threshold) & (confidence > probabilities[CORRECT])  # égalité : pas d'erreur annoncée
-    return best.where(sure, CORRECT)
+    Un seuil plus haut donne moins de fausses alertes, mais laisse passer plus d'erreurs. Même règle que le module
+    squat (squat.classify)."""
+    return classify(probabilities, threshold)
 
 
 def summary(table: pd.DataFrame, predicted: pd.Series) -> dict[str, float]:
@@ -168,22 +163,21 @@ def importances(model: RandomForestClassifier) -> pd.Series:
 
 
 def video_repetitions(model: RandomForestClassifier, video_path: str | Path) -> pd.DataFrame:
-    """Répétitions comptées sur une vraie vidéo et classe prédite pour chacune (avec sa probabilité), comme le fera
-    le module squat (M2.13). Pour les vidéos de calibration seulement : une vidéo de test ne sert qu'à l'évaluation
-    finale."""
+    """Répétitions comptées sur une vraie vidéo et classe annoncée pour chacune (avec sa probabilité), exactement
+    comme dans le module squat (repetition_summaries, model_probabilities, classify au seuil CONFIDENCE_THRESHOLD).
+    Pour les vidéos de calibration seulement : une vidéo de test ne sert qu'à l'évaluation finale."""
     points = analysis.pose_extractor()(str(video_path))
-    world, image, fps = clean(points["world"]), clean(points["image"]), float(points["fps"])
-    features = squat_features(world, image)
-    depth = depth_signal(features)
-    rows = []
-    for start, end in count_repetitions(depth, fps):
-        summary_ = repetition_features(features, start, end, baseline_at_end=bool(depth[start] > DEPTH_LOW))
-        rows.append({"start_s": round(start / fps, 1), "end_s": round((end + 1) / fps, 1), **summary_})
-    reps = pd.DataFrame(rows, columns=["start_s", "end_s", *MODEL_FEATURES])
+    fps = float(points["fps"])
+    bounds, summaries, profile = repetition_summaries(points["world"], points["image"], fps)
+    times = pd.DataFrame([{"start_s": round(start / fps, 1), "end_s": round((end + 1) / fps, 1)}
+                          for start, end in bounds], columns=["start_s", "end_s"])
+    reps = pd.concat([times, summaries], axis=1)
     if reps.empty:
         return reps.assign(predicted=pd.Series(dtype=object), probability=pd.Series(dtype=float))
-    proba = model.predict_proba(reps[list(model.feature_names_in_)])
-    return reps.assign(predicted=model.classes_[proba.argmax(axis=1)], probability=proba.max(axis=1).round(2))
+    probabilities = model_probabilities(model, summaries, profile)
+    predicted = classify(probabilities)  # seuil du module (CONFIDENCE_THRESHOLD), lu au moment de l'appel
+    chosen = [probabilities.at[row, label] for row, label in predicted.items()]
+    return reps.assign(predicted=predicted.to_numpy(), probability=np.round(chosen, 2))
 
 
 def default_tracking_uri() -> str:
