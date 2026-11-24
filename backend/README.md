@@ -36,6 +36,7 @@ Au démarrage, les tables absentes sont créées (contrat C3) et, si `DEMO_MODE=
 | `POST /kine/patients` | kiné | `UserOut` (201) : rattache le patient, crée son compte s'il n'existe pas |
 | `POST /videos` | patient | `VideoOut` (201, statut `pending`) : multipart, champs `file` (MP4 / MOV, ≤ 60 s, ≤ 50 Mo) et `exercise` ; l'analyse démarre juste après la réponse |
 | `GET /videos` | patient, kiné | `list[VideoOut]` : patient → les siennes ; kiné → celles de ses patients ; plus récentes d'abord |
+| `GET /videos/{id}` | patient, kiné | `VideoDetail` : résultat de l'IA (`analysis`, null tant que l'analyse n'est pas finie), messages de correction (`feedback`, catalogue C5), commentaires du kiné ; 404 pour la vidéo d'un autre patient |
 
 **Analyse en tâche de fond (M4.9)** : statut de la vidéo, à suivre avec `GET /videos` (le frontend l'interroge
 toutes les quelques secondes tant qu'il voit `pending` ou `processing`) :
@@ -53,7 +54,13 @@ pending ──► processing ──► done      résultat de l'IA enregistré (
 - **Docker (M1)** : l'image doit copier `ai/` à côté de `backend/` (`COPY ai/ ai/` dans `infra/backend.Dockerfile`) ;
   en mode `local`, elle doit aussi installer les dépendances de `ai/requirements.txt`.
 
-Limites connues : le résultat n'est pas encore lisible par l'API (`GET /videos/{id}` à venir) ; un patient créé par
+**Messages de correction (M4.10)** : l'IA ne renvoie que des codes (`SHALLOW_SQUAT`…) ; `GET /videos/{id}` les traduit
+en `feedback` (une entrée par erreur et par répétition) avec `data/catalogs/<exercice>.csv` (contrat C5), lus au démarrage.
+Un code absent du catalogue reçoit un message générique (« Un point du mouvement est à corriger. ») ; si les catalogues
+manquent, l'API reste en ligne avec ces messages génériques. **Docker (M1)** : copier aussi `data/catalogs/` à côté de
+`backend/` (`COPY data/catalogs/ data/catalogs/`).
+
+Limites connues : `annotated_video_url` vaut toujours `null` (la vidéo annotée n'est pas encore servie) ; un patient créé par
 `POST /kine/patients` n'a pas encore de mot de passe et ne peut pas se connecter (point ouvert du contrat C2 avec M5).
 
 **Erreurs** : toujours au format `ApiError` `{"code": "…", "detail": "…"}` (texte en français, affichable tel quel).
@@ -88,12 +95,13 @@ backend/
 │   ├── routers/         auth (login, me), kine, videos
 │   └── services/
 │       ├── analysis.py  analyse en tâche de fond (AI_MODE), statuts pending → processing → done | failed
+│       ├── catalog.py   codes d'erreur de l'IA → messages de correction en français (catalogue C5)
 │       ├── storage.py   interface de stockage des vidéos (local, Supabase Storage)
 │       └── video_check.py  contrôle de l'envoi : format, taille, durée lue dans l'en-tête MP4 / MOV
 └── tests/               dont les tests d'autorisation (un patient ne voit que ses vidéos, l'admin aucune)
 ```
 
-À venir : `services/catalog.py` (messages du catalogue C5), routes `/videos/{id}`, programmes, commentaires et admin.
+À venir : vidéo annotée, programmes, commentaires (`POST /videos/{id}/comments`) et statistiques admin.
 
 Les schémas de requête et de réponse viennent de `coach_contracts.api` : ne pas les redéfinir ici.
 

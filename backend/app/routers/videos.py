@@ -1,4 +1,6 @@
-"""POST /videos (envoi avec contrôles) et GET /videos filtré par rôle (tâches M4.6, M4.8 et M4.9).
+"""POST /videos (envoi), GET /videos (liste filtrée par rôle) et GET /videos/{id} (détail du résultat).
+
+Tâches M4.6, M4.8, M4.9 et M4.10.
 
 Le navigateur envoie la vidéo directement ici (multipart : champs « file » et « exercise »), jamais via Next.js.
 La vidéo va dans le stockage (STORAGE_BACKEND) ; la base ne garde que sa clé (contrat C3).
@@ -17,8 +19,9 @@ from app.models import UsageEventType
 from app.repository import RepositoryDep
 from app.services import video_check
 from app.services.analysis import AnalysisRunner
+from app.services.catalog import Catalogs
 from app.services.storage import VideoStorage
-from coach_contracts.api import ApiError, VideoOut
+from coach_contracts.api import ApiError, CommentOut, VideoDetail, VideoOut
 from coach_contracts.conventions import ACCEPTED_VIDEO_EXTENSIONS, MAX_VIDEO_MB, MAX_VIDEO_SECONDS, Exercise, Role
 
 router = APIRouter(prefix="/videos", tags=["vidéos"])
@@ -36,6 +39,13 @@ def get_analysis(request: Request) -> AnalysisRunner:
 
 
 AnalysisDep = Annotated[AnalysisRunner, Depends(get_analysis)]
+
+
+def get_catalogs(request: Request) -> Catalogs:
+    return request.app.state.catalogs
+
+
+CatalogsDep = Annotated[Catalogs, Depends(get_catalogs)]
 
 _UPLOAD_ERRORS = {
     **ERROR_RESPONSES,
@@ -97,3 +107,31 @@ def list_videos(user: PatientOrKineUser, repo: RepositoryDep) -> list[VideoOut]:
     """Patient : ses vidéos. Kiné : celles de ses patients. Admin : refusé (aucune vidéo). Plus récentes d'abord."""
     videos = repo.videos_of_patient(user.id) if user.role == Role.PATIENT else repo.videos_of_kine(user.id)
     return [VideoOut.model_validate(video, from_attributes=True) for video in videos]
+
+
+@router.get(
+    "/{video_id}",
+    response_model=VideoDetail,
+    responses={
+        **ERROR_RESPONSES,
+        404: {"model": ApiError, "description": "Vidéo inexistante ou d'un autre patient (NOT_FOUND)"},
+    },
+)
+def get_video(video_id: uuid.UUID, user: PatientOrKineUser, repo: RepositoryDep, catalogs: CatalogsDep) -> VideoDetail:
+    """Détail d'une vidéo : résultat de l'IA (C4), messages de correction (C5) et commentaires du kiné.
+
+    Patient : ses vidéos ; kiné : celles de ses patients ; admin : refusé. La vidéo d'un autre patient
+    répond 404, comme une vidéo inexistante : son existence n'est pas révélée.
+    Tant que l'analyse n'est pas terminée (pending, processing), analysis est null.
+    """
+    video = repo.video_visible_to(user, video_id)
+    if video is None:
+        raise ApiException(404, "NOT_FOUND", "Vidéo introuvable")
+    result = video.analysis.result if video.analysis else None
+    return VideoDetail(
+        **VideoOut.model_validate(video, from_attributes=True).model_dump(),
+        analysis=result,
+        feedback=catalogs.feedback(result) if result else [],
+        annotated_video_url=None,  # la vidéo annotée n'est pas encore servie par l'API
+        comments=[CommentOut.model_validate(comment, from_attributes=True) for comment in video.comments],
+    )
