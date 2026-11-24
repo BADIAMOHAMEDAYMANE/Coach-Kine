@@ -30,6 +30,8 @@ export interface ApiBackend {
   uploadVideo(token: Token, file: File, exercise: Exercise, options?: UploadOptions): Promise<VideoOut>;
   listVideos(token: Token): Promise<VideoOut[]>;
   getVideo(token: Token, id: string): Promise<VideoDetail>;
+  /** Kiné : patients qui lui sont rattachés (GET /kine/patients). */
+  listPatients(token: Token): Promise<UserOut[]>;
   // Sprint 2 (espaces kiné et admin) : signatures déjà conformes à C2
   addComment(token: Token, videoId: string, body: CommentIn): Promise<CommentOut>;
   getUsage(token: Token): Promise<UsageStats>;

@@ -53,7 +53,9 @@ describe("vidéos", () => {
   });
 
   it("le kiné voit les vidéos de ses deux patients ; l'admin n'en voit aucune", async () => {
-    expect(await mockApi.listVideos(KINE)).toHaveLength(5);
+    const videos = await mockApi.listVideos(KINE);
+    expect(videos).toHaveLength(9);
+    expect(new Set(videos.map((v) => v.patient_id)).size).toBe(2);
     expect((await rejection(mockApi.listVideos(ADMIN))).code).toBe("FORBIDDEN");
   });
 
@@ -73,10 +75,29 @@ describe("vidéos", () => {
     expect((await rejection(mockApi.getVideo(PATIENT_1, other.id))).status).toBe(404);
   });
 
+  it("trie de la plus récente à la plus ancienne, comme l'API", async () => {
+    const dates = (await mockApi.listVideos(KINE)).map((v) => Date.parse(v.uploaded_at));
+    expect(dates).toEqual([...dates].sort((a, b) => b - a));
+  });
+
   it("renvoie des copies : modifier une réponse ne change pas le mock", async () => {
     const [first] = await mockApi.listVideos(PATIENT_1);
     first.status = "failed";
     expect((await mockApi.listVideos(PATIENT_1))[0].status).not.toBe("failed");
+  });
+});
+
+describe("listPatients", () => {
+  it("le kiné reçoit ses deux patients, par ordre alphabétique, sans mot de passe", async () => {
+    const patients = await mockApi.listPatients(KINE);
+    expect(patients.map((p) => p.email)).toEqual(["patient2@demo.local", "patient1@demo.local"]);
+    expect(patients.every((p) => p.role === "patient" && !("password" in p))).toBe(true);
+  });
+
+  it("refuse les autres rôles (403) et l'absence de session (401)", async () => {
+    expect((await rejection(mockApi.listPatients(PATIENT_1))).code).toBe("FORBIDDEN");
+    expect((await rejection(mockApi.listPatients(ADMIN))).code).toBe("FORBIDDEN");
+    expect((await rejection(mockApi.listPatients(null))).status).toBe(401);
   });
 });
 
@@ -89,6 +110,7 @@ describe("uploadVideo", () => {
     expect(video).toMatchObject({ status: "pending", exercise: "squat", duration_s: 12 });
     expect(progress.at(-1)).toBe(1);
     expect((await mockApi.listVideos(PATIENT_1)).map((v) => v.id)).toContain(video.id);
+    expect((await mockApi.listVideos(KINE)).map((v) => v.id)).toContain(video.id); // visible par son kiné
 
     clock += mockSettings.processingAfterMs;
     expect((await mockApi.getVideo(PATIENT_1, video.id)).status).toBe("processing");

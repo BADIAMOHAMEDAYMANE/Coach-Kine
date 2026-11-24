@@ -24,12 +24,13 @@ de démo **ne figurent pas dans le build** (vérifié : aucun chunk ne contient 
 | `api.uploadVideo(file, exercise, { onProgress, signal, durationS })` | `POST /videos` (multipart) | `VideoOut` (`pending`) |
 | `api.listVideos()` | `GET /videos` | `VideoOut[]` |
 | `api.getVideo(id)` | `GET /videos/{id}` | `VideoDetail` |
+| `api.listPatients()` | `GET /kine/patients` | `UserOut[]` (kiné, M5.9) |
 | `api.addComment(videoId, { text })` | `POST /videos/{id}/comments` | `CommentOut` (Sprint 2) |
 | `api.getUsage()` | `GET /admin/usage` | `UsageStats` (Sprint 2) |
 
 Le jeton est lu dans la session ([`session.ts`](../src/lib/session.ts)) et envoyé en `Authorization: Bearer <jwt>`.
 `getMe(token)` accepte un jeton explicite : il sert juste après la connexion, avant l'enregistrement de la session.
-Les autres routes kiné / admin (`/kine/patients`, programmes, `/admin/users`) seront ajoutées au Sprint 2 :
+Les autres routes kiné / admin (`POST /kine/patients`, programmes, `/admin/users`) seront ajoutées avec leurs tâches :
 C2 ne fixe pas encore le type de toutes leurs réponses, on ne les devine pas.
 
 ### Envoi de vidéo
@@ -65,21 +66,31 @@ Toute erreur est une `ApiRequestError` ([`api-error.ts`](../src/lib/api-error.ts
 ## Données du mode mock
 
 Source : `contracts/examples/*.json`, copiés dans `src/mocks/` par `scripts/sync-contracts.mjs` avant `dev`,
-`build`, `typecheck` et `test` (dossier hors Git : la copie ne peut pas être périmée).
-[`mock/data.ts`](../src/lib/mock/data.ts) construit les vidéos en ne changeant que les champs nécessaires :
+`build`, `typecheck` et `test` (dossier hors Git : la copie ne peut pas être périmée). Le même script convertit les
+catalogues C5 (`data/catalogs/*.csv`) en `src/mocks/catalogs.json` : le mock y prend le `feedback`, comme le
+backend.
+[`mock/data.ts`](../src/lib/mock/data.ts) construit 9 vidéos (M5.9) ; chaque patient a plusieurs dates, un squat
+terminé, une abduction terminée, un échec et une analyse en cours :
 
-| Vidéo | Patient | Construite à partir de | Champs changés |
-|---|---|---|---|
-| `pending` | Patient Un | `video_detail.json` | `id`, `status`, `uploaded_at` ; pas d'analyse, de feedback, de vidéo annotée ni de commentaire |
-| `processing` | Patient Un | `video_detail.json` | idem |
-| `done` (squat) | Patient Un | `video_detail.json` tel quel | aucun |
-| `failed` (bras) | Patient Un | `analysis_result_failed.json` | `id`, `uploaded_at` ; exercice, statut, durée repris de l'analyse |
-| `done` (bras) | Patient Deux | `analysis_result_done_arm_abduction.json` | `uploaded_at` ; `id` repris du chemin `annotated_video` ; **aucun feedback** (le texte de repli du frontend s'affiche) |
+| Vidéo | Patient | Construite à partir de |
+|---|---|---|
+| `pending` squat, `processing` squat | Patient Un | `video_detail.json` : `id`, `status`, `uploaded_at` changés ; ni analyse, ni feedback, ni commentaire |
+| `done` squat | Patient Un | `video_detail.json` tel quel (feedback et commentaire du kiné compris) |
+| `failed` bras | Patient Un | `analysis_result_failed.json` (`NO_PERSON_DETECTED`) |
+| `done` bras | Patient Un et Patient Deux | `analysis_result_done_arm_abduction.json` ; feedback tiré du catalogue du bras |
+| `processing` bras | Patient Deux | sans analyse |
+| `done` squat | Patient Deux | résultat construit : 4 répétitions, codes du catalogue du squat, `repetitions` et `correct` calculés |
+| `failed` squat | Patient Deux | `LOW_VISIBILITY`, aucune répétition (règles C4) |
+
+`data.test.ts` vérifie pour chaque vidéo les règles de C4 (cohérence des comptes, échec sans répétition) et de
+C5 (codes du catalogue de l'exercice, message du feedback identique au catalogue).
 
 Comportement du mock :
 - **connexion** : e-mail et mot de passe comparés à `seed.json` ; jeton factice `mock-<id utilisateur>` ;
-- **`GET /videos`** filtré comme l'API : un patient voit ses vidéos, le kiné celles de ses patients liés
-  (`links`), l'admin reçoit `403 FORBIDDEN` ;
+- **`GET /videos`** filtré et trié comme l'API (plus récentes d'abord) : un patient voit ses vidéos, le kiné celles
+  de ses patients liés (`links`), l'admin reçoit `403 FORBIDDEN` ;
+- **`GET /kine/patients`** : patients liés au kiné, par ordre alphabétique, sans mot de passe ; `403` pour les
+  autres rôles ;
 - **envoi** : avancement factice en 10 étapes (1,5 s), la vidéo est ajoutée au `sessionStorage` de l'onglet
   (sans le fichier) ; elle passe `pending` → `processing` après 6 s → `done` après 15 s, avec le résultat de
   l'exemple officiel de son exercice ;

@@ -57,7 +57,7 @@ l'API** (`POST {NEXT_PUBLIC_API_URL}/videos`), jamais par une route Next.js. Bar
 Après succès : retour sur `/patient?sent=<id>`, message « Vidéo envoyée », la vidéo apparaît « En attente ».
 
 **Mode mock :** progression factice (1,5 s), vidéo ajoutée au `sessionStorage` de l'onglet (sans le fichier) ;
-elle passe « Analyse en cours » après 6 s, puis « Terminée » après 15 s avec le résultat de l'exemple officiel.
+elle passe « Analyse en cours » après 6 s, puis « Analyse terminée » après 15 s avec le résultat de l'exemple officiel.
 
 ### Vérifié dans un navigateur (Chromium, 390 × 844, écran tactile)
 
@@ -69,7 +69,7 @@ désactivé sans consentement ; activé avec ; barre de progression ; confirmati
 - `GET /videos`, triées **de la plus récente à la plus ancienne** (`sortByMostRecent`).
 - Chaque ligne ([`VideoList`](../src/components/video/VideoList.tsx)) : exercice en français, date et heure locales
   (`Intl`, fr-FR), durée, **badge de statut** ([`StatusBadge`](../src/components/video/StatusBadge.tsx)) :
-  `pending` « ◷ En attente », `processing` « ↻ Analyse en cours », `done` « ✓ Terminée », `failed` « ! Échec »
+  `pending` « ◷ En attente », `processing` « ↻ Analyse en cours », `done` « ✓ Analyse terminée », `failed` « ! Échec »
   (texte + symbole + couleur : la couleur n'est jamais la seule information). Toute la ligne mène au détail.
 - États gérés : chargement, liste vide (« Vous n'avez pas encore envoyé de vidéo » + bouton), erreur (+ « Réessayer »).
 - Après un envoi (`?sent=<id>`) : message de confirmation et ligne surlignée.
@@ -129,3 +129,6 @@ vidéo annotée exige le jeton, il faudra une **URL signée** temporaire (Supaba
 Liste triée avec les 4 badges ; détail terminé (résumé, feedback, conseil, angle, commentaire, version du
 modèle) ; échec traduit avec « Refaire une vidéo » ; attente et en cours sans erreur ; vidéo envoyée qui passe
 seule « Analyse en cours » puis « Terminée » ; Patient Deux : libellé de repli pour les codes sans feedback.
+Depuis M5.9, le libellé est « Analyse terminée », le mock fournit le feedback du bras (catalogue C5), et le détail
+affiche aussi des cartes chiffrées, la frise des répétitions et la liste « À corriger » (composants partagés avec
+l'espace kiné, voir [espace-kine.md](espace-kine.md)).

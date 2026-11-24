@@ -112,6 +112,54 @@ l'une d'elles (ce n'est pas une alerte du code). GitHub ne permet pas de relance
 poussé **seul** avec `--force-with-lease` : l'analyse passe. À l'avenir, pousser les branches d'une pile une par
 une et attendre l'analyse.
 
+### 16. Build refusé : version de Next.js visée par des avis de sécurité (M5.9)
+
+**Cause :** Next.js 16.4.3 est concerné par des avis de sécurité modérés (plage 16.0.0 – 16.4.4, `npm audit`) ;
+`next build` s'arrêtait une fois sur deux sur `SecurityFatalError`, ce qui aurait aussi cassé la CI.
+**Solution :** mise à jour de correctif vers **16.4.6** (même version majeure et mineure, `package.json` passe de
+`^16.0.0` à `^16.4.6`). `npm audit --omit=dev` : 0 vulnérabilité ; build stable. React, Tailwind et les autres
+dépendances ne bougent pas.
+
+### 17. Les résultats ne sont pas dans `GET /videos` (M5.9)
+
+**Cause :** `VideoOut` ne contient ni le nombre de répétitions, ni le nombre de correctes, ni les erreurs ; le
+tableau du kiné en a besoin pour chaque vidéo.
+**Solution :** `GET /videos/{id}` seulement pour les vidéos terminées affichées, 3 requêtes au plus en même temps,
+cache sans rechargement (`lib/video-details.ts`). Coût : une requête par vidéo terminée à la première ouverture.
+**Proposition à M4 (C2 v1.1, rétrocompatible) :** ajouter à `VideoOut` deux champs facultatifs, remplis quand
+l'analyse est terminée : `repetitions: int | None = None` et `correct: int | None = None` (éventuellement
+`error_codes: list[str] = []`). Le tableau se passerait alors des appels de détail.
+
+### 18. Pas d'information « vue / non vue » dans l'API (M5.9)
+
+**Cause :** T-03 demande de signaler les nouvelles vidéos au kiné ; C2 ne prévoit rien.
+**Solution :** identifiants des vidéos terminées déjà consultées, par kiné et par patient, dans le `localStorage`
+(`lib/seen-videos.ts`). Limites : propre à l'appareil, perdu si l'on efface les données du site (détail :
+espace-kine.md). **Proposition à M4 :** un champ `seen_by_kine: bool` dans `VideoOut` (côté kiné) et une route
+`POST /videos/{id}/seen`, ou une date `analyzed_at` pour au moins comparer à la dernière visite.
+
+### 19. Ni programme, ni date de suivi, ni pathologie lisibles par le kiné (M5.9)
+
+**Cause :** `GET /kine/patients` renvoie `UserOut` (nom, e-mail, rôle, actif). C2 n'a pas de `GET` du programme
+d'un patient pour le kiné (seulement `PUT /kine/patients/{id}/program` et `GET /me/program` pour le patient), ni
+de date de début de suivi ; la pathologie n'existe nulle part (et relève d'une donnée médicale hors périmètre).
+**Solution :** rien n'est inventé ; ligne secondaire = dernière vidéo, sinon e-mail. **Proposition à M4 pour
+M5.10 :** `GET /kine/patients/{id}/program` → `Program` ; éventuellement `linked_at` (date du rattachement) dans
+la réponse de `GET /kine/patients`.
+
+### 20. Défilement horizontal de l'espace kiné à 360 et 768 px (M5.9)
+
+**Cause :** trouvé par l'audit. À 360 px, la colonne `aside` de la grille gardait la largeur de son contenu
+tronqué (`min-width: auto`) ; à 768 px, le tableau à 6 colonnes ne tenait pas à côté de la colonne des patients.
+**Solution :** `min-w-0` sur la colonne ; tableau à partir de 1024 px seulement (cartes en dessous), dans un
+conteneur `overflow-x-auto` par sécurité.
+
+### 21. Alerte SonarQube S6819 (`role="status"`) (M5.9)
+
+**Cause :** Sonar demande l'élément `<output>` plutôt que `role="status"`.
+**Solution :** remplacement dans tout le frontend (8 endroits, même rôle pour les lecteurs d'écran) ; ternaire
+imbriqué de `resolveMediaUrl` (S3358) réécrit au passage.
+
 ## Décisions
 
 | Sujet | Décision | Pourquoi |
@@ -127,8 +175,20 @@ une et attendre l'analyse.
 | Rafraîchissement | Polling 5 s par `setTimeout` relancé après chaque réponse, seulement si une vidéo est en cours | Simple, pas de requêtes empilées, s'arrête seul ; pas de WebSocket dans C2 |
 | Feedback manquant | Libellé de repli générique, pas de copie du catalogue C5 | Les messages viennent du backend (C5) |
 | Nom des branches | `m5/M5.x-description` | Format des autres membres (`m2/M2.8-comptage`) |
+| Route du résultat côté kiné | `/kine/patients/[patientId]/videos/[videoId]` | Retour et nom du patient dans l'adresse ; vérification que la vidéo est bien à ce patient |
+| Données de l'espace kiné | Un seul `KineDataProvider` (patients + vidéos) pour la colonne et la page | Pas de double chargement ; rafraîchissement commun |
+| Nouvelles vidéos | Identifiants vus dans le `localStorage`, par kiné et par patient | L'API n'a pas l'information ; la date d'envoi ne suffit pas (analyse terminée après la visite) |
+| Feedback du mock | Construit depuis les catalogues C5 convertis par `sync-contracts.mjs` | Une seule source pour les messages ; aucun texte recopié à la main |
+| Largeur du contenu | `max-w-6xl` pour l'en-tête et le kiné, `max-w-4xl` gardé pour patient et admin | Le tableau du kiné a besoin de place ; les autres pages restent lisibles |
 
 ## Points pour l'équipe
+
+- **M4 (M5.9)** — propositions C2 v1.1, toutes rétrocompatibles (champs facultatifs) : `repetitions` et `correct`
+  dans `VideoOut` (obstacle 17) ; information « vue par le kiné » ou `analyzed_at` (obstacle 18) ;
+  `GET /kine/patients/{id}/program` et `linked_at` pour M5.10 (obstacle 19). M5.9 fonctionne sans elles.
+- **M4 (M5.9)** — `GET /videos/{id}` (M4.10) est attendu par la page résultat et par le tableau du kiné ; même
+  format `VideoDetail` que l'exemple `video_detail.json`. `GET /videos` côté kiné doit garder le tri « plus
+  récentes d'abord ».
 
 - **M4** — `POST /videos` : confirmer les noms des champs multipart (`file`, `exercise`). Toutes les erreurs, y
   compris les 422 de validation de FastAPI, doivent suivre `ApiError` `{ code, detail }` (le client sait lire

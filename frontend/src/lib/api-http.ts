@@ -71,6 +71,7 @@ export const httpApi: ApiBackend = {
   getMe: (token) => request<UserOut>("/me", token),
   listVideos: (token) => request<VideoOut[]>("/videos", token),
   getVideo: (token, id) => request<VideoDetail>(`/videos/${encodeURIComponent(id)}`, token),
+  listPatients: (token) => request<UserOut[]>("/kine/patients", token),
   addComment: (token, videoId, body) =>
     request<CommentOut>(`/videos/${encodeURIComponent(videoId)}/comments`, token, json("POST", body)),
   getUsage: (token) => request<UsageStats>("/admin/usage", token),

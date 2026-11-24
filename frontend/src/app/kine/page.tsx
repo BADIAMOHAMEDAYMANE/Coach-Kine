@@ -1,49 +1,52 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { LoadingState } from "@/components/ui/LoadingState";
-import { StatusBadge } from "@/components/video/StatusBadge";
-import { api } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
-import { EXERCISE_LABEL } from "@/lib/labels";
-import { loadErrorMessage, sortByMostRecent } from "@/lib/results";
-import type { VideoOut } from "@/types/contracts";
+import { PatientVideosPanel } from "@/components/kine/PatientVideosPanel";
+import { useKineData } from "@/components/kine/KineDataProvider";
+import { ErrorMessage } from "@/components/ui/ErrorMessage";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { defaultPatientId, summarizePatients } from "@/lib/kine";
 
-// Espace kiné (M5) : vidéos des patients. Détail, patients, commentaires, programmes : Sprint 2
-// (réutilisera VideoList et VideoDetailView de l'espace patient).
+// Espace kiné (M5.9) : vue d'ensemble. Ordinateur : aperçu du patient qui a des nouvelles vidéos (sinon le premier).
+// Téléphone : la liste des patients s'affiche sous cette vue d'ensemble (KineShell).
 export default function KinePage() {
-  const [videos, setVideos] = useState<VideoOut[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { patients, videos, seen } = useKineData();
+  const summaries = patients.data && videos.data ? summarizePatients(patients.data, videos.data, seen) : null;
+  const preview = summaries ? defaultPatientId(summaries) : null;
+  const fresh = summaries?.reduce((n, s) => n + s.newIds.size, 0) ?? 0;
+  const running = summaries?.reduce((n, s) => n + s.running, 0) ?? 0;
 
-  useEffect(() => {
-    api
-      .listVideos()
-      .then((list) => setVideos(sortByMostRecent(list)))
-      .catch((e: unknown) => setError(loadErrorMessage(e)));
-  }, []);
+  const tiles = summaries && [
+    { label: summaries.length > 1 ? "patients" : "patient", value: summaries.length },
+    { label: fresh > 1 ? "vidéos analysées à consulter" : "vidéo analysée à consulter", value: fresh },
+    { label: running > 1 ? "analyses en cours" : "analyse en cours", value: running },
+  ];
 
   return (
-    <section className="space-y-6">
-      <h1 className="text-2xl font-bold text-brand-dark">Vidéos de mes patients</h1>
-      {error && (
-        <p role="alert" className="text-sm text-warn-dark">
-          {error}
-        </p>
+    <div className="space-y-6">
+      <section aria-labelledby="overview-title" className="space-y-3">
+        <h1 id="overview-title" className="text-2xl font-bold text-brand-dark">
+          Mes patients
+        </h1>
+        {tiles ? (
+          <dl className="grid grid-cols-3 gap-2 sm:gap-3">
+            {tiles.map((tile) => (
+              <div key={tile.label} className="flex flex-col-reverse justify-end rounded-lg bg-brand-mint p-3">
+                <dt className="text-xs text-slate-700 sm:text-sm">{tile.label}</dt>
+                <dd className="text-2xl font-bold text-brand-dark sm:text-3xl">{tile.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          !patients.error && !videos.error && <Skeleton className="h-20 w-full" />
+        )}
+        {videos.error && <ErrorMessage message={videos.error} onRetry={videos.reload} />}
+      </section>
+
+      {preview && (
+        <div className="hidden md:block">
+          <PatientVideosPanel key={preview} patientId={preview} mode="preview" />
+        </div>
       )}
-      {!videos && !error && <LoadingState />}
-      {videos && (
-        <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
-          {videos.map((v) => (
-            <li key={v.id} className="flex items-center justify-between gap-3 px-4 py-3">
-              <span className="min-w-0">
-                <span className="block font-medium">{EXERCISE_LABEL[v.exercise]}</span>
-                <span className="block text-sm text-slate-600">{formatDateTime(v.uploaded_at)}</span>
-              </span>
-              <StatusBadge status={v.status} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    </div>
   );
 }

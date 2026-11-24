@@ -9,7 +9,7 @@ export const EXERCISE_LABEL: Record<Exercise, string> = {
 export const STATUS_LABEL: Record<Status2, string> = {
   pending: "En attente",
   processing: "Analyse en cours",
-  done: "Terminée",
+  done: "Analyse terminée",
   failed: "Échec",
 };
 

@@ -52,12 +52,18 @@ function uploadedDetail(upload: MockUpload): VideoDetail {
   return { ...done, ...upload, status: "done", comments: [] };
 }
 
+/** Patients rattachés à un kiné (liens de seed.json), par ordre alphabétique comme GET /kine/patients (M4.5). */
+function patientsOf(kineId: string): SeedUser[] {
+  const ids = new Set(seed.links?.filter((l) => l.kine_id === kineId).map((l) => l.patient_id));
+  return seed.users.filter((u) => ids.has(u.id)).sort((a, b) => a.full_name.localeCompare(b.full_name, "fr"));
+}
+
 /** Vidéos visibles par l'utilisateur, comme le filtre par rôle de GET /videos (M4.6). */
 function visibleVideos(user: SeedUser): VideoDetail[] {
   const all = [...listUploads().map(uploadedDetail), ...mockVideos];
   if (user.role === "patient") return all.filter((v) => v.patient_id === user.id);
   if (user.role === "kine") {
-    const patients = new Set(seed.links?.filter((l) => l.kine_id === user.id).map((l) => l.patient_id));
+    const patients = new Set(patientsOf(user.id).map((p) => p.id));
     return all.filter((v) => patients.has(v.patient_id));
   }
   throw new ApiRequestError("FORBIDDEN", "L'administrateur n'a pas accès aux vidéos", 403);
@@ -85,8 +91,17 @@ export const mockApi: ApiBackend = {
   },
 
   async listVideos(token) {
-    const videos = visibleVideos(authenticate(token)).map(summary);
+    // Plus récentes d'abord, comme l'API (M4.6)
+    const videos = visibleVideos(authenticate(token))
+      .map(summary)
+      .sort((a, b) => Date.parse(b.uploaded_at) - Date.parse(a.uploaded_at));
     return respond(videos);
+  },
+
+  async listPatients(token) {
+    const user = authenticate(token);
+    if (user.role !== "kine") throw new ApiRequestError("FORBIDDEN", "Réservé au kinésithérapeute", 403);
+    return respond(patientsOf(user.id).map(toUserOut));
   },
 
   async getVideo(token, id) {
