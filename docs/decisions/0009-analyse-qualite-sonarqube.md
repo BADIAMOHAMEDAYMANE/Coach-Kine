@@ -79,3 +79,9 @@ Tri des 15 alertes (tâches dans `docs/sprints/sprint-1.md`) :
   probablement sans effet, elle aussi. Pistes : GitHub Pro (gratuit pour les étudiants, Student Developer Pack) sur le
   compte propriétaire, ou dépôt public. Nom du check à exiger le moment venu : `SonarCloud Code Analysis`
   (application SonarQubeCloud).
+- **2026-11-24** — Fin de la période d'essai de l'offre **Team** de l'organisation `badiamohamedaymane` : les analyses
+  de la PR #55 (M5.9) et de `main` échouent en moins d'une seconde, sans lire le code (« The organization
+  'badiamohamedaymane' is not allowed to use private projects »). Organisation passée sur l'offre **Free** (projets
+  privés jusqu'à 50 000 lignes ; 19 942 utilisées sur 2 projets). Perdus au passage : groupes, modèles de permissions
+  et jetons d'organisation personnalisés, inutilisés ici (analyse automatique, aucun `SONAR_TOKEN`). Cette pull request
+  sert aussi à relancer l'analyse : le contrôle `SonarCloud Code Analysis` doit repasser au vert.
