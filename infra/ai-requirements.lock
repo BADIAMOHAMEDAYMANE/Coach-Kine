@@ -926,6 +926,16 @@ idna==3.20 \
     #   anyio
     #   requests
     #   yarl
+imageio-ffmpeg==0.8.1 \
+    --hash=sha256:050d6850601c3b3890bd2b28306f3b842b3daea390a561101174375a1c460bda \
+    --hash=sha256:0b7079e63dc34f97e43db5a5b7b9efb85edc1c6623313e0a4a17ebc7c2ce7a51 \
+    --hash=sha256:4f1213a47d9c3e819d5953671bc45d133a7d3a00c40a2934a9b1356933bee4e9 \
+    --hash=sha256:5636d691e36e5274b13fe38182b1f627b2e35dcecc63944012c2470f9484fc45 \
+    --hash=sha256:9538a10e598257263b5de1a1c1b86e7603417bc219245b1e279b452e5e48cc20 \
+    --hash=sha256:9e5162fa482c3c45a6703b2223947d15c37730e63b048d64937fa80243aa5a0c \
+    --hash=sha256:f27ca4cb85e2d4946deedbce1a81245dfd942a2bcf94b53676fb3956aa95bf1b \
+    --hash=sha256:fad3176f859b25869e60a8ed79957d4e3ed74a97a95e5f0cdcb91455f6c6d00e
+    # via -r ai/requirements.txt
 importlib-metadata==10.2.0 \
     --hash=sha256:9413a2029fd9ca5669d27f1386071bbfe3c7ebca0545692ec975088241fe1d79 \
     --hash=sha256:c7a4bf1c7479601f6b8e437cfc14f4f77028ba62a8f34ae95cd93d9774dfba51
@@ -1313,11 +1323,11 @@ mediapipe==1.2.3 \
     --hash=sha256:2e2ebc8ae2c11ae032753bc3cafad5142ef0b755448509122bc6c1442bd19676 \
     --hash=sha256:59d55f6395efbda2a053a8db18f598277e63c264f9a6f65a819c23d92b90fed8 \
     --hash=sha256:9b3871f1faeb6eb69c28675ea78cff7e45bb6dd2dc72b0d3d07ee06f73144976
-    # via -r /private/tmp/claude-501/-Users-aymanebadia--claude-spares-spare-tvF5Sd/14ee6bbf-238e-4c34-b96e-a2ffc0d68021/scratchpad/ai.in
+    # via -r ai/requirements.txt
 mlflow==3.18.0 \
     --hash=sha256:04e912d5b154b417c5930ba47ef3dc2f74738fb3ba93e3d70499955ec8884540 \
     --hash=sha256:be7d84ba0d0b12392f5b53260cdb3e6d7b7ef4b80c29da90a89b5a1f6db7102f
-    # via -r /private/tmp/claude-501/-Users-aymanebadia--claude-spares-spare-tvF5Sd/14ee6bbf-238e-4c34-b96e-a2ffc0d68021/scratchpad/ai.in
+    # via -r ai/requirements.txt
 mlflow-skinny==3.18.0 \
     --hash=sha256:2653292a390d399ee2dd49e81380a89b16265a05747eb5ea0e6c1b7987e398dd \
     --hash=sha256:93715e152061e0ecabcc9aa70330b296141a806de9da6b2c29cff8703b00608f
@@ -1559,7 +1569,7 @@ numpy==2.4.6 \
     --hash=sha256:f407cb6b8e9d6d8c626bc73c945db1706035af8fd632295547bf1c9e46d092d6 \
     --hash=sha256:f74a575920ab21fe304421a3fc28793d82e299cae9eccb37084e9fc7f3617c20
     # via
-    #   -r /private/tmp/claude-501/-Users-aymanebadia--claude-spares-spare-tvF5Sd/14ee6bbf-238e-4c34-b96e-a2ffc0d68021/scratchpad/ai.in
+    #   -r ai/requirements.txt
     #   contourpy
     #   matplotlib
     #   mediapipe
@@ -1593,7 +1603,7 @@ opencv-python==5.1.0.95 \
     --hash=sha256:a36fc15cb1ccf31dc2883ff9f13b214340267ff1ff4c51f198ea3d6a4a6cbdbb \
     --hash=sha256:ab505983b1c1e21e89b5c43bf59cccc805b8aa7981f4385a17812efa63ceccb9 \
     --hash=sha256:c752bbfd6f5e343e039dcedcdbc3832b4f75f0c4f7d1c084e446b911ad97f44a
-    # via -r /private/tmp/claude-501/-Users-aymanebadia--claude-spares-spare-tvF5Sd/14ee6bbf-238e-4c34-b96e-a2ffc0d68021/scratchpad/ai.in
+    # via -r ai/requirements.txt
 opentelemetry-api==1.45.2 \
     --hash=sha256:2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34 \
     --hash=sha256:d7b0008e21e5fd61cbe7a7f34ca3b6905a78ab677d9bc395e299359c75cda6b4
@@ -1687,7 +1697,7 @@ pandas==3.1.1 \
     --hash=sha256:f89fb8e88cc5791995cc076c526eac605adc157b6ac6cc619a33ddd0b8bf5871 \
     --hash=sha256:fdd87cf4d59a3c45f17af6ec965d0bd10b9f15e1b5082d2da11a577439551bcd
     # via
-    #   -r /private/tmp/claude-501/-Users-aymanebadia--claude-spares-spare-tvF5Sd/14ee6bbf-238e-4c34-b96e-a2ffc0d68021/scratchpad/ai.in
+    #   -r ai/requirements.txt
     #   mlflow
 pillow==13.0.0 \
     --hash=sha256:02464da86f561f410e13b061ec37c3068a9cb557a095494157742d07b3c24a27 \
@@ -2002,7 +2012,7 @@ pydantic==2.14.3 \
     --hash=sha256:1054f237f4d4733e5a30e1e2333bd33a2004ab9ab1510bd053a9a31bb48e232d \
     --hash=sha256:3f7b347782ab7e4cf4c798496ae3a82787d9f21ec12676a9c564355eeef8daa8
     # via
-    #   -r /private/tmp/claude-501/-Users-aymanebadia--claude-spares-spare-tvF5Sd/14ee6bbf-238e-4c34-b96e-a2ffc0d68021/scratchpad/ai.in
+    #   -r ai/requirements.txt
     #   fastapi
     #   mlflow-skinny
     #   mlflow-tracing
@@ -2293,7 +2303,7 @@ scikit-learn==1.9.1 \
     --hash=sha256:e5d7b18a5b9dca241a74695f3275fa4c895a9dadc72b3d8df5fa9d1083c9b83e \
     --hash=sha256:ffbcbbbb44202fbe9bc64bced25a145759adb9ef010b3d37a8064958ac13df2a
     # via
-    #   -r /private/tmp/claude-501/-Users-aymanebadia--claude-spares-spare-tvF5Sd/14ee6bbf-238e-4c34-b96e-a2ffc0d68021/scratchpad/ai.in
+    #   -r ai/requirements.txt
     #   mlflow
     #   skops
 scipy==1.17.1 \
