@@ -23,8 +23,23 @@ export function formatMegabytes(bytes: number): string {
 
 const dateTime = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" });
 
+const shortDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+
+/** « 2026-11-12T14:03:00Z » → « 12 nov. 2026 » (fuseau du navigateur). */
+export function formatDate(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : shortDate.format(date);
+}
+
 /** « 2026-11-12T14:03:00Z » → « 12 novembre 2026 à 15:03 » (fuseau du navigateur). */
 export function formatDateTime(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : dateTime.format(date);
+}
+
+/** Initiales d'un nom : « Patient Un » → « PU » ; « Kiné » → « K ». */
+export function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const letters = words.length > 1 ? [words[0], words.at(-1) ?? ""] : words;
+  return letters.map((w) => w.charAt(0).toLocaleUpperCase("fr")).join("") || "?";
 }

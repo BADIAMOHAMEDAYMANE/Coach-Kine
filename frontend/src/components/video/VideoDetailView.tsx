@@ -8,26 +8,63 @@ import { EXERCISE_LABEL } from "@/lib/labels";
 import { isRunning, summarize, summaryText } from "@/lib/results";
 import { usePolledData } from "@/lib/usePolledData";
 import type { VideoDetail } from "@/types/contracts";
+import { ErrorMessage } from "../ui/ErrorMessage";
 import { LoadingState } from "../ui/LoadingState";
+import { AnalysisStats } from "./AnalysisStats";
 import { AnnotatedVideo } from "./AnnotatedVideo";
 import { CommentList } from "./CommentList";
+import { ErrorSummary } from "./ErrorSummary";
 import { FailureNotice } from "./FailureNotice";
+import { RepDots } from "./RepDots";
 import { RepetitionList } from "./RepetitionList";
 import { StatusBadge } from "./StatusBadge";
 
+/** Qui lit la page : les textes s'adressent au patient (« votre vidéo ») ou au kiné (« la vidéo »). */
+export type Audience = "patient" | "kine";
+
 const stillRunning = (video: VideoDetail) => isRunning(video.status);
 
-const RUNNING_TEXT = {
-  pending: "Votre vidéo est en attente d'analyse.",
-  processing: "Analyse en cours…",
+const TEXT = {
+  patient: {
+    pending: "Votre vidéo est en attente d'analyse.",
+    processing: "Analyse en cours…",
+    comments: "Commentaires de votre kinésithérapeute",
+    model: "Elle compare votre geste au geste attendu et ne remplace pas l'avis de votre kinésithérapeute.",
+  },
+  kine: {
+    pending: "La vidéo est en attente d'analyse.",
+    processing: "Analyse en cours…",
+    comments: "Commentaires",
+    model: "Elle compare le geste au geste attendu ; elle ne pose aucun diagnostic.",
+  },
 } as const;
 
-/** Détail d'une vidéo (GET /videos/{id}) : résumé, vidéo annotée, répétitions, échec, commentaires du kiné. */
-export function VideoDetailView({ id, backHref, uploadHref }: Readonly<{ id: string; backHref: string; uploadHref?: string }>) {
+/**
+ * Détail d'une vidéo (GET /videos/{id}) : cartes chiffrées, vidéo annotée, frise et liste des répétitions, erreurs
+ * regroupées, échec expliqué, commentaires en lecture seule. Partagé par l'espace patient et l'espace kiné.
+ */
+export function VideoDetailView({
+  id,
+  backHref,
+  backLabel = "← Mes vidéos",
+  uploadHref,
+  audience = "patient",
+  subtitle,
+}: Readonly<{
+  id: string;
+  backHref: string;
+  backLabel?: string;
+  /** Lien « Refaire une vidéo » en cas d'échec (patient seulement). */
+  uploadHref?: string;
+  audience?: Audience;
+  /** Ligne au-dessus du titre (ex. nom du patient, côté kiné). */
+  subtitle?: string;
+}>) {
   const load = useCallback(() => api.getVideo(id), [id]);
   const { data: video, error, reload } = usePolledData(load, stillRunning);
   const player = useRef<HTMLVideoElement>(null);
   const [playable, setPlayable] = useState(false);
+  const text = TEXT[audience];
 
   const seek = useCallback((seconds: number) => {
     const element = player.current;
@@ -40,7 +77,7 @@ export function VideoDetailView({ id, backHref, uploadHref }: Readonly<{ id: str
 
   const back = (
     <Link href={backHref} className="inline-flex min-h-11 items-center text-brand-dark underline underline-offset-4">
-      ← Mes vidéos
+      {backLabel}
     </Link>
   );
 
@@ -48,16 +85,7 @@ export function VideoDetailView({ id, backHref, uploadHref }: Readonly<{ id: str
     return (
       <section className="space-y-4">
         {back}
-        {error ? (
-          <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md bg-orange-50 p-3 text-sm text-warn-dark">
-            <span>{error}</span>
-            <button type="button" onClick={reload} className="min-h-11 rounded-md border border-warn px-3 font-medium">
-              Réessayer
-            </button>
-          </div>
-        ) : (
-          <LoadingState label="Chargement du résultat…" />
-        )}
+        {error ? <ErrorMessage message={error} onRetry={reload} /> : <LoadingState label="Chargement du résultat…" />}
       </section>
     );
   }
@@ -65,11 +93,14 @@ export function VideoDetailView({ id, backHref, uploadHref }: Readonly<{ id: str
   const analysis = video.analysis;
   const done = video.status === "done" && analysis?.status === "done";
   const failure = analysis?.status === "failed" ? analysis.failure : null;
+  const reps = analysis?.reps ?? [];
+  const feedback = video.feedback ?? [];
 
   return (
     <article className="space-y-6">
       {back}
       <header className="space-y-2">
+        {subtitle && <p className="text-sm font-medium text-brand">{subtitle}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-bold text-brand-dark">{EXERCISE_LABEL[video.exercise]}</h1>
           <StatusBadge status={video.status} />
@@ -80,19 +111,15 @@ export function VideoDetailView({ id, backHref, uploadHref }: Readonly<{ id: str
         </p>
       </header>
 
-      {error && (
-        <p role="alert" className="rounded-md bg-orange-50 p-3 text-sm text-warn-dark">
-          {error}
-        </p>
-      )}
+      {error && <ErrorMessage message={error} />}
 
       {isRunning(video.status) && (
-        <p role="status" className="rounded-lg bg-sky-50 p-4 text-sky-900">
-          {RUNNING_TEXT[video.status]} Cette page se met à jour toute seule.
-        </p>
+        <output className="block rounded-lg bg-sky-50 p-4 text-sky-900">
+          {text[video.status]} Cette page se met à jour toute seule.
+        </output>
       )}
 
-      {failure && <FailureNotice failure={failure} uploadHref={uploadHref} />}
+      {failure && <FailureNotice failure={failure} uploadHref={uploadHref} audience={audience} />}
 
       {video.status === "done" && !analysis && (
         <p className="rounded-lg bg-slate-100 p-4">Le résultat de cette analyse n&apos;est pas disponible.</p>
@@ -100,10 +127,12 @@ export function VideoDetailView({ id, backHref, uploadHref }: Readonly<{ id: str
 
       {done && analysis && (
         <>
-          <section aria-labelledby="summary-title" className="rounded-lg bg-brand-mint p-4">
+          <section aria-labelledby="summary-title" className="space-y-3">
             <h2 id="summary-title" className="text-lg font-semibold text-brand-dark">
               {summaryText(summarize(analysis))}
             </h2>
+            <AnalysisStats analysis={analysis} />
+            <RepDots reps={reps} />
           </section>
 
           <section aria-labelledby="annotated-title" className="space-y-2">
@@ -113,29 +142,33 @@ export function VideoDetailView({ id, backHref, uploadHref }: Readonly<{ id: str
             <AnnotatedVideo key={video.annotated_video_url ?? "none"} url={video.annotated_video_url} ref={player} onAvailable={setPlayable} />
           </section>
 
+          <section aria-labelledby="errors-title" className="space-y-3">
+            <h2 id="errors-title" className="text-lg font-semibold">
+              À corriger
+            </h2>
+            <ErrorSummary reps={reps} feedback={feedback} />
+          </section>
+
           <section aria-labelledby="reps-title" className="space-y-3">
             <h2 id="reps-title" className="text-lg font-semibold">
               Répétition par répétition
             </h2>
-            <RepetitionList
-              exercise={analysis.exercise}
-              reps={analysis.reps ?? []}
-              feedback={video.feedback ?? []}
-              onSeek={playable ? seek : undefined}
-            />
+            <RepetitionList exercise={analysis.exercise} reps={reps} feedback={feedback} onSeek={playable ? seek : undefined} />
           </section>
         </>
       )}
 
       <section aria-labelledby="comments-title" className="space-y-3">
         <h2 id="comments-title" className="text-lg font-semibold">
-          Commentaires de votre kinésithérapeute
+          {text.comments}
         </h2>
-        <CommentList comments={video.comments ?? []} />
+        <CommentList comments={video.comments ?? []} audience={audience} />
       </section>
 
       {analysis?.model_version && (
-        <p className="text-xs text-slate-500">Analyse automatique : modèle {analysis.model_version}. Elle compare votre geste au geste attendu et ne remplace pas l&apos;avis de votre kinésithérapeute.</p>
+        <p className="text-xs text-slate-500">
+          Analyse automatique : modèle {analysis.model_version}. {text.model}
+        </p>
       )}
     </article>
   );

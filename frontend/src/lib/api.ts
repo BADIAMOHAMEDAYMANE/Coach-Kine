@@ -59,6 +59,9 @@ export const api = {
   /** GET /videos/{id} → VideoOut + analyse, feedback, vidéo annotée, commentaires */
   getVideo: (id: string): Promise<VideoDetail> => call((b) => b.getVideo(sessionToken(), id)),
 
+  /** GET /kine/patients (kiné : ses patients uniquement, vérifié par l'API) */
+  listPatients: (): Promise<UserOut[]> => call((b) => b.listPatients(sessionToken())),
+
   /** POST /videos/{id}/comments (kiné, Sprint 2) */
   addComment: (videoId: string, body: CommentIn): Promise<CommentOut> =>
     call((b) => b.addComment(sessionToken(), videoId, body)),

@@ -24,7 +24,7 @@ puis s'élargit (tablette, ordinateur) avec les préfixes `sm:` de Tailwind.
 - Messages : `role="alert"` pour les erreurs, `role="status"` pour les informations (chargement, envoi,
   confirmation) ; barre de progression `role="progressbar"` avec `aria-valuenow`.
 - **Le statut n'est jamais indiqué par la seule couleur** : badges « ◷ En attente », « ↻ Analyse en cours »,
-  « ✓ Terminée », « ! Échec » ; répétitions « ✓ Correcte » / « ⚠ À corriger » (symboles en `aria-hidden`).
+  « ✓ Analyse terminée », « ! Échec » ; répétitions « ✓ Correcte » / « ⚠ À corriger » (symboles en `aria-hidden`).
 - Contrastes AA : texte d'erreur en `warn-dark` (#a8400f) et non `warn` (#eb6834, environ 3:1) ; textes
   secondaires en `slate-600` ; bouton principal blanc sur `brand` (#1b7f79, environ 4,9:1).
 - Focus clavier toujours visible : règle globale `:focus-visible` (contour 2 px `brand`) dans `globals.css`.

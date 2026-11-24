@@ -64,9 +64,9 @@ export function VideoPicker({
             {selected.durationS !== null && <> · {formatDuration(selected.durationS)}</>}
           </p>
           {selected.durationState === "reading" && (
-            <p role="status" className="text-sm text-slate-600">
+            <output className="block text-sm text-slate-600">
               Vérification de la durée…
-            </p>
+            </output>
           )}
           {selected.problems.length > 0 && (
             <div role="alert">
@@ -78,15 +78,15 @@ export function VideoPicker({
             </div>
           )}
           {selected.durationState === "unknown" && selected.problems.length === 0 && (
-            <p role="status" className="text-sm text-amber-900">
+            <output className="block text-sm text-amber-900">
               Cet appareil ne sait pas lire la durée de cette vidéo. Vérifiez qu&apos;elle dure moins de {MAX_VIDEO_SECONDS}{" "}
               secondes : le serveur la contrôlera.
-            </p>
+            </output>
           )}
           {selected.durationState === "ok" && selected.problems.length === 0 && (
-            <p role="status" className="text-sm font-medium text-green-800">
+            <output className="block text-sm font-medium text-green-800">
               ✓ Vidéo prête à être envoyée.
-            </p>
+            </output>
           )}
           {selected.previewUrl && (
             // Aperçu local : la vidéo n'est envoyée qu'au clic sur « Envoyer ». Pas de sous-titres pour une vidéo du patient.

@@ -13,14 +13,18 @@ src/
 │   ├── page.tsx                 « / » → redirection vers /login
 │   ├── login/page.tsx           connexion
 │   ├── patient/                 espace patient (layout.tsx = garde du rôle, comme kine/ et admin/)
-│   ├── kine/                    espace kiné (Sprint 2)
+│   ├── kine/                    espace kiné : page.tsx (vue d'ensemble), patients/[patientId]/page.tsx,
+│   │                            patients/[patientId]/videos/[videoId]/page.tsx ; layout.tsx = garde + KineShell
 │   └── admin/                   espace admin (statistiques agrégées, Sprint 2)
 ├── components/
 │   ├── auth/                    AuthProvider (useAuth), RoleGuard
-│   ├── layout/                  AppHeader, DemoBanner
+│   ├── kine/                    KineShell, KineDataProvider, PatientSidebar, PatientVideosPanel, KineVideoTable,
+│   │                            KineVideoPage, NotFound
+│   ├── layout/                  AppHeader (onglet, rôle, initiales), DemoBanner
 │   ├── upload/                  envoi de vidéo (UploadForm, ExercisePicker, FramingTips, VideoPicker)
-│   ├── video/                   liste et résultat (StatusBadge, VideoList, VideoDetailView, RepetitionList…)
-│   └── ui/                      petits composants communs (LoadingState, ProgressBar)
+│   ├── video/                   liste et résultat, partagés patient / kiné (StatusBadge, VideoList, VideoDetailView,
+│   │                            AnalysisStats, RepDots, ErrorSummary, RepetitionList, FailureNotice, CommentList…)
+│   └── ui/                      petits composants communs (LoadingState, ProgressBar, Avatar, Skeleton, ErrorMessage)
 ├── lib/
 │   ├── config.ts                NEXT_PUBLIC_API_URL, NEXT_PUBLIC_MOCK
 │   ├── api.ts                   client unique de l'API (contrat C2) : seul point d'entrée des pages
@@ -32,8 +36,9 @@ src/
 │   ├── auth.ts                  validation de la connexion, messages, espace de chaque rôle
 │   ├── constants.ts, framing.ts, format.ts, video-checks.ts   envoi de vidéo
 │   ├── results.ts, usePolledData.ts                           résultats et rafraîchissement
+│   ├── kine.ts, seen-videos.ts, video-details.ts              espace kiné : regroupement, nouvelles vidéos, résumés
 │   └── labels.ts                libellés français des valeurs des contrats
-├── mocks/                       copie de contracts/examples (générée par npm run sync, hors Git)
+├── mocks/                       copie de contracts/examples et catalogs.json (data/catalogs, C5), générés par npm run sync, hors Git
 └── types/contracts.ts           types générés depuis contracts/schemas (ne jamais modifier)
 ```
 
@@ -46,7 +51,9 @@ src/
 | `/patient` | patient | ses vidéos (statut, rafraîchissement) |
 | `/patient/upload` | patient | envoi d'une vidéo |
 | `/patient/videos/[id]` | patient | résultat d'une vidéo |
-| `/kine` | kiné | vidéos de ses patients (complet au Sprint 2) |
+| `/kine` | kiné | vue d'ensemble, liste de ses patients, aperçu du patient qui a des nouvelles vidéos |
+| `/kine/patients/[patientId]` | kiné | vidéos d'un patient (tableau ou cartes) avec résumés des résultats |
+| `/kine/patients/[patientId]/videos/[videoId]` | kiné | résultat complet d'une vidéo (lecture seule) |
 | `/admin` | admin | statistiques d'usage agrégées, jamais de vidéo ni de résultat |
 
 ## Flux de données

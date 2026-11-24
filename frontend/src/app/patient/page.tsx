@@ -37,9 +37,9 @@ function PatientVideos() {
       </div>
 
       {sent && (
-        <p role="status" className="rounded-md bg-green-50 p-3 text-sm font-medium text-green-900">
+        <output className="block rounded-md bg-green-50 p-3 text-sm font-medium text-green-900">
           Vidéo envoyée. L&apos;analyse va démarrer : son statut se met à jour tout seul ci-dessous.
-        </p>
+        </output>
       )}
 
       {error && (

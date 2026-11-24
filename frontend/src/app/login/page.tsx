@@ -69,9 +69,9 @@ function LoginForm() {
     <section className="mx-auto max-w-sm">
       <h1 className="mb-6 text-2xl font-bold text-brand-dark">Connexion</h1>
       {expired && !error && (
-        <p role="status" className="mb-4 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+        <output className="block mb-4 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
           Votre session a expiré. Reconnectez-vous.
-        </p>
+        </output>
       )}
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         <div>

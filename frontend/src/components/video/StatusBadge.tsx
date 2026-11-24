@@ -14,7 +14,7 @@ export function StatusBadge({ status }: Readonly<{ status: Status2 }>) {
   const { icon, className } = STYLE[status];
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-medium ring-1 ring-inset ${className}`}
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm font-medium ring-1 ring-inset ${className}`}
     >
       <span aria-hidden="true">{icon}</span>
       {STATUS_LABEL[status]}

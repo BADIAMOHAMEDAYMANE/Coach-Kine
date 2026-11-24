@@ -24,6 +24,34 @@ export function isRunning(status: Status2): status is "pending" | "processing" {
   return RUNNING.has(status);
 }
 
+/** Analyse terminée, réussie ou en échec : le résultat ne changera plus. */
+export function isFinal(status: Status2): status is "done" | "failed" {
+  return status === "done" || status === "failed";
+}
+
+export interface ErrorCount {
+  code: string;
+  /** Message du feedback (catalogue C5 traduit par le backend), ou libellé de repli. */
+  label: string;
+  count: number;
+}
+
+/**
+ * Erreurs d'une analyse regroupées par code, avec leur nombre de répétitions : « Le squat n'est pas assez
+ * profond. (3) ». Les plus fréquentes d'abord. Le libellé vient de `feedback`, jamais d'une copie du catalogue.
+ */
+export function errorSummary(reps: readonly Pick<Repetition, "errors">[], feedback: readonly Feedback[]): ErrorCount[] {
+  const counts = new Map<string, number>();
+  for (const rep of reps) for (const code of rep.errors ?? []) counts.set(code, (counts.get(code) ?? 0) + 1);
+  return [...counts]
+    .map(([code, count]) => ({
+      code,
+      count,
+      label: feedback.find((f) => f.code === code)?.message_fr ?? `Erreur détectée (${code})`,
+    }))
+    .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
+}
+
 /** Vrai si au moins une vidéo attend ou est en cours d'analyse : il faut rafraîchir. */
 export function needsPolling(videos: readonly Pick<VideoOut, "status">[] | null): boolean {
   return videos?.some((v) => isRunning(v.status)) ?? false;
@@ -92,6 +120,15 @@ export const FAILURE_MESSAGE: Record<FailureCode, { title: string; advice: strin
   },
 };
 
+/** Raison courte d'un échec, pour le kiné (tableaux, en-tête du détail). */
+export const FAILURE_SHORT: Record<FailureCode, string> = {
+  NO_PERSON_DETECTED: "Aucune personne détectée",
+  LOW_VISIBILITY: "Corps pas assez visible",
+  VIDEO_TOO_LONG: "Vidéo de plus de 60 s",
+  UNSUPPORTED_FORMAT: "Vidéo illisible",
+  INTERNAL_ERROR: "Erreur technique de l'analyse",
+};
+
 /** Ce que mesure `key_angle_deg` selon l'exercice (journaux M2 et M3 : genou au plus bas, bras au plus haut). */
 export const KEY_ANGLE_LABEL: Record<Exercise, string> = {
   squat: "Angle du genou au plus bas",
@@ -105,5 +142,7 @@ export const KEY_ANGLE_LABEL: Record<Exercise, string> = {
 export function resolveMediaUrl(url: string | null | undefined, apiUrl: string = API_URL): string | null {
   if (!url) return null;
   if (/^https?:\/\//i.test(url)) return url;
-  return apiUrl ? `${apiUrl}${url.startsWith("/") ? "" : "/"}${url}` : null;
+  if (!apiUrl) return null;
+  const path = url.startsWith("/") ? url : `/${url}`;
+  return `${apiUrl}${path}`;
 }
