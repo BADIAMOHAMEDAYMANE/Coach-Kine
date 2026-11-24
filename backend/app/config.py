@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 STORAGE_BACKENDS = ("local", "supabase")
+# stub : ai/stub.py, exemple officiel du contrat C4 (jusqu'au Sprint 3) ; local : vraie IA (ai/core/analyze.py)
+AI_MODES = ("stub", "local")
 MIN_JWT_SECRET_LENGTH = 32  # longueur minimale recommandée pour HS256 (RFC 7518, § 3.2)
 _TRUE = ("1", "true", "yes", "on")
 _FALSE = ("", "0", "false", "no", "off")
@@ -31,6 +33,7 @@ class Settings:
     jwt_expire_minutes: int = 120
     allowed_origins: tuple[str, ...] = ()
     demo_mode: bool = False
+    ai_mode: str = "stub"
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -47,6 +50,10 @@ class Settings:
         if storage_backend not in STORAGE_BACKENDS:
             raise ConfigError(f"STORAGE_BACKEND doit valoir {' ou '.join(STORAGE_BACKENDS)}, pas {storage_backend!r}")
 
+        ai_mode = read("AI_MODE", "stub").lower()
+        if ai_mode not in AI_MODES:
+            raise ConfigError(f"AI_MODE doit valoir {' ou '.join(AI_MODES)}, pas {ai_mode!r}")
+
         settings = cls(
             database_url=database_url,
             storage_backend=storage_backend,
@@ -58,6 +65,7 @@ class Settings:
             jwt_expire_minutes=_positive_int(read("JWT_EXPIRE_MINUTES", "120"), "JWT_EXPIRE_MINUTES"),
             allowed_origins=_origins(read("ALLOWED_ORIGINS")),
             demo_mode=_boolean(read("DEMO_MODE"), "DEMO_MODE"),
+            ai_mode=ai_mode,
         )
         if storage_backend == "supabase" and not (settings.supabase_url and settings.supabase_service_key):
             raise ConfigError("STORAGE_BACKEND=supabase exige SUPABASE_URL et SUPABASE_SERVICE_KEY")

@@ -78,3 +78,14 @@ def test_invalid_api_settings_are_rejected(name, value):
 def test_api_requires_a_long_jwt_secret(secret):
     with pytest.raises(ConfigError, match="JWT_SECRET"):
         Settings.from_env({"DATABASE_URL": DB, "JWT_SECRET": secret}).check_for_api()
+
+
+# ---------------------------------------------------------------- IA choisie par AI_MODE (M4.9)
+def test_ai_mode_defaults_to_stub():
+    assert Settings.from_env({"DATABASE_URL": DB}).ai_mode == "stub"
+    assert Settings.from_env({"DATABASE_URL": DB, "AI_MODE": " Local "}).ai_mode == "local"
+
+
+def test_unknown_ai_mode_is_rejected():
+    with pytest.raises(ConfigError, match="AI_MODE"):
+        Settings.from_env({"DATABASE_URL": DB, "AI_MODE": "cloud"})

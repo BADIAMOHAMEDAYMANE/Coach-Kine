@@ -22,6 +22,7 @@ Au démarrage, les tables absentes sont créées (contrat C3) et, si `DEMO_MODE=
 | `JWT_EXPIRE_MINUTES` | Durée de validité d'un jeton (120 par défaut). |
 | `ALLOWED_ORIGINS` | Adresses du frontend autorisées (CORS), séparées par des virgules : `http://localhost:3000` en local, l'adresse Vercel en ligne. |
 | `DEMO_MODE` | `1` : ajoute au démarrage les comptes, liens et programmes de `contracts/examples/seed.json` (C7), sans jamais modifier l'existant. |
+| `AI_MODE` | IA qui analyse les vidéos : `stub` (par défaut, `ai/stub.py`, exemple officiel du contrat C4) ou `local` (vraie IA, `ai/core/analyze.py`, Sprint 3). |
 | `STORAGE_BACKEND`, `STORAGE_DIR` | Stockage des vidéos (`local` : dossier `STORAGE_DIR`). |
 
 ## Routes disponibles (Sprint 1)
@@ -33,10 +34,26 @@ Au démarrage, les tables absentes sont créées (contrat C3) et, si `DEMO_MODE=
 | `GET /me` | connecté | `UserOut` |
 | `GET /kine/patients` | kiné | `list[UserOut]` : ses patients |
 | `POST /kine/patients` | kiné | `UserOut` (201) : rattache le patient, crée son compte s'il n'existe pas |
-| `POST /videos` | patient | `VideoOut` (201) : multipart, champs `file` (MP4 / MOV, ≤ 60 s, ≤ 50 Mo) et `exercise` |
+| `POST /videos` | patient | `VideoOut` (201, statut `pending`) : multipart, champs `file` (MP4 / MOV, ≤ 60 s, ≤ 50 Mo) et `exercise` ; l'analyse démarre juste après la réponse |
 | `GET /videos` | patient, kiné | `list[VideoOut]` : patient → les siennes ; kiné → celles de ses patients ; plus récentes d'abord |
 
-Limites connues : une vidéo reste `pending` (l'analyse en tâche de fond arrive au Sprint 2) ; un patient créé par
+**Analyse en tâche de fond (M4.9)** : statut de la vidéo, à suivre avec `GET /videos` (le frontend l'interroge
+toutes les quelques secondes tant qu'il voit `pending` ou `processing`) :
+
+```
+pending ──► processing ──► done      résultat de l'IA enregistré (analyses.result_json)
+ (envoi)    (IA en cours)  └─► failed  échec annoncé par l'IA (NO_PERSON_DETECTED…) ou INTERNAL_ERROR
+```
+
+- Une vidéo ne reste jamais bloquée : IA qui plante, résultat invalide ou fichier introuvable → `failed` (`INTERNAL_ERROR`).
+- Un seul processus uvicorn : au démarrage, les analyses restées `pending` ou `processing` (serveur arrêté pendant
+  l'analyse) sont déclarées `failed` (« Analyse interrompue… : renvoyer la vidéo »).
+- Le backend trouve seul le dossier `ai/`, à la racine du dépôt à côté de `backend/`. Si l'IA ne se charge pas
+  (dossier absent, MediaPipe manquant en mode `local`), l'API reste en ligne et chaque analyse échoue (`INTERNAL_ERROR`).
+- **Docker (M1)** : l'image doit copier `ai/` à côté de `backend/` (`COPY ai/ ai/` dans `infra/backend.Dockerfile`) ;
+  en mode `local`, elle doit aussi installer les dépendances de `ai/requirements.txt`.
+
+Limites connues : le résultat n'est pas encore lisible par l'API (`GET /videos/{id}` à venir) ; un patient créé par
 `POST /kine/patients` n'a pas encore de mot de passe et ne peut pas se connecter (point ouvert du contrat C2 avec M5).
 
 **Erreurs** : toujours au format `ApiError` `{"code": "…", "detail": "…"}` (texte en français, affichable tel quel).
@@ -70,13 +87,13 @@ backend/
 │   ├── seed.py          chargement de seed.json en mode démo
 │   ├── routers/         auth (login, me), kine, videos
 │   └── services/
+│       ├── analysis.py  analyse en tâche de fond (AI_MODE), statuts pending → processing → done | failed
 │       ├── storage.py   interface de stockage des vidéos (local, Supabase Storage)
 │       └── video_check.py  contrôle de l'envoi : format, taille, durée lue dans l'en-tête MP4 / MOV
 └── tests/               dont les tests d'autorisation (un patient ne voit que ses vidéos, l'admin aucune)
 ```
 
-À venir : `services/analysis.py` (tâche de fond ; `AI_MODE=stub` → `ai.stub`, `AI_MODE=local` → `ai.core.analyze`),
-`services/catalog.py` (messages du catalogue C5), routes `/videos/{id}`, programmes, commentaires et admin.
+À venir : `services/catalog.py` (messages du catalogue C5), routes `/videos/{id}`, programmes, commentaires et admin.
 
 Les schémas de requête et de réponse viennent de `coach_contracts.api` : ne pas les redéfinir ici.
 

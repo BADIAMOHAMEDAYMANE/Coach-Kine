@@ -1,10 +1,11 @@
-"""Application FastAPI du backend (contrat C2), tâches M4.3 et M4.7.
+"""Application FastAPI du backend (contrat C2), tâches M4.3, M4.7 et M4.9.
 
 Lancement depuis backend/ (adresse attendue par le frontend : http://localhost:8000) :
     uvicorn app.main:create_app --factory --reload --port 8000 --env-file ../.env
 
 Au démarrage : configuration lue dans l'environnement, tables créées si absentes (contrat C3),
-comptes de démo chargés si DEMO_MODE=1 (contrat C7). Toutes les erreurs suivent le format ApiError.
+comptes de démo chargés si DEMO_MODE=1 (contrat C7), IA choisie par AI_MODE (contrat C4), analyses
+interrompues par un redémarrage déclarées échouées. Toutes les erreurs suivent le format ApiError.
 """
 
 import logging
@@ -19,18 +20,24 @@ from app.config import Settings
 from app.db import create_db_engine
 from app.errors import install_error_handlers
 from app.models import create_tables
-from app.repository import Repository
+from app.repository import Repository, repository_scope
 from app.routers import auth, kine, videos
 from app.seed import load_demo_seed
+from app.services.analysis import AnalysisRunner, load_analyzer, unavailable_analyzer
 from app.services.storage import get_storage
+from coach_contracts.analysis import Analyzer
 from coach_contracts.api import ApiError
 from coach_contracts.conventions import SCHEMA_VERSION
 
 logger = logging.getLogger(__name__)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    """Construit l'application ; settings=None : configuration lue dans les variables d'environnement."""
+def create_app(settings: Settings | None = None, analyzer: Analyzer | None = None) -> FastAPI:
+    """Construit l'application.
+
+    settings=None : configuration lue dans les variables d'environnement ;
+    analyzer=None : IA choisie par AI_MODE (les tests passent leur propre fonction analyze).
+    """
     settings = settings or Settings.from_env()
     settings.check_for_api()
 
@@ -44,6 +51,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             with app.state.sessionmaker() as session:
                 added = load_demo_seed(Repository(session))
             logger.info("Mode démo : %d compte(s) de démonstration ajouté(s)", added)
+        app.state.analysis = AnalysisRunner(
+            repository_scope(app.state.sessionmaker), app.state.storage, analyzer or _load_analyzer(settings)
+        )
+        interrupted = app.state.analysis.fail_interrupted()
+        if interrupted:
+            logger.warning("%d analyse(s) interrompue(s) par le redémarrage, déclarée(s) échouée(s)", interrupted)
         try:
             yield
         finally:
@@ -81,3 +94,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(kine.router)
     app.include_router(videos.router)
     return app
+
+
+def _load_analyzer(settings: Settings) -> Analyzer:
+    try:
+        return load_analyzer(settings.ai_mode)
+    except ImportError as exc:
+        # L'API reste en ligne (connexion, listes…) ; chaque analyse échoue avec INTERNAL_ERROR
+        logger.error("IA indisponible (AI_MODE=%s) : %s ; les analyses échoueront", settings.ai_mode, exc)
+        return unavailable_analyzer(str(exc))

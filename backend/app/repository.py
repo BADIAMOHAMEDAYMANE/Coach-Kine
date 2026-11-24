@@ -7,17 +7,19 @@ pas obtenir les vidéos d'un autre, même par erreur dans une route.
 """
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import get_session
-from app.models import PatientLink, Program, UsageEvent, UsageEventType, User, Video
+from app.models import Analysis, PatientLink, Program, UsageEvent, UsageEventType, User, Video
+from coach_contracts.analysis import AnalysisResult
 from coach_contracts.api import ProgramItem
-from coach_contracts.conventions import Exercise, Role
+from coach_contracts.conventions import Exercise, Role, Status
 
 
 class Repository:
@@ -109,6 +111,54 @@ class Repository:
         )
         return list(self.session.scalars(query))
 
+    # ------------------------------------------------------------ Analyses (tâche de fond, M4.9)
+    def get_video(self, video_id: uuid.UUID) -> Video | None:
+        return self.session.get(Video, video_id)
+
+    def claim_for_analysis(self, video_id: uuid.UUID) -> Video | None:
+        """Passe la vidéo de « pending » à « processing » ; None si elle n'est plus en attente.
+
+        Une seule requête UPDATE conditionnelle : une vidéo n'est jamais analysée deux fois.
+        """
+        claimed = self.session.execute(
+            update(Video)
+            .where(Video.id == video_id, Video.status == Status.PENDING)
+            .values(status=Status.PROCESSING)
+            .execution_options(synchronize_session=False)
+        )
+        if claimed.rowcount != 1:
+            return None
+        video = self.get_video(video_id)
+        self.session.refresh(video)
+        return video
+
+    def save_analysis(self, video_id: uuid.UUID, result: AnalysisResult) -> Video | None:
+        """Enregistre le résultat (C4) et le statut final, done ou failed ; None si la vidéo a été supprimée."""
+        video = self.get_video(video_id)
+        if video is None:
+            return None
+        if video.analysis is None:
+            video.analysis = Analysis(result=result)
+        else:
+            video.analysis.result = result
+        video.status = Status.DONE if result.status == Status.DONE else Status.FAILED
+        if video.status == Status.DONE:
+            # Minutes analysées (statistiques admin) : durée mesurée à l'envoi, à défaut celle du résultat
+            seconds = video.duration_s if video.duration_s is not None else result.duration_s
+            self.add_event(
+                UsageEventType.ANALYSIS_DONE,
+                user_id=video.patient_id,
+                kine_id=self.kine_of(video.patient_id),
+                value=seconds,
+            )
+        self.session.flush()
+        return video
+
+    def unfinished_videos(self) -> list[Video]:
+        """Vidéos dont l'analyse n'est pas terminée (en attente ou en cours)."""
+        query = select(Video).where(Video.status.in_([Status.PENDING, Status.PROCESSING]))
+        return list(self.session.scalars(query))
+
     # ------------------------------------------------------------ Statistiques d'usage
     def add_event(
         self,
@@ -131,3 +181,15 @@ def get_repository(session: Annotated[Session, Depends(get_session)]) -> Reposit
 
 
 RepositoryDep = Annotated[Repository, Depends(get_repository)]
+
+# Ouvre une couche d'accès hors requête (tâche de fond, démarrage) : with scope() as repo: …
+RepositoryScope = Callable[[], AbstractContextManager[Repository]]
+
+
+def repository_scope(sessions: sessionmaker[Session]) -> RepositoryScope:
+    @contextmanager
+    def scope() -> Iterator[Repository]:
+        with sessions() as session:
+            yield Repository(session)
+
+    return scope
