@@ -11,12 +11,14 @@ import { Skeleton, SkeletonList } from "../ui/Skeleton";
 import { KineVideoTable } from "./KineVideoTable";
 import { useKineData } from "./KineDataProvider";
 import { NotFound } from "./NotFound";
+import { ProgramEditor } from "./ProgramEditor";
+import { SessionCommentCard } from "./SessionCommentCard";
 
 /**
  * Fiche d'un patient pour le kiné : nom, résumé et carte « Vidéos du patient ».
  * - `page` (/kine/patients/[id]) : les vidéos affichées sont ensuite marquées comme vues ;
  * - `preview` (/kine sur ordinateur) : aperçu du patient choisi automatiquement, rien n'est marqué.
- * La place sous le tableau est laissée aux commentaires et au programme (tâche M5.10).
+ * En mode `page`, sous le tableau : commentaire d'une séance et programme du patient (M5.10).
  */
 export function PatientVideosPanel({ patientId, mode }: Readonly<{ patientId: string; mode: "page" | "preview" }>) {
   const { patients, videos, seen, markSeen } = useKineData();
@@ -90,6 +92,9 @@ export function PatientVideosPanel({ patientId, mode }: Readonly<{ patientId: st
           </p>
         )}
       </section>
+
+      {mode === "page" && own && own.length > 0 && <SessionCommentCard patientId={patient.id} videos={own} />}
+      {mode === "page" && <ProgramEditor patientId={patient.id} />}
     </section>
   );
 }

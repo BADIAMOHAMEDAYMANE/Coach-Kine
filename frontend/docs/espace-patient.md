@@ -4,8 +4,8 @@ Routes réservées au rôle `patient` (garde : `app/patient/layout.tsx`).
 
 | Route | Contenu |
 |---|---|
-| `/patient` | liste de mes vidéos, bouton « Envoyer une vidéo » |
-| `/patient/upload` | envoi d'une vidéo |
+| `/patient` | « Mon programme », liste de mes vidéos, bouton « Envoyer une vidéo » |
+| `/patient/upload` | envoi d'une vidéo (`?exercise=squat` ou `arm_abduction` présélectionne l'exercice) |
 | `/patient/videos/[id]` | résultat d'une vidéo |
 
 ## Envoi d'une vidéo (`/patient/upload`, M5.6)
@@ -63,6 +63,16 @@ elle passe « Analyse en cours » après 6 s, puis « Analyse terminée » aprè
 
 Bouton désactivé au départ ; extension refusée ; fichier de 51 Mo refusé ; vidéo de 75 s refusée ;
 désactivé sans consentement ; activé avec ; barre de progression ; confirmation ; vidéo « En attente » dans la liste.
+
+## Mon programme (`/patient`, M5.10)
+
+Carte [`MyProgram`](../src/components/patient/MyProgram.tsx), au-dessus de la liste : `GET /me/program`, en
+lecture seule. Pour chaque exercice : « 3 séries × 10 répétitions, 3 fois par semaine », consignes du kiné, lien
+« Filmer cet exercice » (page d'envoi avec l'exercice présélectionné, modifiable) ; date « Mis à jour le … ».
+`NOT_FOUND` ou liste vide : « Votre kinésithérapeute n'a pas encore prescrit d'exercice. » (pas une erreur). Le
+programme enregistré par le kiné apparaît au chargement suivant de la page (pas de rafraîchissement automatique :
+un programme change rarement). Captures : [ordinateur](captures/patient-programme-ordinateur.png),
+[téléphone](captures/patient-programme-telephone.png).
 
 ## Liste des vidéos (`/patient`, M5.7)
 

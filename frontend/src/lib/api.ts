@@ -7,19 +7,21 @@ import type {
   CommentOut,
   Exercise,
   LoginRequest,
+  Program,
+  ProgramItem,
   TokenResponse,
   UsageStats,
   UserOut,
   VideoDetail,
   VideoOut,
 } from "@/types/contracts";
-import type { ApiBackend, UploadOptions } from "./api-backend";
+import type { ApiBackend, PatientProgram, UploadOptions } from "./api-backend";
 import { ApiRequestError, handleUnauthorized } from "./api-error";
 import { httpApi } from "./api-http";
 import { readSession } from "./session";
 
 export { ApiRequestError, CLIENT_ERROR, setUnauthorizedHandler } from "./api-error";
-export type { UploadOptions } from "./api-backend";
+export type { PatientProgram, UploadOptions } from "./api-backend";
 
 function backend(): Promise<ApiBackend> {
   // Variable lue ici et non via MOCK (config.ts) : Next.js la remplace par sa valeur au build, le test devient
@@ -62,9 +64,24 @@ export const api = {
   /** GET /kine/patients (kiné : ses patients uniquement, vérifié par l'API) */
   listPatients: (): Promise<UserOut[]> => call((b) => b.listPatients(sessionToken())),
 
-  /** POST /videos/{id}/comments (kiné, Sprint 2) */
+  /** POST /videos/{id}/comments (kiné : vidéos de ses patients uniquement, vérifié par l'API) → CommentOut */
   addComment: (videoId: string, body: CommentIn): Promise<CommentOut> =>
     call((b) => b.addComment(sessionToken(), videoId, body)),
+
+  /** GET /me/program (patient) → Program ; NOT_FOUND s'il n'a pas encore de programme */
+  getMyProgram: (): Promise<Program> => call((b) => b.getMyProgram(sessionToken())),
+
+  /** PUT /kine/patients/{id}/program (kiné) : remplace tout le programme → Program */
+  updatePatientProgram: (patientId: string, items: ProgramItem[]): Promise<Program> =>
+    call((b) => b.updatePatientProgram(sessionToken(), patientId, items)),
+
+  /**
+   * Programme actuel d'un patient, pour le kiné. Aucune route dans C2 v1.0 : mock = programme du mock ; réel =
+   * dernier programme enregistré dans cet onglet, sinon `unknown`. Seule fonction à changer quand M4 ajoutera
+   * GET /kine/patients/{id}/program.
+   */
+  getPatientProgram: (patientId: string): Promise<PatientProgram> =>
+    call((b) => b.getPatientProgram(sessionToken(), patientId)),
 
   /** GET /admin/usage (admin : statistiques agrégées uniquement) */
   getUsage: (): Promise<UsageStats> => call((b) => b.getUsage(sessionToken())),

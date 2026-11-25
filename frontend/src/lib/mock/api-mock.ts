@@ -1,11 +1,22 @@
 // Implémentation « mock » du client (NEXT_PUBLIC_MOCK=1) : même interface que la vraie API, sans backend.
 // Chargée à la demande par api.ts (import dynamique) : en mode réel, ce code et les mots de passe de démo
 // ne sont jamais téléchargés par le navigateur.
-import type { CommentOut, SeedUser, UserOut, VideoDetail, VideoOut } from "@/types/contracts";
+import type { CommentOut, Program, SeedUser, UserOut, VideoDetail, VideoOut } from "@/types/contracts";
 import type { ApiBackend, Token } from "../api-backend";
 import { ApiRequestError, CLIENT_ERROR } from "../api-error";
-import { doneTemplate, mockVideos, seed, usageStats } from "./data";
-import { addUpload, listUploads, type MockUpload } from "./uploads";
+import { commentLength } from "../comments";
+import { COMMENT_LIMITS } from "../contract-limits";
+import { programItemProblem } from "../program";
+import { doneTemplate, mockVideos, seed, seedProgram, usageStats } from "./data";
+import {
+  addComment,
+  addUpload,
+  listAddedComments,
+  listSavedPrograms,
+  listUploads,
+  type MockUpload,
+  saveProgram,
+} from "./state";
 
 /** Réglages du mock ; les tests mettent les délais à 0. */
 export const mockSettings = {
@@ -58,9 +69,15 @@ function patientsOf(kineId: string): SeedUser[] {
   return seed.users.filter((u) => ids.has(u.id)).sort((a, b) => a.full_name.localeCompare(b.full_name, "fr"));
 }
 
+/** Commentaires des exemples suivis de ceux ajoutés par le kiné dans l'onglet. */
+function withAddedComments(video: VideoDetail): VideoDetail {
+  const added = listAddedComments().filter((c) => c.video_id === video.id);
+  return added.length > 0 ? { ...video, comments: [...(video.comments ?? []), ...added] } : video;
+}
+
 /** Vidéos visibles par l'utilisateur, comme le filtre par rôle de GET /videos (M4.6). */
 function visibleVideos(user: SeedUser): VideoDetail[] {
-  const all = [...listUploads().map(uploadedDetail), ...mockVideos];
+  const all = [...listUploads().map(uploadedDetail), ...mockVideos].map(withAddedComments);
   if (user.role === "patient") return all.filter((v) => v.patient_id === user.id);
   if (user.role === "kine") {
     const patients = new Set(patientsOf(user.id).map((p) => p.id));
@@ -68,6 +85,27 @@ function visibleVideos(user: SeedUser): VideoDetail[] {
   }
   throw new ApiRequestError("FORBIDDEN", "L'administrateur n'a pas accès aux vidéos", 403);
 }
+
+/** Kiné connecté, sinon 403 comme les routes /kine/* et POST /videos/{id}/comments. */
+function requireKine(token: Token, detail: string): SeedUser {
+  const user = authenticate(token);
+  if (user.role !== "kine") throw new ApiRequestError("FORBIDDEN", detail, 403);
+  return user;
+}
+
+/** Patient du kiné, sinon 404 : l'API ne révèle pas l'existence des patients des autres kinés. */
+function ownPatient(kine: SeedUser, patientId: string): SeedUser {
+  const patient = patientsOf(kine.id).find((p) => p.id === patientId);
+  if (!patient) throw new ApiRequestError("NOT_FOUND", "Patient introuvable", 404);
+  return patient;
+}
+
+/** Programme actuel : dernier enregistré dans l'onglet, sinon celui de seed.json. */
+function currentProgram(patientId: string): Program | null {
+  return listSavedPrograms().find((p) => p.patient_id === patientId) ?? seedProgram(patientId);
+}
+
+const validationError = (detail: string) => new ApiRequestError("VALIDATION_ERROR", detail, 422);
 
 function summary(video: VideoDetail): VideoOut {
   const { id, patient_id, exercise, status, uploaded_at, duration_s } = video;
@@ -99,8 +137,7 @@ export const mockApi: ApiBackend = {
   },
 
   async listPatients(token) {
-    const user = authenticate(token);
-    if (user.role !== "kine") throw new ApiRequestError("FORBIDDEN", "Réservé au kinésithérapeute", 403);
+    const user = requireKine(token, "Réservé au kinésithérapeute");
     return respond(patientsOf(user.id).map(toUserOut));
   },
 
@@ -133,9 +170,12 @@ export const mockApi: ApiBackend = {
     return summary(uploadedDetail(upload));
   },
 
+  // Ordre des contrôles de FastAPI : session (401), rôle (403), corps de la requête (422), puis ressource (404).
   async addComment(token, videoId, body) {
-    const user = authenticate(token);
-    if (user.role !== "kine") throw new ApiRequestError("FORBIDDEN", "Seul le kiné commente", 403);
+    const user = requireKine(token, "Seul le kiné commente");
+    const length = typeof body.text === "string" ? commentLength(body.text) : -1;
+    if (length < COMMENT_LIMITS.min || length > COMMENT_LIMITS.max)
+      throw validationError(`text : de ${COMMENT_LIMITS.min} à ${COMMENT_LIMITS.max} caractères`);
     if (!visibleVideos(user).some((v) => v.id === videoId)) throw new ApiRequestError("NOT_FOUND", "Vidéo introuvable", 404);
     const comment: CommentOut = {
       id: newId(),
@@ -144,7 +184,39 @@ export const mockApi: ApiBackend = {
       text: body.text,
       created_at: new Date(mockSettings.now()).toISOString(),
     };
-    return respond(comment); // non conservé : commentaires complets au Sprint 2
+    addComment(comment);
+    return respond(comment);
+  },
+
+  async getMyProgram(token) {
+    const user = authenticate(token);
+    if (user.role !== "patient") throw new ApiRequestError("FORBIDDEN", "Réservé au patient", 403);
+    const program = currentProgram(user.id);
+    if (!program) throw new ApiRequestError("NOT_FOUND", "Aucun programme", 404);
+    return respond(program);
+  },
+
+  async updatePatientProgram(token, patientId, items) {
+    const kine = requireKine(token, "Seul le kiné modifie un programme");
+    if (!Array.isArray(items)) throw validationError("liste de ProgramItem attendue");
+    const problem = items.map(programItemProblem).find((p) => p !== null);
+    if (problem) throw validationError(problem);
+    ownPatient(kine, patientId);
+    const program: Program = {
+      patient_id: patientId,
+      items: items.map((item) => ({ ...item, instructions: item.instructions ?? "" })),
+      updated_at: new Date(mockSettings.now()).toISOString(),
+    };
+    saveProgram(program);
+    return respond(program);
+  },
+
+  // Pas de route dans C2 v1.0 : le mock répond comme le ferait GET /kine/patients/{id}/program (proposition à M4).
+  async getPatientProgram(token, patientId) {
+    const kine = requireKine(token, "Réservé au kinésithérapeute");
+    ownPatient(kine, patientId);
+    const program = currentProgram(patientId);
+    return respond(program ? { kind: "program" as const, program } : { kind: "none" as const });
   },
 
   async getUsage(token) {

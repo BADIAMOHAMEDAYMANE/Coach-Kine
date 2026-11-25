@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { isFinal } from "@/lib/results";
+import { useAuth } from "../auth/AuthProvider";
 import { Skeleton } from "../ui/Skeleton";
 import { VideoDetailView } from "../video/VideoDetailView";
 import { useKineData } from "./KineDataProvider";
@@ -9,11 +10,13 @@ import { NotFound } from "./NotFound";
 
 /**
  * Résultat d'une vidéo pour le kiné : même vue que le patient (VideoDetailView), textes adressés au kiné, nom du
- * patient et retour à sa fiche. Le patient doit être dans la liste du kiné et la vidéo lui appartenir ; sinon,
- * page « introuvable » (l'API refuse de toute façon : FORBIDDEN ou NOT_FOUND).
+ * patient et retour à sa fiche, formulaire de commentaire (M5.10). Le patient doit être dans la liste du kiné et la
+ * vidéo lui appartenir ; sinon, page « introuvable » (l'API refuse de toute façon : FORBIDDEN ou NOT_FOUND).
  */
 export function KineVideoPage({ patientId, videoId }: Readonly<{ patientId: string; videoId: string }>) {
   const { patients, videos, markSeen } = useKineData();
+  const { session } = useAuth();
+  const viewer = session ? { id: session.user.id, name: session.user.full_name } : undefined;
   const patient = patients.data?.find((p) => p.id === patientId);
   const listed = videos.data?.find((v) => v.id === videoId);
   const belongs = listed?.patient_id === patientId;
@@ -41,6 +44,8 @@ export function KineVideoPage({ patientId, videoId }: Readonly<{ patientId: stri
       backLabel={`← ${patient.full_name}`}
       subtitle={`Patient : ${patient.full_name}`}
       audience="kine"
+      canComment
+      viewer={viewer}
     />
   );
 }

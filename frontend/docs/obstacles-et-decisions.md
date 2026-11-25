@@ -160,6 +160,56 @@ conteneur `overflow-x-auto` par sécurité.
 **Solution :** remplacement dans tout le frontend (8 endroits, même rôle pour les lecteurs d'écran) ; ternaire
 imbriqué de `resolveMediaUrl` (S3358) réécrit au passage.
 
+### 22. Le kiné ne peut pas lire le programme actuel d'un patient (M5.10)
+
+**Cause :** C2 v1.0 n'a que `PUT /kine/patients/{id}/program` côté kiné (et `GET /me/program` pour le patient).
+Le formulaire « Programme » ne peut donc pas montrer ce qui est en place, et un `PUT` remplace tout le programme.
+**Solution, sans inventer de route :** une seule fonction du client, `api.getPatientProgram(patientId)`, renvoie
+`{ kind: "program" | "none" | "unknown" }` :
+- **mock** : programme courant du mock (`seed.json`, puis ceux enregistrés dans l'onglet), comme le ferait une
+  future route ;
+- **réel** : dernier `Program` renvoyé par un `PUT` dans cet onglet et cette session (mémoire seulement), sinon
+  `unknown` : formulaire vide et avertissement « Le programme actuel du patient ne peut pas être affiché ;
+  l'enregistrement remplacera son programme. »
+Le jour où la route existe, seule `getPatientProgram` de `lib/api-http.ts` change (`NOT_FOUND` → `none`).
+
+**Proposition à M4 (PR « contrat », C2 v1.1, ajout compatible) :**
+
+> **C2 v1.1 — lecture du programme d'un patient par son kiné.** Ajout de la route
+> `GET /kine/patients/{id}/program` → `Program` (rôle kiné ; patient rattaché au kiné connecté, sinon `NOT_FOUND`
+> comme les autres routes du kiné ; `NOT_FOUND` aussi si le patient n'a pas encore de programme). Aucun modèle
+> nouveau ni modifié : réponse identique à `GET /me/program`. Motif : le kiné doit voir le programme qu'il
+> modifie (M5.10) ; aujourd'hui un `PUT` écrase un programme qu'il ne peut pas relire. Consommateur : M5.
+> Historique C2 : « 1.1 — ajout de `GET /kine/patients/{id}/program` ».
+
+### 23. Une ligne au plus par exercice dans le programme (M5.10)
+
+**Cause :** le contrat accepte plusieurs `ProgramItem` du même exercice ; « Squat 3 × 10 » et « Squat 4 × 8 »
+en même temps seraient ambigus pour le patient.
+**Décision :** le formulaire propose une ligne par exercice (`squat`, `arm_abduction`) : « + Ajouter » n'apparaît
+que pour un exercice absent. Le mock, lui, accepte les doublons comme l'API (règle du contrat, pas de l'interface).
+La liste vide est permise par le contrat (`items` sans minimum) : on peut tout retirer ; un message prévient que le
+patient n'aura plus d'exercice.
+
+### 24. Pas de modification ni de suppression d'un commentaire (M5.10)
+
+**Cause :** C2 n'a que `POST /videos/{id}/comments`.
+**Décision :** aucun bouton « Modifier » ou « Supprimer » ; le texte est vérifié avant l'envoi (obligatoire,
+espaces seuls refusés, 2000 caractères au plus comptés comme l'API, en caractères Unicode). Le commentaire est
+permis quel que soit le statut de la vidéo (le contrat ne l'interdit pas) : sur une vidéo en cours, une simple
+mention le signale. Si l'équipe le demande, une route `DELETE /videos/{id}/comments/{comment_id}` serait à
+ajouter dans C2.
+
+### 25. Routes M4.11 pas encore livrées ; « Mon programme » absent de l'espace patient (M5.10)
+
+**Cause :** le backend a les tables `comments` et `programs` mais pas encore les routes (M4.11) : en mode réel,
+`POST /videos/{id}/comments`, `PUT /kine/patients/{id}/program` et `GET /me/program` répondent `NOT_FOUND`.
+Par ailleurs, la carte « Mon programme » du patient n'existait pas (reportée en M5.3–M5.8).
+**Solution :** le mode mock sert de référence (mêmes règles et erreurs : 401, 403, 422, 404, dans l'ordre de
+FastAPI) ; carte « Mon programme » ajoutée sur `/patient` (`GET /me/program`, `NOT_FOUND` affiché comme « pas
+encore d'exercice »), avec un lien « Filmer cet exercice » qui présélectionne l'exercice à l'envoi. À vérifier
+sur l'API réelle en M5.11 : code renvoyé quand le patient n'a pas de programme (supposé `NOT_FOUND`).
+
 ## Décisions
 
 | Sujet | Décision | Pourquoi |
@@ -180,8 +230,20 @@ imbriqué de `resolveMediaUrl` (S3358) réécrit au passage.
 | Nouvelles vidéos | Identifiants vus dans le `localStorage`, par kiné et par patient | L'API n'a pas l'information ; la date d'envoi ne suffit pas (analyse terminée après la visite) |
 | Feedback du mock | Construit depuis les catalogues C5 convertis par `sync-contracts.mjs` | Une seule source pour les messages ; aucun texte recopié à la main |
 | Largeur du contenu | `max-w-6xl` pour l'en-tête et le kiné, `max-w-4xl` gardé pour patient et admin | Le tableau du kiné a besoin de place ; les autres pages restent lisibles |
+| Bornes de saisie (programme, commentaire) | Lues dans `contracts/schemas/` par `sync-contracts.mjs` (`src/mocks/contract-limits.json`), exposées par `lib/contract-limits.ts` | Une seule source : les nombres du contrat ne sont recopiés nulle part ; un test vérifie les valeurs |
+| Lecture du programme par le kiné | `api.getPatientProgram` : mock = programme du mock, réel = dernier `PUT` de l'onglet, sinon avertissement | Pas de route dans C2 v1.0 (obstacle 22) ; un seul endroit à brancher |
+| Programme : une ligne par exercice | Formulaire limité à une ligne `squat` et une ligne `arm_abduction` | Éviter deux prescriptions contradictoires (obstacle 23) |
+| Modifications non enregistrées | `LeaveGuard` : `beforeunload` + boîte de dialogue `<dialog>` sur les liens internes | Next.js n'a pas d'événement de changement de page ; pas de `confirm()` (bloquant, peu accessible) |
+| Commentaire depuis la fiche patient | Carte « Commenter la séance du … » avec choix de la séance, en plus de la page du résultat | Maquette de l'équipe ; même composant `CommentForm` aux deux endroits |
+| État écrit par le mock | `sessionStorage` de l'onglet (`mock/tab-store.ts`) pour envois, commentaires et programmes | Le patient voit, dans le même onglet, ce que le kiné vient d'écrire ; rien ne persiste après fermeture |
 
 ## Points pour l'équipe
+
+- **M4 (M5.10)** — M4.11 : `POST /videos/{id}/comments` (`CommentIn` → `CommentOut`), `PUT /kine/patients/{id}/program`
+  (liste de `ProgramItem` → `Program`, remplace tout) et `GET /me/program` sont attendus tels que dans C2. Le
+  frontend suppose : 403 `FORBIDDEN` pour un autre rôle, 404 `NOT_FOUND` pour une vidéo ou un patient qui n'est
+  pas au kiné, 422 `VALIDATION_ERROR` hors bornes, 404 pour `GET /me/program` sans programme. PR « contrat »
+  proposée : `GET /kine/patients/{id}/program` (obstacle 22).
 
 - **M4 (M5.9)** — propositions C2 v1.1, toutes rétrocompatibles (champs facultatifs) : `repetitions` et `correct`
   dans `VideoOut` (obstacle 17) ; information « vue par le kiné » ou `analyzed_at` (obstacle 18) ;

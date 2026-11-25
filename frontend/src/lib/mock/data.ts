@@ -14,6 +14,7 @@ import type {
   CatalogEntry,
   Exercise,
   Feedback,
+  Program,
   Repetition,
   SeedData,
   UsageStats,
@@ -30,6 +31,17 @@ function contractExample<T>(json: unknown): T {
 }
 
 export const seed = contractExample<SeedData>(seedExample);
+
+/** seed.json ne date pas les programmes : date fixe du mock pour `Program.updated_at`. */
+export const SEED_PROGRAM_UPDATED_AT = "2026-11-02T09:00:00Z";
+
+/** Programme de démo d'un patient (seed.json, C7), au format `Program` de C2 ; null s'il n'en a pas. */
+export function seedProgram(patientId: string): Program | null {
+  const program = seed.programs?.find((p) => p.patient_id === patientId);
+  if (!program) return null;
+  const items = program.items.map((item) => ({ ...item, instructions: item.instructions ?? "" }));
+  return { patient_id: patientId, items, updated_at: SEED_PROGRAM_UPDATED_AT };
+}
 export const usageStats = contractExample<UsageStats>(weeklyReportExample.stats);
 /** Catalogues C5 (squat et bras) : seule source des messages du mock. */
 export const catalog = contractExample<CatalogEntry[]>(catalogsJson);

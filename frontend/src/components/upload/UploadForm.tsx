@@ -20,10 +20,11 @@ import { VideoPicker } from "./VideoPicker";
 /**
  * Envoi d'une vidéo par le patient : exercice, consignes de cadrage, contrôles avant envoi, consentement,
  * envoi direct du navigateur vers l'API (jamais via une route Next.js) avec barre de progression.
+ * `initialExercise` : exercice présélectionné depuis « Mon programme » (le patient peut en changer).
  */
-export function UploadForm() {
+export function UploadForm({ initialExercise = null }: Readonly<{ initialExercise?: Exercise | null }>) {
   const router = useRouter();
-  const [exercise, setExercise] = useState<Exercise | null>(null);
+  const [exercise, setExercise] = useState<Exercise | null>(initialExercise);
   const [selected, setSelected] = useState<SelectedVideo | null>(null);
   const [consent, setConsent] = useState(false);
   const [uploading, setUploading] = useState(false);

@@ -1,6 +1,6 @@
 // Implémentation « réelle » du client : appels à NEXT_PUBLIC_API_URL depuis le navigateur (contrat C2).
-import type { CommentOut, TokenResponse, UsageStats, UserOut, VideoDetail, VideoOut } from "@/types/contracts";
-import type { ApiBackend, Token, UploadOptions } from "./api-backend";
+import type { CommentOut, Program, TokenResponse, UsageStats, UserOut, VideoDetail, VideoOut } from "@/types/contracts";
+import type { ApiBackend, PatientProgram, Token, UploadOptions } from "./api-backend";
 import { ApiRequestError, CLIENT_ERROR, toApiRequestError } from "./api-error";
 import { API_URL } from "./config";
 
@@ -66,6 +66,14 @@ function uploadWithProgress(token: Token, form: FormData, options: UploadOptions
   });
 }
 
+/**
+ * Dernier programme enregistré par le kiné, par session et par patient : C2 v1.0 ne permet pas au kiné de relire
+ * un programme. Gardé en mémoire de l'onglet seulement (perdu au rechargement) ; la clé contient le jeton, donc
+ * une autre session dans le même onglet ne le voit pas.
+ */
+const savedPrograms = new Map<string, Program>();
+const programKey = (token: Token, patientId: string) => `${token ?? ""}|${patientId}`;
+
 export const httpApi: ApiBackend = {
   login: (body) => request<TokenResponse>("/auth/login", null, json("POST", body)),
   getMe: (token) => request<UserOut>("/me", token),
@@ -74,6 +82,21 @@ export const httpApi: ApiBackend = {
   listPatients: (token) => request<UserOut[]>("/kine/patients", token),
   addComment: (token, videoId, body) =>
     request<CommentOut>(`/videos/${encodeURIComponent(videoId)}/comments`, token, json("POST", body)),
+  getMyProgram: (token) => request<Program>("/me/program", token),
+  async updatePatientProgram(token, patientId, items) {
+    const program = await request<Program>(
+      `/kine/patients/${encodeURIComponent(patientId)}/program`,
+      token,
+      json("PUT", items),
+    );
+    savedPrograms.set(programKey(token, patientId), program);
+    return program;
+  },
+  // À remplacer par request<Program>(`/kine/patients/${id}/program`) (NOT_FOUND → « none ») quand C2 aura la route.
+  async getPatientProgram(token, patientId): Promise<PatientProgram> {
+    const program = savedPrograms.get(programKey(token, patientId));
+    return program ? { kind: "program", program: structuredClone(program) } : { kind: "unknown" };
+  },
   getUsage: (token) => request<UsageStats>("/admin/usage", token),
   async uploadVideo(token, file, exercise, options = {}) {
     const form = new FormData();

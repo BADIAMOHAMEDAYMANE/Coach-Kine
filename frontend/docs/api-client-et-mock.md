@@ -25,13 +25,34 @@ de démo **ne figurent pas dans le build** (vérifié : aucun chunk ne contient 
 | `api.listVideos()` | `GET /videos` | `VideoOut[]` |
 | `api.getVideo(id)` | `GET /videos/{id}` | `VideoDetail` |
 | `api.listPatients()` | `GET /kine/patients` | `UserOut[]` (kiné, M5.9) |
-| `api.addComment(videoId, { text })` | `POST /videos/{id}/comments` | `CommentOut` (Sprint 2) |
+| `api.addComment(videoId, { text })` | `POST /videos/{id}/comments` | `CommentOut` (kiné, M5.10) |
+| `api.getMyProgram()` | `GET /me/program` | `Program` (patient, M5.10) ; `NOT_FOUND` sans programme |
+| `api.updatePatientProgram(patientId, items)` | `PUT /kine/patients/{id}/program` | `Program` (kiné, M5.10) : remplace tout le programme |
+| `api.getPatientProgram(patientId)` | **aucune route dans C2 v1.0** | `{ kind: "program", program }`, `{ kind: "none" }` ou `{ kind: "unknown" }` (voir ci-dessous) |
 | `api.getUsage()` | `GET /admin/usage` | `UsageStats` (Sprint 2) |
 
 Le jeton est lu dans la session ([`session.ts`](../src/lib/session.ts)) et envoyé en `Authorization: Bearer <jwt>`.
 `getMe(token)` accepte un jeton explicite : il sert juste après la connexion, avant l'enregistrement de la session.
-Les autres routes kiné / admin (`POST /kine/patients`, programmes, `/admin/users`) seront ajoutées avec leurs tâches :
-C2 ne fixe pas encore le type de toutes leurs réponses, on ne les devine pas.
+Les autres routes kiné / admin (`POST /kine/patients`, `/admin/users`) seront ajoutées avec leurs tâches.
+
+### Programme d'un patient vu par le kiné (`getPatientProgram`)
+
+C2 v1.0 ne permet pas au kiné de relire un programme (obstacle 22). `getPatientProgram` est le **seul** endroit
+qui en dépend :
+- **mock** : programme courant du mock (`seed.json`, puis ceux enregistrés dans l'onglet) ; `none` s'il n'y en a pas ;
+- **réel** : dernier `Program` renvoyé par `updatePatientProgram` pour ce patient, gardé en mémoire de l'onglet
+  (clé : jeton + patient, perdu au rechargement) ; sinon `unknown`, et le formulaire prévient que l'enregistrement
+  remplacera un programme qu'on ne peut pas afficher.
+
+Le jour où M4 ajoute `GET /kine/patients/{id}/program`, il suffit de remplacer cette fonction dans `api-http.ts`
+par l'appel à la route (`NOT_FOUND` → `none`).
+
+### Bornes de saisie
+
+Les bornes de `ProgramItem` (séries 1–10, répétitions 1–50, fréquence 1–14) et de `CommentIn.text` (1–2000
+caractères) sont lues dans `contracts/schemas/coach_contracts.schema.json` par `scripts/sync-contracts.mjs`
+(`src/mocks/contract-limits.json`) et exposées par [`lib/contract-limits.ts`](../src/lib/contract-limits.ts). Le
+formulaire et le mock utilisent les mêmes valeurs ; `program.test.ts` vérifie qu'elles sont celles du contrat.
 
 ### Envoi de vidéo
 
@@ -94,6 +115,15 @@ Comportement du mock :
 - **envoi** : avancement factice en 10 étapes (1,5 s), la vidéo est ajoutée au `sessionStorage` de l'onglet
   (sans le fichier) ; elle passe `pending` → `processing` après 6 s → `done` après 15 s, avec le résultat de
   l'exemple officiel de son exercice ;
+- **commentaires** (`POST /videos/{id}/comments`) : kiné seulement (`403` sinon) ; texte de 1 à 2000 caractères
+  (`422 VALIDATION_ERROR`) ; vidéo d'un de ses patients (`404` sinon) ; le commentaire est gardé dans le
+  `sessionStorage` de l'onglet et ajouté à `comments` de la vidéo ;
+- **programmes** : `PUT /kine/patients/{id}/program` vérifie le rôle (`403`), chaque `ProgramItem` avec les bornes
+  du contrat (`422`), puis que le patient est au kiné (`404`), dans l'ordre de FastAPI ; il remplace tout le
+  programme (liste vide permise) et le garde dans l'onglet. `GET /me/program` renvoie ce programme au patient
+  (sinon celui de `seed.json`, daté du 2 novembre 2026 car `seed.json` ne donne pas de date) ;
+- **même onglet** : envois, commentaires et programmes ([`mock/state.ts`](../src/lib/mock/state.ts)) survivent à la
+  déconnexion ; le patient voit ce que le kiné vient d'écrire s'il se connecte dans le même onglet ;
 - délai simulé de 250 ms par réponse ; chaque réponse est une copie (modifier une réponse ne change pas le mock).
 
 **Mettre à jour les données :** modifier `contracts/examples/` (pull request « contrat », jamais dans `frontend/`),
@@ -102,4 +132,4 @@ puis `npm run sync`. Les tests `src/lib/mock/*.test.ts` vérifient que les varia
 ## Tests
 
 `npm test` (Vitest) : format des erreurs, comptes de démo, filtre par rôle, 4 états, progression d'un envoi,
-annulation. Sous Windows, lancer depuis un terminal dont le chemin commence par `C:\` (voir obstacles).
+annulation, commentaires (valide, vide, trop long, droits) et programmes (bornes, droits, remplacement, liste vide). Sous Windows, lancer depuis un terminal dont le chemin commence par `C:\` (voir obstacles).

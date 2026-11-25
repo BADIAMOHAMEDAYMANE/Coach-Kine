@@ -1,5 +1,6 @@
-// Copie les exemples officiels des contrats (contracts/examples/) dans src/mocks/ pour le mode mock, et convertit
-// les catalogues de messages (data/catalogs/*.csv, contrat C5) en src/mocks/catalogs.json.
+// Copie les exemples officiels des contrats (contracts/examples/) dans src/mocks/ pour le mode mock, convertit
+// les catalogues de messages (data/catalogs/*.csv, contrat C5) en src/mocks/catalogs.json et extrait les bornes
+// de saisie du schéma C2 (contracts/schemas/) dans src/mocks/contract-limits.json.
 // Lancé automatiquement avant dev, build, typecheck et test : ne jamais modifier src/mocks/ à la main.
 import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -29,4 +30,25 @@ for (const file of readdirSync(catalogs).filter((f) => f.endsWith(".csv"))) {
 }
 writeFileSync(join(target, "catalogs.json"), `${JSON.stringify(entries, null, 2)}\n`);
 
-console.log(`mocks synchronisés : ${files.length} exemples, ${entries.length} messages des catalogues`);
+// C2 : bornes de saisie (ProgramItem, CommentIn) lues dans le schéma JSON, pour que l'interface et le mock
+// valident exactement comme l'API. Une borne absente arrête la synchronisation plutôt que d'être devinée.
+const schema = JSON.parse(readFileSync(join(root, "contracts", "schemas", "coach_contracts.schema.json"), "utf8"));
+function bound(model, field, key) {
+  const value = schema.$defs?.[model]?.properties?.[field]?.[key];
+  if (typeof value !== "number") throw new Error(`schéma du contrat : ${model}.${field}.${key} introuvable`);
+  return value;
+}
+const range = (model, field) => ({ min: bound(model, field, "minimum"), max: bound(model, field, "maximum") });
+const limits = {
+  ProgramItem: {
+    sets: range("ProgramItem", "sets"),
+    reps: range("ProgramItem", "reps"),
+    frequency_per_week: range("ProgramItem", "frequency_per_week"),
+  },
+  CommentIn: {
+    text: { min: bound("CommentIn", "text", "minLength"), max: bound("CommentIn", "text", "maxLength") },
+  },
+};
+writeFileSync(join(target, "contract-limits.json"), `${JSON.stringify(limits, null, 2)}\n`);
+
+console.log(`mocks synchronisés : ${files.length} exemples, ${entries.length} messages des catalogues, bornes du contrat C2`);
