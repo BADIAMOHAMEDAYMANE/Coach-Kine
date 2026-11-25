@@ -4,6 +4,7 @@ import struct
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 
 import pytest
 from app import auth
@@ -86,6 +87,18 @@ class Accounts:
 @pytest.fixture
 def accounts(client) -> Accounts:
     return Accounts(client)
+
+
+@pytest.fixture
+def start_api(settings):
+    """Démarre l'API avec une IA de test et d'autres réglages : with start_api(analyzer) as (client, accounts): …"""
+
+    @contextmanager
+    def start(analyzer=None, **changes) -> Iterator[tuple[TestClient, Accounts]]:
+        with TestClient(create_app(replace(settings, **changes), analyzer=analyzer)) as client:
+            yield client, Accounts(client)
+
+    return start
 
 
 def _box(kind: bytes, payload: bytes) -> bytes:

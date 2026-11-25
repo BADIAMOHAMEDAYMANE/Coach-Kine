@@ -1,4 +1,4 @@
-"""Stockage des vidéos derrière une interface unique (save, open, delete).
+"""Stockage des vidéos derrière une interface unique (save, open, local_path, delete).
 
 - STORAGE_BACKEND=local : dossier STORAGE_DIR (développement, Docker Compose) ;
 - STORAGE_BACKEND=supabase : bucket privé de Supabase Storage (en ligne : rien n'est écrit sur le disque du Space).
@@ -9,7 +9,10 @@ Les vidéos ne sont jamais en base : seule leur clé dans le stockage y figure (
 import io
 import re
 import shutil
-from pathlib import Path
+import tempfile
+from collections.abc import Iterator
+from contextlib import AbstractContextManager, contextmanager
+from pathlib import Path, PurePath
 from typing import BinaryIO, Protocol
 
 import httpx
@@ -39,6 +42,12 @@ class VideoStorage(Protocol):
     def open(self, key: str) -> BinaryIO:
         """Ouvre le fichier en lecture ; FileNotFoundError s'il n'existe pas. À fermer par l'appelant."""
 
+    def local_path(self, key: str) -> AbstractContextManager[Path]:
+        """Chemin d'un fichier lisible sur le disque, le temps du bloc « with » (l'IA lit un chemin, contrat C4).
+
+        FileNotFoundError si la vidéo n'existe pas.
+        """
+
     def delete(self, key: str) -> None:
         """Supprime le fichier ; aucune erreur s'il n'existe pas."""
 
@@ -60,6 +69,14 @@ class LocalStorage:
 
     def open(self, key: str) -> BinaryIO:
         return self._path(key).open("rb")
+
+    @contextmanager
+    def local_path(self, key: str) -> Iterator[Path]:
+        # Le fichier est déjà sur le disque : aucune copie
+        path = self._path(key)
+        if not path.is_file():
+            raise FileNotFoundError(key)
+        yield path
 
     def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)
@@ -95,6 +112,15 @@ class SupabaseStorage:
             raise FileNotFoundError(key)
         _raise_for_status(response, key)
         return io.BytesIO(response.content)
+
+    @contextmanager
+    def local_path(self, key: str) -> Iterator[Path]:
+        # Copie temporaire, supprimée à la sortie du bloc « with »
+        with tempfile.TemporaryDirectory(prefix="coach-video-") as folder:
+            path = Path(folder) / f"video{PurePath(key).suffix}"
+            with self.open(key) as source, path.open("wb") as target:
+                shutil.copyfileobj(source, target)
+            yield path
 
     def delete(self, key: str) -> None:
         response = self._client.request("DELETE", f"/{self.bucket}", json={"prefixes": [check_key(key)]})

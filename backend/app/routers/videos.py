@@ -1,20 +1,22 @@
-"""POST /videos (envoi avec contrôles) et GET /videos filtré par rôle (tâches M4.6 et M4.8).
+"""POST /videos (envoi avec contrôles) et GET /videos filtré par rôle (tâches M4.6, M4.8 et M4.9).
 
 Le navigateur envoie la vidéo directement ici (multipart : champs « file » et « exercise »), jamais via Next.js.
 La vidéo va dans le stockage (STORAGE_BACKEND) ; la base ne garde que sa clé (contrat C3).
+Après la réponse, l'analyse tourne en tâche de fond : le statut passe de pending à processing, puis done ou failed.
 """
 
 import io
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Request, UploadFile
 
 from app.auth import PatientOrKineUser, PatientUser
 from app.errors import ERROR_RESPONSES, ApiException
 from app.models import UsageEventType
 from app.repository import RepositoryDep
 from app.services import video_check
+from app.services.analysis import AnalysisRunner
 from app.services.storage import VideoStorage
 from coach_contracts.api import ApiError, VideoOut
 from coach_contracts.conventions import ACCEPTED_VIDEO_EXTENSIONS, MAX_VIDEO_MB, MAX_VIDEO_SECONDS, Exercise, Role
@@ -27,6 +29,13 @@ def get_storage(request: Request) -> VideoStorage:
 
 
 StorageDep = Annotated[VideoStorage, Depends(get_storage)]
+
+
+def get_analysis(request: Request) -> AnalysisRunner:
+    return request.app.state.analysis
+
+
+AnalysisDep = Annotated[AnalysisRunner, Depends(get_analysis)]
 
 _UPLOAD_ERRORS = {
     **ERROR_RESPONSES,
@@ -43,8 +52,13 @@ def upload_video(
     patient: PatientUser,
     repo: RepositoryDep,
     storage: StorageDep,
+    analysis: AnalysisDep,
+    background: BackgroundTasks,
 ) -> VideoOut:
-    """Envoi d'une vidéo par le patient connecté ; elle attend ensuite son analyse (statut « pending »)."""
+    """Envoi d'une vidéo par le patient connecté (réponse : statut « pending »).
+
+    L'analyse démarre juste après la réponse ; suivre son statut avec GET /videos.
+    """
     extension = video_check.video_extension(file.filename)
     if extension is None:
         accepted = ", ".join(ACCEPTED_VIDEO_EXTENSIONS)
@@ -74,6 +88,7 @@ def upload_video(
         repo.rollback()
         storage.delete(key)  # pas de fichier orphelin dans le stockage si la base refuse
         raise
+    background.add_task(analysis.run, video.id)
     return VideoOut.model_validate(video, from_attributes=True)
 
 
