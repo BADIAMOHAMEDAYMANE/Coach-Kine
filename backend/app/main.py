@@ -24,6 +24,7 @@ from app.repository import Repository, repository_scope
 from app.routers import auth, kine, videos
 from app.seed import load_demo_seed
 from app.services.analysis import AnalysisRunner, load_analyzer, unavailable_analyzer
+from app.services.catalog import Catalogs
 from app.services.storage import get_storage
 from coach_contracts.analysis import Analyzer
 from coach_contracts.api import ApiError
@@ -47,6 +48,7 @@ def create_app(settings: Settings | None = None, analyzer: Analyzer | None = Non
         create_tables(engine)
         app.state.sessionmaker = sessionmaker(bind=engine, expire_on_commit=False)
         app.state.storage = get_storage(settings)
+        app.state.catalogs = Catalogs.load()  # messages de correction (C5)
         if settings.demo_mode:
             with app.state.sessionmaker() as session:
                 added = load_demo_seed(Repository(session))

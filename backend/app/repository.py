@@ -154,6 +154,19 @@ class Repository:
         self.session.flush()
         return video
 
+    def video_visible_to(self, user: User, video_id: uuid.UUID) -> Video | None:
+        """La vidéo si ce compte a le droit de la voir (la sienne, ou celle d'un de ses patients), sinon None."""
+        query = select(Video).where(Video.id == video_id)
+        if user.role == Role.PATIENT:
+            query = query.where(Video.patient_id == user.id)
+        elif user.role == Role.KINE:
+            query = query.join(PatientLink, PatientLink.patient_id == Video.patient_id).where(
+                PatientLink.kine_id == user.id
+            )
+        else:
+            return None  # l'admin ne voit aucune vidéo
+        return self.session.scalar(query)
+
     def unfinished_videos(self) -> list[Video]:
         """Vidéos dont l'analyse n'est pas terminée (en attente ou en cours)."""
         query = select(Video).where(Video.status.in_([Status.PENDING, Status.PROCESSING]))
