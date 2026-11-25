@@ -1,22 +1,29 @@
-"""POST /videos (envoi avec contrôles) et GET /videos filtré par rôle (tâches M4.6 et M4.8).
+"""POST /videos (envoi), GET /videos (liste filtrée par rôle), GET /videos/{id} (détail du résultat)
+et POST /videos/{id}/comments (commentaire du kiné).
+
+Tâches M4.6, M4.8, M4.9, M4.10 et M4.11. Règle de M4.11 : un patient n'envoie une vidéo que pour un exercice
+de son programme (le kiné prescrit d'abord, le patient se filme ensuite).
 
 Le navigateur envoie la vidéo directement ici (multipart : champs « file » et « exercise »), jamais via Next.js.
 La vidéo va dans le stockage (STORAGE_BACKEND) ; la base ne garde que sa clé (contrat C3).
+Après la réponse, l'analyse tourne en tâche de fond : le statut passe de pending à processing, puis done ou failed.
 """
 
 import io
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Request, UploadFile
 
-from app.auth import PatientOrKineUser, PatientUser
+from app.auth import KineUser, PatientOrKineUser, PatientUser
 from app.errors import ERROR_RESPONSES, ApiException
 from app.models import UsageEventType
 from app.repository import RepositoryDep
 from app.services import video_check
+from app.services.analysis import AnalysisRunner
+from app.services.catalog import Catalogs
 from app.services.storage import VideoStorage
-from coach_contracts.api import ApiError, VideoOut
+from coach_contracts.api import ApiError, CommentIn, CommentOut, VideoDetail, VideoOut
 from coach_contracts.conventions import ACCEPTED_VIDEO_EXTENSIONS, MAX_VIDEO_MB, MAX_VIDEO_SECONDS, Exercise, Role
 
 router = APIRouter(prefix="/videos", tags=["vidéos"])
@@ -28,8 +35,23 @@ def get_storage(request: Request) -> VideoStorage:
 
 StorageDep = Annotated[VideoStorage, Depends(get_storage)]
 
+
+def get_analysis(request: Request) -> AnalysisRunner:
+    return request.app.state.analysis
+
+
+AnalysisDep = Annotated[AnalysisRunner, Depends(get_analysis)]
+
+
+def get_catalogs(request: Request) -> Catalogs:
+    return request.app.state.catalogs
+
+
+CatalogsDep = Annotated[Catalogs, Depends(get_catalogs)]
+
 _UPLOAD_ERRORS = {
     **ERROR_RESPONSES,
+    409: {"model": ApiError, "description": "Exercice absent du programme du patient (EXERCISE_NOT_IN_PROGRAM)"},
     413: {"model": ApiError, "description": f"Vidéo de plus de {MAX_VIDEO_MB} Mo (VIDEO_TOO_LARGE)"},
     415: {"model": ApiError, "description": "Ni MP4 ni MOV, ou fichier illisible (UNSUPPORTED_FORMAT)"},
     422: {"model": ApiError, "description": f"Plus de {MAX_VIDEO_SECONDS} s (VIDEO_TOO_LONG) ou champ invalide"},
@@ -43,8 +65,21 @@ def upload_video(
     patient: PatientUser,
     repo: RepositoryDep,
     storage: StorageDep,
+    analysis: AnalysisDep,
+    background: BackgroundTasks,
 ) -> VideoOut:
-    """Envoi d'une vidéo par le patient connecté ; elle attend ensuite son analyse (statut « pending »)."""
+    """Envoi d'une vidéo par le patient connecté (réponse : statut « pending »).
+
+    L'exercice doit figurer dans son programme (GET /me/program), sinon 409 EXERCISE_NOT_IN_PROGRAM.
+    L'analyse démarre juste après la réponse ; suivre son statut avec GET /videos.
+    """
+    if exercise not in repo.program_exercises(patient.id):
+        raise ApiException(
+            409,
+            "EXERCISE_NOT_IN_PROGRAM",
+            "Cet exercice ne fait pas partie de votre programme : demandez-le à votre kinésithérapeute.",
+        )
+
     extension = video_check.video_extension(file.filename)
     if extension is None:
         accepted = ", ".join(ACCEPTED_VIDEO_EXTENSIONS)
@@ -74,6 +109,7 @@ def upload_video(
         repo.rollback()
         storage.delete(key)  # pas de fichier orphelin dans le stockage si la base refuse
         raise
+    background.add_task(analysis.run, video.id)
     return VideoOut.model_validate(video, from_attributes=True)
 
 
@@ -82,3 +118,55 @@ def list_videos(user: PatientOrKineUser, repo: RepositoryDep) -> list[VideoOut]:
     """Patient : ses vidéos. Kiné : celles de ses patients. Admin : refusé (aucune vidéo). Plus récentes d'abord."""
     videos = repo.videos_of_patient(user.id) if user.role == Role.PATIENT else repo.videos_of_kine(user.id)
     return [VideoOut.model_validate(video, from_attributes=True) for video in videos]
+
+
+@router.get(
+    "/{video_id}",
+    response_model=VideoDetail,
+    responses={
+        **ERROR_RESPONSES,
+        404: {"model": ApiError, "description": "Vidéo inexistante ou d'un autre patient (NOT_FOUND)"},
+    },
+)
+def get_video(video_id: uuid.UUID, user: PatientOrKineUser, repo: RepositoryDep, catalogs: CatalogsDep) -> VideoDetail:
+    """Détail d'une vidéo : résultat de l'IA (C4), messages de correction (C5) et commentaires du kiné.
+
+    Patient : ses vidéos ; kiné : celles de ses patients ; admin : refusé. La vidéo d'un autre patient
+    répond 404, comme une vidéo inexistante : son existence n'est pas révélée.
+    Tant que l'analyse n'est pas terminée (pending, processing), analysis est null.
+    """
+    video = repo.video_visible_to(user, video_id)
+    if video is None:
+        raise ApiException(404, "NOT_FOUND", "Vidéo introuvable")
+    result = video.analysis.result if video.analysis else None
+    return VideoDetail(
+        **VideoOut.model_validate(video, from_attributes=True).model_dump(),
+        analysis=result,
+        feedback=catalogs.feedback(result) if result else [],
+        annotated_video_url=None,  # la vidéo annotée n'est pas encore servie par l'API
+        comments=[CommentOut.model_validate(comment, from_attributes=True) for comment in video.comments],
+    )
+
+
+@router.post(
+    "/{video_id}/comments",
+    response_model=CommentOut,
+    status_code=201,
+    responses={
+        **ERROR_RESPONSES,
+        404: {"model": ApiError, "description": "Vidéo inexistante ou d'un patient d'un autre kiné (NOT_FOUND)"},
+    },
+)
+def add_comment(video_id: uuid.UUID, body: CommentIn, kine: KineUser, repo: RepositoryDep) -> CommentOut:
+    """Commentaire du kiné sur la vidéo d'un de ses patients (1 à 2 000 caractères).
+
+    Le patient le lit dans GET /videos/{id} (champ comments).
+    """
+    if repo.video_visible_to(kine, video_id) is None:
+        raise ApiException(404, "NOT_FOUND", "Vidéo introuvable")
+    text = body.text.strip()
+    if not text:
+        raise ApiException(422, "VALIDATION_ERROR", "Le commentaire est vide")
+    comment = repo.add_comment(video_id=video_id, kine_id=kine.id, text=text)
+    repo.commit()
+    return CommentOut.model_validate(comment, from_attributes=True)

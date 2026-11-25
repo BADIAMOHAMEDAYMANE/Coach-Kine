@@ -115,3 +115,25 @@ def test_get_storage_follows_storage_backend(tmp_path):
     )
     assert isinstance(supabase, SupabaseStorage)
     supabase.close()
+
+
+# --- Chemin lisible par l'IA (M4.9) ---------------------------------------------------------------
+
+
+def test_local_path_is_the_stored_file_itself(tmp_path):
+    storage = LocalStorage(tmp_path)
+    storage.save(KEY, io.BytesIO(b"video"), "video/mp4")
+    with storage.local_path(KEY) as path:
+        assert path == tmp_path / KEY
+        assert path.read_bytes() == b"video"
+    assert (tmp_path / KEY).exists()  # rien n'est supprimé
+    with pytest.raises(FileNotFoundError), storage.local_path("absent/video.mp4"):
+        pass
+
+
+def test_supabase_local_path_is_a_temporary_copy():
+    storage, _ = make_supabase(lambda r: httpx.Response(200, content=b"video"))
+    with storage.local_path(KEY) as path:
+        assert path.suffix == ".mp4"
+        assert path.read_bytes() == b"video"
+    assert not path.exists()  # copie supprimée à la sortie du bloc

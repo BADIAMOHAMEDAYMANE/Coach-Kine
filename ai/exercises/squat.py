@@ -64,6 +64,14 @@ RULES = {
 LATERAL_CODES = ("KNEES_INSIDE", "TORSO_TO_SIDE")
 PROFILE_VIEW_DEG = 60.0
 
+# Modèle squat-classifier (M2.11, branché en M2.13) : une classe par répétition, dans cet ordre
+CORRECT = "CORRECT"
+CLASSES = (CORRECT, *RULES)
+# Une erreur n'est annoncée que si sa probabilité dépasse ce seuil (et celle de CORRECT). 0 : classe la plus probable,
+# comme évalué en M2.11 ; un seuil plus haut donne moins de fausses alertes mais laisse passer plus d'erreurs. Valeur
+# à choisir au Sprint 3 sur la vidéo de calibration (notebook M2.11, section 7).
+CONFIDENCE_THRESHOLD = 0.0
+
 
 def _p(points: np.ndarray, name: str) -> np.ndarray:
     return points[:, INDEX[name], :3].astype(np.float64)
@@ -259,26 +267,67 @@ def rule_errors(summary: dict[str, float], profile: bool = False) -> list[str]:
     return errors
 
 
+def classify(probabilities: pd.DataFrame, threshold: float | None = None) -> pd.Series:
+    """Classe annoncée pour chaque répétition (une ligne de probabilités par répétition, colonnes CLASSES) : l'erreur
+    la plus probable si sa probabilité dépasse `threshold` et celle de CORRECT, sinon CORRECT (égalité : pas d'erreur
+    annoncée). threshold = 0 : classe la plus probable ; None : CONFIDENCE_THRESHOLD, lu au moment de l'appel."""
+    threshold = CONFIDENCE_THRESHOLD if threshold is None else threshold
+    errors = probabilities.drop(columns=CORRECT)
+    best, confidence = errors.idxmax(axis=1), errors.max(axis=1)
+    sure = (confidence > threshold) & (confidence > probabilities[CORRECT])
+    return best.where(sure, CORRECT)
+
+
+def repetition_summaries(world: np.ndarray, image: np.ndarray,
+                         fps: float) -> tuple[list[tuple[int, int]], pd.DataFrame, bool]:
+    """Ce que le module sait d'une vidéo, avant toute étiquette : bornes de chaque répétition (images), résumé de
+    chacune (une ligne, colonnes MODEL_FEATURES) et vue de profil ou non. Tableaux bruts de pose.extract(), nettoyés
+    ici (toolkit.clean)."""
+    world = clean(world)
+    features = squat_features(world, clean(image))
+    depth = depth_signal(features)
+    profile = estimated_view_angle(world) > PROFILE_VIEW_DEG
+    bounds = count_repetitions(depth, fps)
+    rows = [repetition_features(features, start, end, baseline_at_end=bool(depth[start] > DEPTH_LOW))
+            for start, end in bounds]
+    return bounds, pd.DataFrame(rows, columns=list(MODEL_FEATURES)), profile
+
+
+def model_probabilities(model, summaries: pd.DataFrame, profile: bool = False) -> pd.DataFrame:
+    """Probabilité de chaque classe (colonnes CLASSES) pour chaque répétition, selon le modèle. Les variables sont
+    passées dans l'ordre que le modèle a appris (feature_names_in_). De profil, les erreurs latérales sont retirées
+    (probabilité 0), comme pour les règles : elles ne se voient pas."""
+    columns = list(getattr(model, "feature_names_in_", MODEL_FEATURES))
+    probabilities = pd.DataFrame(model.predict_proba(summaries[columns]), columns=list(model.classes_),
+                                 index=summaries.index)
+    probabilities = probabilities.reindex(columns=list(CLASSES), fill_value=0.0)
+    if profile:
+        probabilities[list(LATERAL_CODES)] = 0.0
+    return probabilities
+
+
 @register(Exercise.SQUAT)
 def analyze_squat(world: np.ndarray, image: np.ndarray, fps: float, model=None) -> list[Repetition]:
     """Comptage (hauteur des hanches dans l'image, angle du genou en secours), puis étiquette de chaque répétition.
 
     world, image : tableaux bruts de pose.extract() (float32, (images, 33, 4), NaN sans personne) ; le module
-    les nettoie lui-même (toolkit.clean). model : modèle squat-classifier@production chargé par analyze() au
-    Sprint 3 ; None d'ici là, et l'étiquette vient de la baseline par règles (RULES).
+    les nettoie lui-même (toolkit.clean).
+    model : modèle squat-classifier@production chargé par analyze() (Sprint 3, M3) : un classifieur scikit-learn
+    (predict_proba, classes_ parmi CLASSES, variables MODEL_FEATURES), comme celui de M2.11. L'étiquette vient du
+    modèle (classify, seuil CONFIDENCE_THRESHOLD) ; sans modèle (None), de la baseline par règles (RULES). Le comptage
+    est le même dans les deux cas.
     Répétitions au format C4 : index 1..n dans l'ordre, temps arrondis au dixième de seconde, angle clé = angle
     du genou au plus bas.
     """
-    if model is not None:
-        raise NotImplementedError("modèle squat : Sprint 3 (M2)")
-    world = clean(world)
-    features = squat_features(world, clean(image))
-    depth = depth_signal(features)
-    profile = estimated_view_angle(world) > PROFILE_VIEW_DEG
+    bounds, summaries, profile = repetition_summaries(world, image, fps)
+    if model is not None and len(summaries):
+        labels = classify(model_probabilities(model, summaries, profile))
+        all_errors = [[] if label == CORRECT else [label] for label in labels]
+    else:
+        all_errors = [rule_errors(summary, profile=profile) for summary in summaries.to_dict("records")]
     reps = []
-    for index, (start, end) in enumerate(count_repetitions(depth, fps), start=1):
-        summary = repetition_features(features, start, end, baseline_at_end=bool(depth[start] > DEPTH_LOW))
-        errors = rule_errors(summary, profile=profile)
+    for index, ((start, end), summary, errors) in enumerate(
+            zip(bounds, summaries.to_dict("records"), all_errors, strict=True), start=1):
         knee = summary["knee_angle_bottom"]
         reps.append(Repetition(
             index=index, start_s=round(start / fps, 1), end_s=round((end + 1) / fps, 1),

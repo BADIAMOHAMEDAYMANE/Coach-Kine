@@ -22,6 +22,7 @@ Au démarrage, les tables absentes sont créées (contrat C3) et, si `DEMO_MODE=
 | `JWT_EXPIRE_MINUTES` | Durée de validité d'un jeton (120 par défaut). |
 | `ALLOWED_ORIGINS` | Adresses du frontend autorisées (CORS), séparées par des virgules : `http://localhost:3000` en local, l'adresse Vercel en ligne. |
 | `DEMO_MODE` | `1` : ajoute au démarrage les comptes, liens et programmes de `contracts/examples/seed.json` (C7), sans jamais modifier l'existant. |
+| `AI_MODE` | IA qui analyse les vidéos : `stub` (par défaut, `ai/stub.py`, exemple officiel du contrat C4) ou `local` (vraie IA, `ai/core/analyze.py`, Sprint 3). |
 | `STORAGE_BACKEND`, `STORAGE_DIR` | Stockage des vidéos (`local` : dossier `STORAGE_DIR`). |
 
 ## Routes disponibles (Sprint 1)
@@ -33,10 +34,42 @@ Au démarrage, les tables absentes sont créées (contrat C3) et, si `DEMO_MODE=
 | `GET /me` | connecté | `UserOut` |
 | `GET /kine/patients` | kiné | `list[UserOut]` : ses patients |
 | `POST /kine/patients` | kiné | `UserOut` (201) : rattache le patient, crée son compte s'il n'existe pas |
-| `POST /videos` | patient | `VideoOut` (201) : multipart, champs `file` (MP4 / MOV, ≤ 60 s, ≤ 50 Mo) et `exercise` |
+| `POST /videos` | patient | `VideoOut` (201, statut `pending`) : multipart, champs `file` (MP4 / MOV, ≤ 60 s, ≤ 50 Mo) et `exercise`, **qui doit figurer dans son programme** (sinon 409) ; l'analyse démarre juste après la réponse |
 | `GET /videos` | patient, kiné | `list[VideoOut]` : patient → les siennes ; kiné → celles de ses patients ; plus récentes d'abord |
+| `GET /videos/{id}` | patient, kiné | `VideoDetail` : résultat de l'IA (`analysis`, null tant que l'analyse n'est pas finie), messages de correction (`feedback`, catalogue C5), commentaires du kiné ; 404 pour la vidéo d'un autre patient |
+| `POST /videos/{id}/comments` | kiné | `CommentOut` (201) : `{"text": "…"}` (1 à 2 000 caractères) sur la vidéo d'un de ses patients ; 404 sinon |
+| `PUT /kine/patients/{id}/program` | kiné | `Program` : corps = **liste** de `ProgramItem` ; remplace tout le programme d'un de ses patients ; 404 sinon |
+| `GET /kine/patients/{id}/program` | kiné | `Program` d'un de ses patients, pour le relire avant de le modifier ; 404 sans programme. **Route ajoutée par le backend, à inscrire dans le contrat C2.** |
+| `GET /me/program` | patient | `Program` ; 404 tant que le kiné n'en a pas prescrit |
 
-Limites connues : une vidéo reste `pending` (l'analyse en tâche de fond arrive au Sprint 2) ; un patient créé par
+**Analyse en tâche de fond (M4.9)** : statut de la vidéo, à suivre avec `GET /videos` (le frontend l'interroge
+toutes les quelques secondes tant qu'il voit `pending` ou `processing`) :
+
+```
+pending ──► processing ──► done      résultat de l'IA enregistré (analyses.result_json)
+ (envoi)    (IA en cours)  └─► failed  échec annoncé par l'IA (NO_PERSON_DETECTED…) ou INTERNAL_ERROR
+```
+
+- Une vidéo ne reste jamais bloquée : IA qui plante, résultat invalide ou fichier introuvable → `failed` (`INTERNAL_ERROR`).
+- Un seul processus uvicorn : au démarrage, les analyses restées `pending` ou `processing` (serveur arrêté pendant
+  l'analyse) sont déclarées `failed` (« Analyse interrompue… : renvoyer la vidéo »).
+- Le backend trouve seul le dossier `ai/`, à la racine du dépôt à côté de `backend/`. Si l'IA ne se charge pas
+  (dossier absent, MediaPipe manquant en mode `local`), l'API reste en ligne et chaque analyse échoue (`INTERNAL_ERROR`).
+- **Docker (M1)** : l'image doit copier `ai/` à côté de `backend/` (`COPY ai/ ai/` dans `infra/backend.Dockerfile`) ;
+  en mode `local`, elle doit aussi installer les dépendances de `ai/requirements.txt`.
+
+**Messages de correction (M4.10)** : l'IA ne renvoie que des codes (`SHALLOW_SQUAT`…) ; `GET /videos/{id}` les traduit
+en `feedback` (une entrée par erreur et par répétition) avec `data/catalogs/<exercice>.csv` (contrat C5), lus au démarrage.
+Un code absent du catalogue reçoit un message générique (« Un point du mouvement est à corriger. ») ; si les catalogues
+manquent, l'API reste en ligne avec ces messages génériques. **Docker (M1)** : copier aussi `data/catalogs/` à côté de
+`backend/` (`COPY data/catalogs/ data/catalogs/`).
+
+**Programmes et commentaires (M4.11)** : le kiné prescrit d'abord, le patient se filme ensuite. Un patient n'envoie
+une vidéo que pour un exercice de son programme ; un patient sans programme (ajouté par son kiné, ou sans kiné) ne
+peut donc rien envoyer tant que son kiné n'a pas écrit son programme. Le programme est rattaché au patient
+(table `programs`, un par patient) ; le kiné qui le gère est celui de `patient_links`.
+
+Limites connues : `annotated_video_url` vaut toujours `null` (la vidéo annotée n'est pas encore servie) ; un patient créé par
 `POST /kine/patients` n'a pas encore de mot de passe et ne peut pas se connecter (point ouvert du contrat C2 avec M5).
 
 **Erreurs** : toujours au format `ApiError` `{"code": "…", "detail": "…"}` (texte en français, affichable tel quel).
@@ -50,6 +83,7 @@ Limites connues : une vidéo reste `pending` (l'analyse en tâche de fond arrive
 | `FORBIDDEN` | 403 | Rôle non autorisé pour cette route |
 | `NOT_FOUND`, `METHOD_NOT_ALLOWED` | 404, 405 | Adresse ou méthode inconnue |
 | `CONFLICT` | 409 | Patient déjà rattaché, ou e-mail d'un compte qui ne peut pas l'être |
+| `EXERCISE_NOT_IN_PROGRAM` | 409 | Vidéo d'un exercice que le kiné n'a pas prescrit au patient |
 | `VIDEO_TOO_LARGE` | 413 | Vidéo de plus de 50 Mo |
 | `UNSUPPORTED_FORMAT` | 415 | Ni MP4 ni MOV, ou fichier illisible |
 | `VIDEO_TOO_LONG` | 422 | Vidéo de plus de 60 s |
@@ -68,15 +102,16 @@ backend/
 │   ├── auth.py          JWT, mots de passe hachés (bcrypt), dépendances par rôle
 │   ├── errors.py        format ApiError pour toutes les erreurs
 │   ├── seed.py          chargement de seed.json en mode démo
-│   ├── routers/         auth (login, me), kine, videos
+│   ├── routers/         auth (login, me), kine, programs, videos (et commentaires)
 │   └── services/
+│       ├── analysis.py  analyse en tâche de fond (AI_MODE), statuts pending → processing → done | failed
+│       ├── catalog.py   codes d'erreur de l'IA → messages de correction en français (catalogue C5)
 │       ├── storage.py   interface de stockage des vidéos (local, Supabase Storage)
 │       └── video_check.py  contrôle de l'envoi : format, taille, durée lue dans l'en-tête MP4 / MOV
 └── tests/               dont les tests d'autorisation (un patient ne voit que ses vidéos, l'admin aucune)
 ```
 
-À venir : `services/analysis.py` (tâche de fond ; `AI_MODE=stub` → `ai.stub`, `AI_MODE=local` → `ai.core.analyze`),
-`services/catalog.py` (messages du catalogue C5), routes `/videos/{id}`, programmes, commentaires et admin.
+À venir : vidéo annotée et statistiques admin (`GET /admin/usage`, `GET` et `PATCH /admin/users`).
 
 Les schémas de requête et de réponse viennent de `coach_contracts.api` : ne pas les redéfinir ici.
 
