@@ -3,16 +3,18 @@
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { mergeComments } from "@/lib/comments";
 import { formatDateTime, formatDuration } from "@/lib/format";
 import { EXERCISE_LABEL } from "@/lib/labels";
 import { isRunning, summarize, summaryText } from "@/lib/results";
 import { usePolledData } from "@/lib/usePolledData";
-import type { VideoDetail } from "@/types/contracts";
+import type { CommentOut, VideoDetail } from "@/types/contracts";
 import { ErrorMessage } from "../ui/ErrorMessage";
 import { LoadingState } from "../ui/LoadingState";
 import { AnalysisStats } from "./AnalysisStats";
 import { AnnotatedVideo } from "./AnnotatedVideo";
-import { CommentList } from "./CommentList";
+import { CommentForm } from "./CommentForm";
+import { CommentList, type CommentViewer } from "./CommentList";
 import { ErrorSummary } from "./ErrorSummary";
 import { FailureNotice } from "./FailureNotice";
 import { RepDots } from "./RepDots";
@@ -41,7 +43,8 @@ const TEXT = {
 
 /**
  * Détail d'une vidéo (GET /videos/{id}) : cartes chiffrées, vidéo annotée, frise et liste des répétitions, erreurs
- * regroupées, échec expliqué, commentaires en lecture seule. Partagé par l'espace patient et l'espace kiné.
+ * regroupées, échec expliqué, commentaires. Partagé par l'espace patient et l'espace kiné ; le kiné peut en plus
+ * ajouter un commentaire (`canComment`), affiché aussitôt sans recharger la page.
  */
 export function VideoDetailView({
   id,
@@ -50,6 +53,8 @@ export function VideoDetailView({
   uploadHref,
   audience = "patient",
   subtitle,
+  canComment = false,
+  viewer,
 }: Readonly<{
   id: string;
   backHref: string;
@@ -59,11 +64,18 @@ export function VideoDetailView({
   audience?: Audience;
   /** Ligne au-dessus du titre (ex. nom du patient, côté kiné). */
   subtitle?: string;
+  /** Formulaire de commentaire (kiné). */
+  canComment?: boolean;
+  /** Utilisateur connecté : signe ses propres commentaires. */
+  viewer?: CommentViewer;
 }>) {
   const load = useCallback(() => api.getVideo(id), [id]);
   const { data: video, error, reload } = usePolledData(load, stillRunning);
   const player = useRef<HTMLVideoElement>(null);
   const [playable, setPlayable] = useState(false);
+  // Commentaires ajoutés depuis l'ouverture : affichés sans attendre un rechargement (fusionnés sans doublon).
+  const [added, setAdded] = useState<CommentOut[]>([]);
+  const onCommentCreated = useCallback((comment: CommentOut) => setAdded((list) => [...list, comment]), []);
   const text = TEXT[audience];
 
   const seek = useCallback((seconds: number) => {
@@ -162,7 +174,13 @@ export function VideoDetailView({
         <h2 id="comments-title" className="text-lg font-semibold">
           {text.comments}
         </h2>
-        <CommentList comments={video.comments ?? []} audience={audience} />
+        <CommentList comments={mergeComments(video.comments ?? [], added.filter((c) => c.video_id === video.id))} audience={audience} viewer={viewer} />
+        {canComment && (
+          <div className="rounded-lg border border-slate-200 p-4">
+            <h3 className="mb-2 font-semibold">Ajouter un commentaire</h3>
+            <CommentForm videoId={video.id} onCreated={onCommentCreated} running={isRunning(video.status)} />
+          </div>
+        )}
       </section>
 
       {analysis?.model_version && (

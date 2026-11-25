@@ -4,6 +4,8 @@ import type {
   CommentOut,
   Exercise,
   LoginRequest,
+  Program,
+  ProgramItem,
   TokenResponse,
   UsageStats,
   UserOut,
@@ -23,6 +25,15 @@ export interface UploadOptions {
   durationS?: number;
 }
 
+/**
+ * Programme d'un patient tel que le kiné peut le connaître. C2 v1.0 n'a pas de route de lecture côté kiné
+ * (seulement PUT /kine/patients/{id}/program) : `unknown` signifie « programme actuel illisible ».
+ */
+export type PatientProgram =
+  | { kind: "program"; program: Program }
+  | { kind: "none" }
+  | { kind: "unknown" };
+
 /** Routes du contrat C2 utilisées par le frontend. */
 export interface ApiBackend {
   login(body: LoginRequest): Promise<TokenResponse>;
@@ -32,7 +43,16 @@ export interface ApiBackend {
   getVideo(token: Token, id: string): Promise<VideoDetail>;
   /** Kiné : patients qui lui sont rattachés (GET /kine/patients). */
   listPatients(token: Token): Promise<UserOut[]>;
-  // Sprint 2 (espaces kiné et admin) : signatures déjà conformes à C2
+  /** Kiné : commentaire sur une vidéo d'un de ses patients (POST /videos/{id}/comments). */
   addComment(token: Token, videoId: string, body: CommentIn): Promise<CommentOut>;
+  /** Patient : son programme (GET /me/program) ; NOT_FOUND s'il n'en a pas. */
+  getMyProgram(token: Token): Promise<Program>;
+  /** Kiné : remplace tout le programme d'un de ses patients (PUT /kine/patients/{id}/program). */
+  updatePatientProgram(token: Token, patientId: string, items: ProgramItem[]): Promise<Program>;
+  /**
+   * Kiné : programme actuel d'un patient. Pas de route dans C2 v1.0 : seul endroit à brancher sur
+   * GET /kine/patients/{id}/program le jour où M4 l'ajoute (voir docs/obstacles-et-decisions.md).
+   */
+  getPatientProgram(token: Token, patientId: string): Promise<PatientProgram>;
   getUsage(token: Token): Promise<UsageStats>;
 }

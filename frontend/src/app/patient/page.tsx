@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import { MyProgram } from "@/components/patient/MyProgram";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { VideoList } from "@/components/video/VideoList";
 import { api } from "@/lib/api";
@@ -24,7 +25,8 @@ function UploadLink() {
   );
 }
 
-// Espace patient : mes vidéos, de la plus récente à la plus ancienne, rafraîchies tant qu'une analyse est en cours.
+// Espace patient : mon programme (M5.10), puis mes vidéos, de la plus récente à la plus ancienne, rafraîchies tant
+// qu'une analyse est en cours.
 function PatientVideos() {
   const sent = useSearchParams().get("sent");
   const { data: videos, error, polling, reload } = usePolledData(loadVideos, needsPolling);
@@ -41,6 +43,8 @@ function PatientVideos() {
           Vidéo envoyée. L&apos;analyse va démarrer : son statut se met à jour tout seul ci-dessous.
         </output>
       )}
+
+      <MyProgram />
 
       {error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md bg-orange-50 p-3 text-sm text-warn-dark">

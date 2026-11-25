@@ -11,11 +11,12 @@ Présentation générale et règles : [../README.md](../README.md). Contexte du 
 | [api-client-et-mock.md](api-client-et-mock.md) | Client `src/lib/api.ts`, types générés, mode mock, erreurs `ApiError` |
 | [authentification.md](authentification.md) | Connexion, session, garde d'accès, redirections, stockage du jeton |
 | [espace-patient.md](espace-patient.md) | Envoi de vidéo (contrôles, consentement, cadrage), liste, détail du résultat |
-| [espace-kine.md](espace-kine.md) | Espace kiné : patients, vidéos, résultats, nouvelles vidéos, chargement des résumés |
+| [espace-kine.md](espace-kine.md) | Espace kiné : patients, vidéos, résultats, nouvelles vidéos, résumés, commentaires, programme |
 | [mobile-et-qualite.md](mobile-et-qualite.md) | Responsive, accessibilité, commandes de qualité |
 | [taches-M5.3-M5.8.md](taches-M5.3-M5.8.md) | Suivi des tâches du Sprint 1 : fait, fichiers, vérification, PR |
 | [taches-M5.9.md](taches-M5.9.md) | Suivi de la tâche M5.9 (Sprint 2) |
-| [captures/](captures/) | Captures de l'espace kiné (ordinateur, tablette, téléphone) |
+| [taches-M5.10.md](taches-M5.10.md) | Suivi de la tâche M5.10 : commentaires et programme (Sprint 2) |
+| [captures/](captures/) | Captures de l'espace kiné et de « Mon programme » (ordinateur, tablette, téléphone) |
 | [obstacles-et-decisions.md](obstacles-et-decisions.md) | Obstacles rencontrés, solutions, points à trancher en équipe |
 | [comptes-demo.md](comptes-demo.md) | Comptes et données de démonstration (C7, M5.2) |
 
@@ -58,4 +59,4 @@ Le backend doit autoriser l'origine du frontend dans `ALLOWED_ORIGINS` (CORS, M4
 | `npm run lint` | ESLint (règles Next.js, React Hooks, TypeScript) |
 | `npm test` | Tests unitaires (Vitest), après `sync` |
 | `npm run gen:types` | Régénère `src/types/contracts.ts` depuis `contracts/schemas/` |
-| `npm run sync` | Copie les exemples des contrats et régénère les types |
+| `npm run sync` | Copie les exemples des contrats, convertit les catalogues, extrait les bornes du schéma, régénère les types |

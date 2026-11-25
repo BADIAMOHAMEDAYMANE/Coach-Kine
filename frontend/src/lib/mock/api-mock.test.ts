@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiRequestError } from "../api-error";
 import { demoAccounts, mockApi, mockSettings } from "./api-mock";
-import { clearUploads } from "./uploads";
+import { clearMockState } from "./state";
 
 const PATIENT_1 = "mock-3b2e7c10-5f4a-4c1d-8e9b-a1b2c3d4e5f6";
 const PATIENT_2 = "mock-5c6d7e8f-9a0b-4c1d-9e2f-3a4b5c6d7e8f";
@@ -12,10 +12,10 @@ let clock = Date.parse("2026-11-14T12:00:00Z");
 
 beforeEach(() => {
   Object.assign(mockSettings, { delayMs: 0, uploadMs: 0, now: () => clock });
-  clearUploads();
+  clearMockState();
 });
 
-afterEach(() => clearUploads());
+afterEach(() => clearMockState());
 
 async function rejection(promise: Promise<unknown>): Promise<ApiRequestError> {
   const error = await promise.then(
@@ -126,5 +126,82 @@ describe("uploadVideo", () => {
     controller.abort();
     const error = await rejection(mockApi.uploadVideo(PATIENT_1, file, "squat", { signal: controller.signal }));
     expect(error.code).toBe("ABORTED");
+  });
+});
+
+describe("addComment", () => {
+  const doneVideo = async () => (await mockApi.listVideos(PATIENT_1)).find((v) => v.status === "done")?.id ?? "";
+
+  it("le kiné commente une vidéo de son patient : le patient voit le commentaire, pas l'autre patient", async () => {
+    const id = await doneVideo();
+    const before = (await mockApi.getVideo(PATIENT_1, id)).comments ?? [];
+    const comment = await mockApi.addComment(KINE, id, { text: "Descendez un peu plus bas." });
+    expect(comment).toMatchObject({ video_id: id, kine_id: KINE.slice(5), text: "Descendez un peu plus bas." });
+    const after = (await mockApi.getVideo(PATIENT_1, id)).comments ?? [];
+    expect(after).toHaveLength(before.length + 1);
+    expect(after.at(-1)).toEqual(comment);
+    expect((await rejection(mockApi.getVideo(PATIENT_2, id))).status).toBe(404);
+  });
+
+  it("refuse un texte vide ou de plus de 2000 caractères (422), accepte 2000 émojis", async () => {
+    const id = await doneVideo();
+    expect((await rejection(mockApi.addComment(KINE, id, { text: "" }))).code).toBe("VALIDATION_ERROR");
+    expect((await rejection(mockApi.addComment(KINE, id, { text: "a".repeat(2001) }))).status).toBe(422);
+    await expect(mockApi.addComment(KINE, id, { text: "\u{1F44D}".repeat(2000) })).resolves.toMatchObject({ video_id: id });
+  });
+
+  it("refuse les autres rôles (403), une vidéo inconnue (404) et l'absence de session (401)", async () => {
+    const id = await doneVideo();
+    expect((await rejection(mockApi.addComment(PATIENT_1, id, { text: "Bravo" }))).code).toBe("FORBIDDEN");
+    expect((await rejection(mockApi.addComment(ADMIN, id, { text: "Bravo" }))).code).toBe("FORBIDDEN");
+    expect((await rejection(mockApi.addComment(KINE, "inconnue", { text: "Bravo" }))).code).toBe("NOT_FOUND");
+    expect((await rejection(mockApi.addComment(null, id, { text: "Bravo" }))).status).toBe(401);
+  });
+
+  it("accepte un commentaire sur une vidéo en cours d'analyse (le contrat ne l'interdit pas)", async () => {
+    const running = (await mockApi.listVideos(PATIENT_1)).find((v) => v.status === "processing")?.id ?? "";
+    await expect(mockApi.addComment(KINE, running, { text: "Je regarde dès que c'est prêt." })).resolves.toBeTruthy();
+  });
+});
+
+describe("programmes", () => {
+  const PATIENT_1_ID = PATIENT_1.slice(5);
+  const items = [
+    { exercise: "squat" as const, sets: 4, reps: 12, frequency_per_week: 5, instructions: "Genoux au-dessus des pieds." },
+    { exercise: "arm_abduction" as const, sets: 2, reps: 8, frequency_per_week: 3 },
+  ];
+
+  it("le patient lit son programme de démo ; le kiné aussi (getPatientProgram)", async () => {
+    const mine = await mockApi.getMyProgram(PATIENT_1);
+    expect(mine).toMatchObject({ patient_id: PATIENT_1_ID, items: [{ exercise: "squat", sets: 3, reps: 10 }] });
+    expect(await mockApi.getPatientProgram(KINE, PATIENT_1_ID)).toEqual({ kind: "program", program: mine });
+  });
+
+  it("le kiné remplace tout le programme ; le patient voit le nouveau, l'autre patient garde le sien", async () => {
+    const saved = await mockApi.updatePatientProgram(KINE, PATIENT_1_ID, items);
+    expect(saved.items).toHaveLength(2);
+    expect(saved.items[1].instructions).toBe("");
+    expect(saved.updated_at).toBe(new Date(clock).toISOString());
+    expect(await mockApi.getMyProgram(PATIENT_1)).toEqual(saved);
+    expect((await mockApi.getMyProgram(PATIENT_2)).items[0].exercise).toBe("arm_abduction");
+    await mockApi.updatePatientProgram(KINE, PATIENT_1_ID, []); // liste vide autorisée par le contrat
+    expect((await mockApi.getMyProgram(PATIENT_1)).items).toEqual([]);
+  });
+
+  it.each([{ sets: 0 }, { sets: 11 }, { reps: 51 }, { frequency_per_week: 15 }, { sets: 2.5 }])(
+    "refuse une valeur hors des bornes du contrat (%o) avec un 422",
+    async (change) => {
+      const error = await rejection(mockApi.updatePatientProgram(KINE, PATIENT_1_ID, [{ ...items[0], ...change }]));
+      expect(error).toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+      expect((await mockApi.getMyProgram(PATIENT_1)).items[0].sets).toBe(3); // rien n'est enregistré
+    },
+  );
+
+  it("refuse les autres rôles (403) et un patient qui n'est pas au kiné (404)", async () => {
+    expect((await rejection(mockApi.updatePatientProgram(PATIENT_1, PATIENT_1_ID, items))).code).toBe("FORBIDDEN");
+    expect((await rejection(mockApi.updatePatientProgram(ADMIN, PATIENT_1_ID, items))).code).toBe("FORBIDDEN");
+    expect((await rejection(mockApi.getPatientProgram(PATIENT_2, PATIENT_1_ID))).code).toBe("FORBIDDEN");
+    expect((await rejection(mockApi.updatePatientProgram(KINE, ADMIN.slice(5), items))).code).toBe("NOT_FOUND");
+    expect((await rejection(mockApi.getMyProgram(KINE))).code).toBe("FORBIDDEN");
   });
 });

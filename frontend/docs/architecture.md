@@ -19,26 +19,31 @@ src/
 ├── components/
 │   ├── auth/                    AuthProvider (useAuth), RoleGuard
 │   ├── kine/                    KineShell, KineDataProvider, PatientSidebar, PatientVideosPanel, KineVideoTable,
-│   │                            KineVideoPage, NotFound
+│   │                            KineVideoPage, NotFound, SessionCommentCard, ProgramEditor (M5.10)
+│   ├── patient/                 MyProgram (carte « Mon programme », M5.10)
 │   ├── layout/                  AppHeader (onglet, rôle, initiales), DemoBanner
 │   ├── upload/                  envoi de vidéo (UploadForm, ExercisePicker, FramingTips, VideoPicker)
 │   ├── video/                   liste et résultat, partagés patient / kiné (StatusBadge, VideoList, VideoDetailView,
-│   │                            AnalysisStats, RepDots, ErrorSummary, RepetitionList, FailureNotice, CommentList…)
-│   └── ui/                      petits composants communs (LoadingState, ProgressBar, Avatar, Skeleton, ErrorMessage)
+│   │                            AnalysisStats, RepDots, ErrorSummary, RepetitionList, FailureNotice, CommentList,
+│   │                            CommentForm…)
+│   └── ui/                      petits composants communs (LoadingState, ProgressBar, Avatar, Skeleton, ErrorMessage,
+│                                LeaveGuard)
 ├── lib/
 │   ├── config.ts                NEXT_PUBLIC_API_URL, NEXT_PUBLIC_MOCK
 │   ├── api.ts                   client unique de l'API (contrat C2) : seul point d'entrée des pages
 │   ├── api-backend.ts           interface commune aux implémentations réelle et mock
 │   ├── api-http.ts              implémentation réelle (fetch, XMLHttpRequest pour l'envoi)
 │   ├── api-error.ts             ApiRequestError, gestion du 401
-│   ├── mock/                    implémentation mock (data.ts, api-mock.ts, uploads.ts) et ses tests
+│   ├── mock/                    implémentation mock (data.ts, api-mock.ts, state.ts, tab-store.ts) et ses tests
 │   ├── session.ts               session du navigateur (jeton + utilisateur)
 │   ├── auth.ts                  validation de la connexion, messages, espace de chaque rôle
 │   ├── constants.ts, framing.ts, format.ts, video-checks.ts   envoi de vidéo
 │   ├── results.ts, usePolledData.ts                           résultats et rafraîchissement
 │   ├── kine.ts, seen-videos.ts, video-details.ts              espace kiné : regroupement, nouvelles vidéos, résumés
+│   ├── comments.ts, program.ts, contract-limits.ts            commentaires et programme : règles, bornes du contrat
 │   └── labels.ts                libellés français des valeurs des contrats
-├── mocks/                       copie de contracts/examples et catalogs.json (data/catalogs, C5), générés par npm run sync, hors Git
+├── mocks/                       copie de contracts/examples, catalogs.json (data/catalogs, C5) et contract-limits.json
+│                                (bornes du schéma C2), générés par npm run sync, hors Git
 └── types/contracts.ts           types générés depuis contracts/schemas (ne jamais modifier)
 ```
 
@@ -48,12 +53,12 @@ src/
 |---|---|---|
 | `/` | tous | redirige vers `/login` |
 | `/login` | non connecté | formulaire de connexion |
-| `/patient` | patient | ses vidéos (statut, rafraîchissement) |
-| `/patient/upload` | patient | envoi d'une vidéo |
+| `/patient` | patient | « Mon programme », puis ses vidéos (statut, rafraîchissement) |
+| `/patient/upload` | patient | envoi d'une vidéo (`?exercise=` présélectionne l'exercice) |
 | `/patient/videos/[id]` | patient | résultat d'une vidéo |
 | `/kine` | kiné | vue d'ensemble, liste de ses patients, aperçu du patient qui a des nouvelles vidéos |
-| `/kine/patients/[patientId]` | kiné | vidéos d'un patient (tableau ou cartes) avec résumés des résultats |
-| `/kine/patients/[patientId]/videos/[videoId]` | kiné | résultat complet d'une vidéo (lecture seule) |
+| `/kine/patients/[patientId]` | kiné | vidéos d'un patient (tableau ou cartes) avec résumés, commentaire d'une séance, programme |
+| `/kine/patients/[patientId]/videos/[videoId]` | kiné | résultat complet d'une vidéo, commentaires et formulaire d'ajout |
 | `/admin` | admin | statistiques d'usage agrégées, jamais de vidéo ni de résultat |
 
 ## Flux de données
