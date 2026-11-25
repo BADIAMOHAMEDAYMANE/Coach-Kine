@@ -1,6 +1,8 @@
-"""POST /videos (envoi), GET /videos (liste filtrée par rôle) et GET /videos/{id} (détail du résultat).
+"""POST /videos (envoi), GET /videos (liste filtrée par rôle), GET /videos/{id} (détail du résultat)
+et POST /videos/{id}/comments (commentaire du kiné).
 
-Tâches M4.6, M4.8, M4.9 et M4.10.
+Tâches M4.6, M4.8, M4.9, M4.10 et M4.11. Règle de M4.11 : un patient n'envoie une vidéo que pour un exercice
+de son programme (le kiné prescrit d'abord, le patient se filme ensuite).
 
 Le navigateur envoie la vidéo directement ici (multipart : champs « file » et « exercise »), jamais via Next.js.
 La vidéo va dans le stockage (STORAGE_BACKEND) ; la base ne garde que sa clé (contrat C3).
@@ -13,7 +15,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Request, UploadFile
 
-from app.auth import PatientOrKineUser, PatientUser
+from app.auth import KineUser, PatientOrKineUser, PatientUser
 from app.errors import ERROR_RESPONSES, ApiException
 from app.models import UsageEventType
 from app.repository import RepositoryDep
@@ -21,7 +23,7 @@ from app.services import video_check
 from app.services.analysis import AnalysisRunner
 from app.services.catalog import Catalogs
 from app.services.storage import VideoStorage
-from coach_contracts.api import ApiError, CommentOut, VideoDetail, VideoOut
+from coach_contracts.api import ApiError, CommentIn, CommentOut, VideoDetail, VideoOut
 from coach_contracts.conventions import ACCEPTED_VIDEO_EXTENSIONS, MAX_VIDEO_MB, MAX_VIDEO_SECONDS, Exercise, Role
 
 router = APIRouter(prefix="/videos", tags=["vidéos"])
@@ -49,6 +51,7 @@ CatalogsDep = Annotated[Catalogs, Depends(get_catalogs)]
 
 _UPLOAD_ERRORS = {
     **ERROR_RESPONSES,
+    409: {"model": ApiError, "description": "Exercice absent du programme du patient (EXERCISE_NOT_IN_PROGRAM)"},
     413: {"model": ApiError, "description": f"Vidéo de plus de {MAX_VIDEO_MB} Mo (VIDEO_TOO_LARGE)"},
     415: {"model": ApiError, "description": "Ni MP4 ni MOV, ou fichier illisible (UNSUPPORTED_FORMAT)"},
     422: {"model": ApiError, "description": f"Plus de {MAX_VIDEO_SECONDS} s (VIDEO_TOO_LONG) ou champ invalide"},
@@ -67,8 +70,16 @@ def upload_video(
 ) -> VideoOut:
     """Envoi d'une vidéo par le patient connecté (réponse : statut « pending »).
 
+    L'exercice doit figurer dans son programme (GET /me/program), sinon 409 EXERCISE_NOT_IN_PROGRAM.
     L'analyse démarre juste après la réponse ; suivre son statut avec GET /videos.
     """
+    if exercise not in repo.program_exercises(patient.id):
+        raise ApiException(
+            409,
+            "EXERCISE_NOT_IN_PROGRAM",
+            "Cet exercice ne fait pas partie de votre programme : demandez-le à votre kinésithérapeute.",
+        )
+
     extension = video_check.video_extension(file.filename)
     if extension is None:
         accepted = ", ".join(ACCEPTED_VIDEO_EXTENSIONS)
@@ -135,3 +146,27 @@ def get_video(video_id: uuid.UUID, user: PatientOrKineUser, repo: RepositoryDep,
         annotated_video_url=None,  # la vidéo annotée n'est pas encore servie par l'API
         comments=[CommentOut.model_validate(comment, from_attributes=True) for comment in video.comments],
     )
+
+
+@router.post(
+    "/{video_id}/comments",
+    response_model=CommentOut,
+    status_code=201,
+    responses={
+        **ERROR_RESPONSES,
+        404: {"model": ApiError, "description": "Vidéo inexistante ou d'un patient d'un autre kiné (NOT_FOUND)"},
+    },
+)
+def add_comment(video_id: uuid.UUID, body: CommentIn, kine: KineUser, repo: RepositoryDep) -> CommentOut:
+    """Commentaire du kiné sur la vidéo d'un de ses patients (1 à 2 000 caractères).
+
+    Le patient le lit dans GET /videos/{id} (champ comments).
+    """
+    if repo.video_visible_to(kine, video_id) is None:
+        raise ApiException(404, "NOT_FOUND", "Vidéo introuvable")
+    text = body.text.strip()
+    if not text:
+        raise ApiException(422, "VALIDATION_ERROR", "Le commentaire est vide")
+    comment = repo.add_comment(video_id=video_id, kine_id=kine.id, text=text)
+    repo.commit()
+    return CommentOut.model_validate(comment, from_attributes=True)

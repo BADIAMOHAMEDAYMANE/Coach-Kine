@@ -21,7 +21,7 @@ from app.db import create_db_engine
 from app.errors import install_error_handlers
 from app.models import create_tables
 from app.repository import Repository, repository_scope
-from app.routers import auth, kine, videos
+from app.routers import auth, kine, programs, videos
 from app.seed import load_demo_seed
 from app.services.analysis import AnalysisRunner, load_analyzer, unavailable_analyzer
 from app.services.catalog import Catalogs
@@ -94,6 +94,7 @@ def create_app(settings: Settings | None = None, analyzer: Analyzer | None = Non
 
     app.include_router(auth.router)
     app.include_router(kine.router)
+    app.include_router(programs.router)
     app.include_router(videos.router)
     return app
 
