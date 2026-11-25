@@ -131,3 +131,21 @@ les autres en test (évaluation finale au Sprint 4).
    le simple dossier). Registre et alias `production` : M2.12.
 
 Relancer : `python -m ai.training.squat.train` (≈ 3 min).
+
+## Décisions de M2.13 (modèle branché dans le module squat)
+
+1. `analyze_squat(world, image, fps, model)` : avec un modèle, chaque répétition comptée est étiquetée par le modèle ;
+   sans modèle (`None`), par les règles. **Le comptage est le même dans les deux cas** (testé, y compris sur REHAB26).
+2. Modèle attendu : un classifieur scikit-learn (`predict_proba`, `classes_` parmi `CLASSES` = `CORRECT` + 5 codes C5,
+   variables `MODEL_FEATURES`), comme celui de M2.11. Les variables sont passées dans l'ordre que le modèle a appris
+   (`feature_names_in_`). Le chargement depuis le registre (`squat-classifier@production`) reste à `analyze()` (M3,
+   Sprint 3) ; aucun accès à MLflow ou DagsHub dans le module.
+3. Seuil de confiance : constante `CONFIDENCE_THRESHOLD = 0.0` (classe la plus probable, comme évalué en M2.11), lue au
+   moment de l'appel : le choix final, au Sprint 3 sur la vidéo de calibration, ne change qu'une valeur.
+4. De profil (au-delà de 60°), les erreurs latérales (`KNEES_INSIDE`, `TORSO_TO_SIDE`) ne sont jamais annoncées,
+   comme pour les règles.
+5. Code partagé entre l'entraînement et le module : `repetition_summaries` (comptage et résumé des répétitions),
+   `model_probabilities`, `classify` (dans `ai/exercises/squat.py`) ; `train.with_threshold` et
+   `train.video_repetitions` les appellent : l'inférence n'importe jamais le code d'entraînement.
+6. Vidéo de calibration p1 : 5 squats comptés, tous jugés corrects avec le modèle (vérité terrain), contre 5 fausses
+   alertes `LIFTED_HEELS` avec les règles.
