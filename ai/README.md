@@ -8,7 +8,7 @@
 | `core/toolkit.py` | M2 + M3 | Boîte à outils commune (C8) : chargement, nettoyage, angles, découpage par participant — **figée à J2** |
 | `exercises/squat.py` | M2 | Module squat |
 | `exercises/arm_abduction.py` | M3 | Module abduction du bras |
-| `overlay.py` | M2 | Vidéo annotée |
+| `overlay.py` | M2 | Vidéo annotée : `render(video_path, image_points, reps, out_path)` dessine le squelette, le numéro de répétition, sa couleur (vert correcte, orange incorrecte, gris entre deux) et le nom court de l'erreur (« genoux qui rentrent »), en MP4 H.264 lisible par les navigateurs (ffmpeg d'`imageio-ffmpeg`), même cadence et même nombre d'images que l'original |
 | `training/squat/`, `training/arm_abduction/` | M2, M3 | Notebooks et scripts d'entraînement, suivis dans MLflow |
 
 **Données d'entraînement :** hors du dépôt, dans `../datasets/` (variable `KINE_DATASETS`).

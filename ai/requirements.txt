@@ -6,3 +6,4 @@ numpy>=1.26
 pandas>=2.2
 scikit-learn>=1.4
 mlflow>=2.16
+imageio-ffmpeg>=0.5  # vidéo annotée en H.264, lisible par les navigateurs (ai/overlay.py, M2.14)
