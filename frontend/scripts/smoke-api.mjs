@@ -10,7 +10,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const base = (process.argv[2] ?? process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+let base = process.argv[2] ?? process.env.NEXT_PUBLIC_API_URL ?? "";
+while (base.endsWith("/")) base = base.slice(0, -1);
 const origin = process.env.SMOKE_ORIGIN ?? "http://localhost:3000";
 if (!/^https?:\/\//.test(base)) {
   console.error("Adresse de l'API manquante : NEXT_PUBLIC_API_URL ou premier argument (http:// ou https://).");
