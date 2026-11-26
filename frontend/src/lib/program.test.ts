@@ -46,7 +46,7 @@ describe("commentaires", () => {
   it("traduit les erreurs de l'API", () => {
     expect(commentErrorMessage(new ApiRequestError("FORBIDDEN", "x", 403))).toMatch(/vos patients/);
     expect(commentErrorMessage(new ApiRequestError("VALIDATION_ERROR", "text trop long", 422))).toMatch(/text trop long/);
-    expect(commentErrorMessage(new ApiRequestError(CLIENT_ERROR.NETWORK, "x"))).toMatch(/injoignable/);
+    expect(commentErrorMessage(new ApiRequestError(CLIENT_ERROR.NETWORK, "x"))).toMatch(/ne répond pas/);
   });
 });
 

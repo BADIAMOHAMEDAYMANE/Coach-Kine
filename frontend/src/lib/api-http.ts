@@ -2,10 +2,14 @@
 import type { CommentOut, Program, TokenResponse, UsageStats, UserOut, VideoDetail, VideoOut } from "@/types/contracts";
 import type { ApiBackend, PatientProgram, Token, UploadOptions } from "./api-backend";
 import { ApiRequestError, CLIENT_ERROR, toApiRequestError } from "./api-error";
-import { API_URL } from "./config";
+import { API_URL, configProblem } from "./config";
+
+/** Délai au-delà duquel une requête JSON est abandonnée (API endormie, réseau coupé sans erreur immédiate). */
+export const REQUEST_TIMEOUT_MS = 20_000;
 
 function url(path: string): string {
-  if (!API_URL) throw new ApiRequestError(CLIENT_ERROR.CONFIG, "NEXT_PUBLIC_API_URL n'est pas définie (voir .env.example)");
+  const problem = configProblem(false, API_URL);
+  if (problem) throw new ApiRequestError(CLIENT_ERROR.CONFIG, problem);
   return `${API_URL}${path}`;
 }
 
@@ -23,9 +27,11 @@ async function request<T>(path: string, token: Token, init: RequestInit = {}): P
   if (token) headers.set("Authorization", `Bearer ${token}`);
   let res: Response;
   try {
-    res = await fetch(url(path), { ...init, headers });
+    res = await fetch(url(path), { ...init, headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   } catch (e) {
     if (e instanceof ApiRequestError) throw e;
+    if (e instanceof DOMException && e.name === "TimeoutError")
+      throw new ApiRequestError(CLIENT_ERROR.TIMEOUT, "L'API n'a pas répondu à temps");
     throw new ApiRequestError(CLIENT_ERROR.NETWORK, "L'API ne répond pas");
   }
   const body = parseJson(await res.text());

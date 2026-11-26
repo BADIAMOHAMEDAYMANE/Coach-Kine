@@ -9,6 +9,8 @@ export const CLIENT_ERROR = {
   CONFIG: "CONFIG_ERROR",
   /** Envoi annulé par l'utilisateur. */
   ABORTED: "ABORTED",
+  /** Pas de réponse dans le délai (API en train de démarrer ou surchargée). */
+  TIMEOUT: "TIMEOUT",
 } as const;
 
 /** Code utilisé quand une réponse d'erreur ne suit pas le format ApiError (à signaler à M4). */
@@ -56,6 +58,29 @@ export function toApiRequestError(status: number, body: unknown, statusText = ""
     detail = typeof raw === "string" ? raw : JSON.stringify(raw);
   }
   return new ApiRequestError(code, detail, status);
+}
+
+// ---------------------------------------------------------------- messages communs à tous les écrans
+
+/** API injoignable, trop lente, ou passerelle sans API derrière (502, 503, 504 renvoyés par le proxy de la VM). */
+export function isServerUnavailable(error: ApiRequestError): boolean {
+  return (
+    error.code === CLIENT_ERROR.NETWORK || error.code === CLIENT_ERROR.TIMEOUT || [502, 503, 504].includes(error.status)
+  );
+}
+
+export const SERVER_UNAVAILABLE_MESSAGE =
+  "Le serveur ne répond pas ; il est peut-être en train de démarrer. Réessayez dans une minute.";
+
+/**
+ * Message des erreurs qui ne dépendent pas de l'écran (serveur injoignable, configuration, erreur serveur),
+ * ou null : chaque écran traduit ensuite ses propres cas (403, 404, 422…).
+ */
+export function commonErrorMessage(error: ApiRequestError): string | null {
+  if (isServerUnavailable(error)) return SERVER_UNAVAILABLE_MESSAGE;
+  if (error.code === CLIENT_ERROR.CONFIG) return "Application mal configurée : adresse de l'API manquante ou invalide.";
+  if (error.status >= 500) return "Le serveur a rencontré une erreur. Réessayez dans un instant.";
+  return null;
 }
 
 // ---------------------------------------------------------------- session expirée (401)

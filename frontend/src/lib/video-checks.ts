@@ -1,5 +1,5 @@
 // Contrôles d'une vidéo AVANT l'envoi (C1 : MP4 / MOV, ≤ 60 s, ≤ 50 Mo). L'API refait les mêmes contrôles.
-import { ApiRequestError, CLIENT_ERROR } from "./api-error";
+import { ApiRequestError, CLIENT_ERROR, commonErrorMessage } from "./api-error";
 import { ACCEPTED_VIDEO_EXTENSIONS, MAX_VIDEO_BYTES, MAX_VIDEO_MB, MAX_VIDEO_SECONDS } from "./constants";
 import { formatDuration, formatMegabytes } from "./format";
 import type { Exercise } from "@/types/contracts";
@@ -90,12 +90,13 @@ export function readVideoDuration(file: Blob, timeoutMs = 15000): Promise<number
 export function uploadErrorMessage(error: unknown): string {
   if (!(error instanceof ApiRequestError)) return "L'envoi a échoué. Réessayez.";
   if (error.code === CLIENT_ERROR.ABORTED) return "Envoi annulé.";
-  if (error.code === CLIENT_ERROR.NETWORK)
-    return "Le serveur est injoignable. Vérifiez votre connexion (le Wi-Fi est conseillé) puis réessayez.";
-  if (error.code === CLIENT_ERROR.CONFIG) return "Application mal configurée : adresse de l'API manquante.";
+  const common = commonErrorMessage(error);
+  if (common) return common;
+  // Règle de l'API (M4.11) : un patient n'envoie une vidéo que pour un exercice de son programme.
+  if (error.code === "EXERCISE_NOT_IN_PROGRAM")
+    return "Cet exercice ne fait pas partie de votre programme : demandez-le à votre kinésithérapeute.";
   if (error.status === 413) return `Vidéo trop lourde pour le serveur (${MAX_VIDEO_MB} Mo au maximum).`;
   if (error.status === 415 || error.status === 422) return `Vidéo refusée par le serveur : ${error.detail}`;
   if (error.status === 403) return "Votre compte ne permet pas d'envoyer de vidéo.";
-  if (error.status >= 500) return "Le serveur a rencontré une erreur. Réessayez dans un instant.";
   return `L'envoi a échoué : ${error.detail}`;
 }

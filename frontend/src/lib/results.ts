@@ -1,17 +1,26 @@
 // Règles d'affichage des vidéos et des résultats d'analyse (C2 VideoDetail, C4 AnalysisResult), sans React.
 import type { AnalysisResult, Exercise, Feedback, FailureCode, Repetition, Status2, VideoOut } from "@/types/contracts";
-import { ApiRequestError, CLIENT_ERROR } from "./api-error";
+import { ApiRequestError, commonErrorMessage } from "./api-error";
 import { API_URL } from "./config";
 
 /** Message français quand une liste ou un détail ne peut pas être chargé. */
 export function loadErrorMessage(error: unknown): string {
   if (!(error instanceof ApiRequestError)) return "Impossible de charger les données. Réessayez.";
-  if (error.status === 404) return "Cette vidéo est introuvable.";
+  const common = commonErrorMessage(error);
+  if (common) return common;
+  if (error.status === 404) return "Ces données sont introuvables, ou vous n'y avez pas accès.";
   if (error.status === 403) return "Vous n'avez pas accès à ces données.";
-  if (error.code === CLIENT_ERROR.NETWORK) return "Le serveur est injoignable. Vérifiez votre connexion puis réessayez.";
-  if (error.code === CLIENT_ERROR.CONFIG) return "Application mal configurée : adresse de l'API manquante.";
-  if (error.status >= 500) return "Le serveur a rencontré une erreur. Réessayez dans un instant.";
   return `Impossible de charger les données : ${error.detail}`;
+}
+
+/**
+ * Message du détail d'une vidéo. L'API répond 404 pour une vidéo inexistante ou d'un autre patient, et 422 pour un
+ * identifiant mal formé dans l'adresse (validation de FastAPI) : dans les deux cas, la vidéo est « introuvable ».
+ */
+export function videoLoadErrorMessage(error: unknown): string {
+  if (error instanceof ApiRequestError && (error.status === 404 || error.status === 422))
+    return "Cette vidéo est introuvable, ou vous n'y avez pas accès.";
+  return loadErrorMessage(error);
 }
 
 /** Intervalle du rafraîchissement automatique tant qu'une analyse n'est pas terminée. */

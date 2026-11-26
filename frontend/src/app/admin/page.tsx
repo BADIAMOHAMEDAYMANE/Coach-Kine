@@ -1,33 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { LoadingState } from "@/components/ui/LoadingState";
-import { api } from "@/lib/api";
-import type { UsageStats } from "@/types/contracts";
+import { api, ApiRequestError } from "@/lib/api";
+import { loadErrorMessage, POLL_INTERVAL_MS } from "@/lib/results";
+import { usePolledData } from "@/lib/usePolledData";
+
+const loadUsage = () => api.getUsage();
+const never = () => false;
+
+/** GET /admin/usage pas encore livré par l'API (404) : message dédié plutôt qu'une erreur générique. */
+function usageErrorMessage(error: unknown): string {
+  if (error instanceof ApiRequestError && error.status === 404)
+    return "Les statistiques d'utilisation ne sont pas encore disponibles sur ce serveur.";
+  return loadErrorMessage(error);
+}
 
 // Espace admin (M5) : statistiques agrégées uniquement, jamais de vidéo ni de résultat. Graphiques : Sprint 2.
 export default function AdminPage() {
-  const [stats, setStats] = useState<UsageStats | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data: stats, error, reload } = usePolledData(loadUsage, never, POLL_INTERVAL_MS, usageErrorMessage);
 
-  useEffect(() => {
-    api
-      .getUsage()
-      .then(setStats)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Impossible de charger les statistiques"));
-  }, []);
-
-  if (error) {
+  if (!stats) {
     return (
       <section className="space-y-6">
         <h1 className="text-2xl font-bold text-brand-dark">Administration</h1>
-        <p role="alert" className="text-sm text-warn-dark">
-          {error}
-        </p>
+        {error ? <ErrorMessage message={error} onRetry={reload} /> : <LoadingState />}
       </section>
     );
   }
-  if (!stats) return <LoadingState />;
   const tiles = [
     ["Utilisateurs actifs", stats.active_users],
     ["Vidéos envoyées", stats.videos_uploaded],

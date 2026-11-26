@@ -7,5 +7,28 @@
  */
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 
-/** 1 = réponses lues dans les exemples des contrats, sans backend (Sprints 1 et 2). */
+/** 1 = réponses lues dans les exemples des contrats, sans backend (plan B des démonstrations). */
 export const MOCK = process.env.NEXT_PUBLIC_MOCK === "1";
+
+/** Adresse d'API utilisable : http(s) absolue, sans identifiants. */
+export function isValidApiUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (parsed.protocol === "http:" || parsed.protocol === "https:") && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Problème de configuration à montrer tout de suite (bandeau), ou null. Seul le mode réel a besoin d'une adresse :
+ * le mode démo fonctionne sans.
+ */
+export function configProblem(mock: boolean = MOCK, apiUrl: string = API_URL): string | null {
+  if (mock) return null;
+  if (!apiUrl)
+    return "Configuration incomplète : NEXT_PUBLIC_API_URL est vide alors que NEXT_PUBLIC_MOCK=0. Renseignez l'adresse de l'API puis relancez le build (voir frontend/.env.example).";
+  if (!isValidApiUrl(apiUrl))
+    return `Configuration invalide : NEXT_PUBLIC_API_URL (« ${apiUrl} ») doit être une adresse http:// ou https:// complète.`;
+  return null;
+}

@@ -152,6 +152,13 @@ export const mockApi: ApiBackend = {
   async uploadVideo(token, _file, exercise, options = {}) {
     const user = authenticate(token);
     if (user.role !== "patient") throw new ApiRequestError("FORBIDDEN", "Seul un patient envoie des vidéos", 403);
+    // Même règle que l'API (M4.11) : le kiné prescrit d'abord, le patient se filme ensuite.
+    if (!currentProgram(user.id)?.items.some((item) => item.exercise === exercise))
+      throw new ApiRequestError(
+        "EXERCISE_NOT_IN_PROGRAM",
+        "Cet exercice ne fait pas partie de votre programme : demandez-le à votre kinésithérapeute.",
+        409,
+      );
     // Avancement factice en 10 étapes, annulable comme le vrai envoi
     const steps = 10;
     for (let step = 1; step <= steps; step++) {

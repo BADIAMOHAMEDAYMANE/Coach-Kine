@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { api, ApiRequestError, setUnauthorizedHandler } from "@/lib/api";
 import { ACCOUNT_DISABLED } from "@/lib/auth";
-import { clearSession, readSession, saveSession, type Session, subscribeSession } from "@/lib/session";
+import { clearSession, loginPath, readSession, saveSession, type Session, subscribeSession } from "@/lib/session";
 import type { UserOut } from "@/types/contracts";
 
 interface AuthContextValue {
@@ -28,8 +28,8 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   useEffect(() => {
     setUnauthorizedHandler(() => {
       if (!readSession()) return;
-      clearSession();
-      router.replace("/login?expired=1");
+      clearSession("expired");
+      router.replace(loginPath());
     });
     return () => setUnauthorizedHandler(null);
   }, [router]);

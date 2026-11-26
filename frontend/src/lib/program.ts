@@ -1,7 +1,7 @@
 // Règles du programme d'un patient (C2 ProgramItem / Program), sans React : partagées par le formulaire du kiné,
 // la carte « Mon programme » du patient et le mock (mêmes bornes que l'API, lues dans le schéma du contrat).
 import type { Exercise, ProgramItem } from "@/types/contracts";
-import { ApiRequestError, CLIENT_ERROR } from "./api-error";
+import { ApiRequestError, commonErrorMessage } from "./api-error";
 import { PROGRAM_LIMITS, type ProgramNumberField } from "./contract-limits";
 
 /** Exercices du contrat (C1), dans l'ordre d'affichage. Une ligne au plus par exercice dans le formulaire. */
@@ -117,11 +117,10 @@ export function describeItem(item: ProgramItem): string {
 /** Message français quand le programme n'a pas pu être enregistré (la saisie est conservée). */
 export function programErrorMessage(error: unknown): string {
   if (!(error instanceof ApiRequestError)) return "Le programme n'a pas pu être enregistré. Réessayez.";
-  if (error.code === CLIENT_ERROR.NETWORK) return "Le serveur est injoignable. Vérifiez votre connexion puis réessayez.";
-  if (error.code === CLIENT_ERROR.CONFIG) return "Application mal configurée : adresse de l'API manquante.";
+  const common = commonErrorMessage(error);
+  if (common) return common;
   if (error.status === 403) return "Vous ne pouvez modifier que le programme de vos patients.";
   if (error.status === 404) return "Ce patient est introuvable : il ne fait peut-être plus partie de vos patients.";
   if (error.status === 422) return `Programme refusé par le serveur : ${error.detail}`;
-  if (error.status >= 500) return "Le serveur a rencontré une erreur. Réessayez dans un instant.";
   return `Le programme n'a pas pu être enregistré : ${error.detail}`;
 }

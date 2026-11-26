@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { api, ApiRequestError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { EXERCISE_LABEL } from "@/lib/labels";
+import { loadMyProgram } from "@/lib/my-program";
 import { describeItem } from "@/lib/program";
 import { usePolledData } from "@/lib/usePolledData";
 import type { Program } from "@/types/contracts";
@@ -12,19 +12,9 @@ import { SkeletonList } from "../ui/Skeleton";
 
 const never = () => false;
 
-/** GET /me/program ; NOT_FOUND = pas encore de programme (affiché comme tel, pas comme une erreur). */
-const loadProgram = (): Promise<{ program: Program | null }> =>
-  api.getMyProgram().then(
-    (program) => ({ program }),
-    (e: unknown) => {
-      if (e instanceof ApiRequestError && e.status === 404) return { program: null };
-      throw e;
-    },
-  );
-
 /** Carte « Mon programme » de l'espace patient : exercices prescrits par le kiné (lecture seule). */
 export function MyProgram() {
-  const { data, error, reload } = usePolledData(loadProgram, never);
+  const { data, error, reload } = usePolledData(loadMyProgram, never);
 
   return (
     <section aria-labelledby="program-title" className="rounded-lg border border-slate-200 p-4">
