@@ -43,7 +43,12 @@ function isSession(value: unknown): value is Session {
   return typeof token === "string" && typeof user === "object" && user !== null && typeof user.role === "string";
 }
 
+/** Raison de la dernière fin de session : « expired » quand l'API a refusé le jeton (401). */
+export type SessionEnd = "expired" | null;
+let lastEnd: SessionEnd = null;
+
 export function saveSession(session: Session): void {
+  lastEnd = null;
   writeRaw(JSON.stringify(session));
 }
 
@@ -60,8 +65,22 @@ export function readSession(): Session | null {
   return cachedSession;
 }
 
-export function clearSession(): void {
+/**
+ * Efface la session. `reason` est retenue avant de prévenir les abonnés : la garde d'accès (RoleGuard), qui réagit
+ * à la disparition de la session, renvoie alors vers /login?expired=1 et non /login (message « session expirée »).
+ */
+export function clearSession(reason: SessionEnd = null): void {
+  lastEnd = reason;
   writeRaw(null);
+}
+
+export function sessionEndReason(): SessionEnd {
+  return lastEnd;
+}
+
+/** Page de connexion selon la raison de la fin de session. */
+export function loginPath(): string {
+  return lastEnd === "expired" ? "/login?expired=1" : "/login";
 }
 
 export function subscribeSession(listener: () => void): () => void {

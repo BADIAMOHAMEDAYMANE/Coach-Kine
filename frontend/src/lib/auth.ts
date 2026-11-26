@@ -1,6 +1,6 @@
 // Règles de la connexion, sans React : validation du formulaire, messages d'erreur, espace de chaque rôle.
 import type { Role } from "@/types/contracts";
-import { ApiRequestError, CLIENT_ERROR } from "./api-error";
+import { ApiRequestError, commonErrorMessage } from "./api-error";
 
 /** Même règle que EMAIL_PATTERN de contracts/coach_contracts/api.py (LoginRequest). */
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -40,11 +40,9 @@ export function loginErrorMessage(error: unknown): string {
   if (!(error instanceof ApiRequestError)) return "Connexion impossible. Réessayez dans un instant.";
   if (DISABLED_CODES.has(error.code) || error.status === 403)
     return "Ce compte est désactivé. Contactez votre kinésithérapeute ou l'administrateur.";
-  if (error.status === 401 || error.code === "INVALID_CREDENTIALS") return "E-mail ou mot de passe incorrect.";
-  if (error.code === CLIENT_ERROR.NETWORK)
-    return "Le serveur est injoignable. Vérifiez votre connexion Internet puis réessayez.";
-  if (error.code === CLIENT_ERROR.CONFIG) return "Application mal configurée : adresse de l'API manquante.";
-  if (error.status === 422) return "E-mail ou mot de passe au mauvais format.";
-  if (error.status >= 500) return "Le serveur a rencontré une erreur. Réessayez dans un instant.";
-  return `Connexion impossible : ${error.detail}`;
+  // 422 : l'API refuse aussi un mot de passe de moins de 8 caractères (LoginRequest) ; même message qu'un mauvais
+  // mot de passe, pour ne rien révéler des règles des comptes.
+  if (error.status === 401 || error.status === 422 || error.code === "INVALID_CREDENTIALS")
+    return "E-mail ou mot de passe incorrect.";
+  return commonErrorMessage(error) ?? `Connexion impossible : ${error.detail}`;
 }

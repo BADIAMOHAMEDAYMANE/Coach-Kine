@@ -78,8 +78,14 @@ Toute erreur est une `ApiRequestError` ([`api-error.ts`](../src/lib/api-error.ts
 | Réponse `ApiError` de l'API | celui de l'API (`FORBIDDEN`, `NOT_FOUND`…) | statut HTTP |
 | Réponse d'erreur au format FastAPI par défaut (`{ detail }`) | déduit du statut (`VALIDATION_ERROR` pour 422…) | statut HTTP |
 | Réseau coupé, API éteinte, CORS refusé | `NETWORK_ERROR` | 0 |
+| Pas de réponse en 20 s (requêtes JSON, pas l'envoi de vidéo) | `TIMEOUT` | 0 |
 | `NEXT_PUBLIC_API_URL` absente en mode réel | `CONFIG_ERROR` | 0 |
 | Envoi annulé | `ABORTED` | 0 |
+
+**Messages communs** (`commonErrorMessage`, [`api-error.ts`](../src/lib/api-error.ts)) : réseau coupé, délai
+dépassé et 502 / 503 / 504 donnent « Le serveur ne répond pas ; il est peut-être en train de démarrer. Réessayez
+dans une minute. » ; 500 et configuration ont aussi un message unique. Chaque écran ne traduit ensuite que ses
+propres cas (403, 404, 409, 422).
 
 **401 (session expirée) :** sur toute route sauf `/auth/login`, `api` appelle le gestionnaire enregistré par
 `setUnauthorizedHandler` ; l'AuthProvider (M5.5) efface la session et renvoie vers `/login`.
@@ -112,7 +118,8 @@ Comportement du mock :
   de ses patients liés (`links`), l'admin reçoit `403 FORBIDDEN` ;
 - **`GET /kine/patients`** : patients liés au kiné, par ordre alphabétique, sans mot de passe ; `403` pour les
   autres rôles ;
-- **envoi** : avancement factice en 10 étapes (1,5 s), la vidéo est ajoutée au `sessionStorage` de l'onglet
+- **envoi** : refusé (409 `EXERCISE_NOT_IN_PROGRAM`) si l'exercice n'est pas dans le programme du patient, comme
+  l'API (M4.11) ; avancement factice en 10 étapes (1,5 s), la vidéo est ajoutée au `sessionStorage` de l'onglet
   (sans le fichier) ; elle passe `pending` → `processing` après 6 s → `done` après 15 s, avec le résultat de
   l'exemple officiel de son exercice ;
 - **commentaires** (`POST /videos/{id}/comments`) : kiné seulement (`403` sinon) ; texte de 1 à 2000 caractères

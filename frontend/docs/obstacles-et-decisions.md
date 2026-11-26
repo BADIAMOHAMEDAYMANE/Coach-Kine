@@ -210,6 +210,65 @@ FastAPI) ; carte « Mon programme » ajoutée sur `/patient` (`GET /me/program`,
 encore d'exercice »), avec un lien « Filmer cet exercice » qui présélectionne l'exercice à l'envoi. À vérifier
 sur l'API réelle en M5.11 : code renvoyé quand le patient n'a pas de programme (supposé `NOT_FOUND`).
 
+### 26. API en Docker : analyses en échec et messages génériques ; `.env` racine non créé (M5.11)
+
+**Constat (lecture de `infra/backend.Dockerfile`) :** l'image du backend ne copie ni `ai/` ni `data/catalogs/`. Dans
+le Compose, chaque analyse finit donc `failed` (`INTERNAL_ERROR`, module d'analyse introuvable) et tous les messages
+de correction sont génériques. M1 l'a noté comme prochaine étape (journal M1 du 25 novembre).
+**Pour M5.11 :** l'API a été lancée **sans Docker** (méthode de `backend/README.md` : uvicorn, SQLite,
+`AI_MODE=stub`, `DEMO_MODE=1`), configuration et environnement Python hors du dépôt. Le parcours Compose complet
+n'a pas été rejoué : la création du `.env` racine (avec une clé JWT générée) a été refusée par le contrôle des
+permissions de la session ; à refaire par M5 ou M1 une fois l'image corrigée.
+
+### 27. Envoi refusé pour un exercice hors programme (409 `EXERCISE_NOT_IN_PROGRAM`) (M5.11)
+
+**Cause :** règle de l'API ajoutée en M4.11 (« le kiné prescrit d'abord ») ; C2 ne la décrit pas (le code reste
+libre dans `ApiError`).
+**Solution :** la page d'envoi lit `GET /me/program` : les exercices absents sont grisés « (pas dans votre
+programme) », le seul exercice prescrit est choisi d'office, et sans programme l'envoi est bloqué avec un message.
+Le 409 reste traduit (« Cet exercice ne fait pas partie de votre programme… ») au cas où le programme change entre-
+temps. Le mock applique la même règle. Si le programme ne peut pas être lu, rien n'est grisé : l'API décide.
+**Pour M4 :** inscrire cette règle et le code dans C2 (texte de la route `POST /videos`).
+
+### 28. Identifiant de vidéo mal formé : 422 au lieu de 404 (M5.11)
+
+**Cause :** `GET /videos/{id}` valide l'UUID avant la route : `/patient/videos/abc` reçoit 422
+`VALIDATION_ERROR` (« video_id : Input should be a valid UUID… »), message technique affiché tel quel.
+**Solution :** `videoLoadErrorMessage` (page de résultat) traduit 404 et 422 par « Cette vidéo est introuvable, ou
+vous n'y avez pas accès. ». Comportement acceptable côté API ; rien à demander.
+
+### 29. Session expirée : le message « session expirée » se perdait (M5.11)
+
+**Cause :** invisible en mode démo (jetons qui n'expirent pas). Sur un 401, l'AuthProvider effaçait la session puis
+allait vers `/login?expired=1`, mais la garde d'accès (`RoleGuard`), réveillée par la disparition de la session,
+remplaçait aussitôt l'adresse par `/login`.
+**Solution :** `clearSession("expired")` retient la raison avant de prévenir les abonnés ; `loginPath()` donne la
+même adresse aux deux (`/login?expired=1`). Test ajouté ; vérifié dans le navigateur avec un jeton invalide.
+
+### 30. Vidéo annotée pas encore servie par l'API (M5.11)
+
+**Cause :** `annotated_video_url` vaut toujours `null` (M4.10).
+**Solution :** emplacement « La vidéo annotée n'est pas encore disponible pour cette analyse. » (déjà prévu). Un
+chemin relatif ou une URL complète seront gérés sans changement (`resolveMediaUrl`).
+**Pour M4 :** une balise `<video>` ne peut pas envoyer `Authorization: Bearer`. Servir la vidéo par une **URL
+signée temporaire** (jeton court dans l'adresse) ou une route qui accepte ce jeton ; sinon le frontend devra
+télécharger tout le fichier avant de le lire.
+
+### 31. `GET /admin/usage` pas encore livré (M5.11)
+
+**Cause :** route de C2 absente de l'API (prochaine étape de M4) ; la page admin affichait « Ressource
+introuvable » sans bouton.
+**Solution :** page admin sur `usePolledData` : « Les statistiques d'utilisation ne sont pas encore disponibles sur
+ce serveur. » + « Réessayer ». Les autres erreurs suivent les messages communs.
+
+### 32. `GET /kine/patients/{id}/program` existe dans l'API mais pas dans C2 (M5.11)
+
+**Cause :** ajoutée par M4.11 (« à inscrire dans C2 par une PR contrat validée par M5 »).
+**Décision :** le frontend ne l'utilise pas tant que C2 ne la décrit pas (règle des contrats figés) : en mode réel,
+le kiné voit l'avertissement « programme actuel illisible » jusqu'au premier enregistrement. M5 valide la
+proposition de l'obstacle 22 : dès que la PR « contrat » C2 v1.1 est fusionnée, seule `getPatientProgram` de
+`lib/api-http.ts` change (`request<Program>` ; `NOT_FOUND` → `none`).
+
 ## Décisions
 
 | Sujet | Décision | Pourquoi |
@@ -235,9 +294,23 @@ sur l'API réelle en M5.11 : code renvoyé quand le patient n'a pas de programme
 | Programme : une ligne par exercice | Formulaire limité à une ligne `squat` et une ligne `arm_abduction` | Éviter deux prescriptions contradictoires (obstacle 23) |
 | Modifications non enregistrées | `LeaveGuard` : `beforeunload` + boîte de dialogue `<dialog>` sur les liens internes | Next.js n'a pas d'événement de changement de page ; pas de `confirm()` (bloquant, peu accessible) |
 | Commentaire depuis la fiche patient | Carte « Commenter la séance du … » avec choix de la séance, en plus de la page du résultat | Maquette de l'équipe ; même composant `CommentForm` aux deux endroits |
+| Messages « serveur indisponible » | Un seul message pour réseau coupé, délai dépassé (20 s) et 502 / 503 / 504 : « Le serveur ne répond pas ; il est peut-être en train de démarrer… » (`commonErrorMessage`) | L'utilisateur ne peut pas distinguer ces cas ; une API qui redémarre sur la VM répond d'abord 502 |
+| Délai des requêtes JSON | 20 s (`AbortSignal.timeout`), pas de délai pour l'envoi de vidéo | Éviter une attente sans fin ; un envoi lent mais en cours ne doit pas être coupé |
+| Exercices proposés à l'envoi | Seulement ceux du programme (`GET /me/program`), sinon rien n'est restreint | Règle de l'API (409) ; le patient ne perd pas son envoi |
+| Route hors contrat | `GET /kine/patients/{id}/program` non utilisée tant que C2 ne la décrit pas | Contrats figés : la PR « contrat » d'abord |
+| Configuration | Bandeau « Configuration incomplète » si `NEXT_PUBLIC_MOCK=0` sans adresse http(s) valide | Erreur visible dès l'ouverture au lieu d'échecs à chaque appel |
 | État écrit par le mock | `sessionStorage` de l'onglet (`mock/tab-store.ts`) pour envois, commentaires et programmes | Le patient voit, dans le même onglet, ce que le kiné vient d'écrire ; rien ne persiste après fermeture |
 
 ## Points pour l'équipe
+
+- **M4 (M5.11)** — (1) inscrire `GET /kine/patients/{id}/program` dans C2 (PR « contrat », validée par M5) et la
+  règle 409 `EXERCISE_NOT_IN_PROGRAM` de `POST /videos` ; (2) vidéo annotée : URL signée temporaire, une balise
+  `<video>` ne peut pas envoyer `Authorization` ; (3) `GET /admin/usage` attendu par la page admin. Le reste de
+  l'API correspond à C2 (tableau dans `bascule-api-reelle.md`).
+- **M1 (M5.11)** — (1) `infra/backend.Dockerfile` : `COPY ai/` et `COPY data/catalogs/`, sinon toutes les analyses
+  échouent dans le Compose ; (2) Vercel : `NEXT_PUBLIC_MOCK=0` et `NEXT_PUBLIC_API_URL=https://<API_DOMAIN>`
+  (Production et Preview), `ALLOWED_ORIGINS` de l'API = adresse Vercel exacte ; (3) pas de Dockerfile du frontend :
+  s'il est écrit, passer `NEXT_PUBLIC_*` en arguments de build, avec une adresse vue par le navigateur.
 
 - **M4 (M5.10)** — M4.11 : `POST /videos/{id}/comments` (`CommentIn` → `CommentOut`), `PUT /kine/patients/{id}/program`
   (liste de `ProgramItem` → `Program`, remplace tout) et `GET /me/program` sont attendus tels que dans C2. Le

@@ -13,21 +13,22 @@ interface PolledState<T> {
 /**
  * Charge une donnée puis la recharge toutes les `intervalMs` tant que `shouldPoll(data)` est vrai (ex. une vidéo
  * en attente). S'arrête dès que tout est terminé ; une erreur passagère garde les dernières données affichées.
- * `load` et `shouldPoll` doivent être stables (useCallback ou fonctions de module).
+ * `load`, `shouldPoll` et `errorMessage` doivent être stables (useCallback ou fonctions de module).
  */
 export function usePolledData<T>(
   load: () => Promise<T>,
   shouldPoll: (data: T) => boolean,
   intervalMs: number = POLL_INTERVAL_MS,
+  errorMessage: (error: unknown) => string = loadErrorMessage,
 ) {
   const [state, setState] = useState<PolledState<T>>({ data: null, error: null, loads: 0 });
 
   const run = useCallback(() => {
     load().then(
       (data) => setState((s) => ({ data, error: null, loads: s.loads + 1 })),
-      (e: unknown) => setState((s) => ({ ...s, error: loadErrorMessage(e), loads: s.loads + 1 })),
+      (e: unknown) => setState((s) => ({ ...s, error: errorMessage(e), loads: s.loads + 1 })),
     );
-  }, [load]);
+  }, [load, errorMessage]);
 
   useEffect(run, [run]);
 

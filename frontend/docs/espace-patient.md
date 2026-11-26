@@ -13,7 +13,10 @@ Routes réservées au rôle `patient` (garde : `app/patient/layout.tsx`).
 Composant [`UploadForm`](../src/components/upload/UploadForm.tsx), en 4 étapes sur une seule page :
 
 1. **Exercice** ([`ExercisePicker`](../src/components/upload/ExercisePicker.tsx)) : Squat (`squat`) ou Abduction du
-   bras (`arm_abduction`), en grands boutons radio.
+   bras (`arm_abduction`), en grands boutons radio. **Seuls les exercices du programme** (`GET /me/program`) sont
+   proposés, les autres sont grisés « (pas dans votre programme) » : l'API refuse les autres (409
+   `EXERCISE_NOT_IN_PROGRAM`, M4.11). Un seul exercice prescrit : il est choisi d'office. Aucun programme : envoi
+   bloqué avec un message. Programme illisible (erreur réseau) : rien n'est grisé, l'API décide (M5.11).
 2. **Consignes de cadrage** ([`FramingTips`](../src/components/upload/FramingTips.tsx), textes dans
    [`lib/framing.ts`](../src/lib/framing.ts)) : corps entier visible, téléphone posé à hauteur de hanche à 2–3 m,
    bonne lumière, une seule personne, 60 s au maximum ; plus une consigne propre à l'exercice choisi
@@ -52,7 +55,8 @@ Windows). Dans ce cas, l'envoi reste possible avec un avertissement : l'API et l
 `api.uploadVideo(file, exercise, { onProgress, signal })` : `FormData` envoyé **directement du navigateur vers
 l'API** (`POST {NEXT_PUBLIC_API_URL}/videos`), jamais par une route Next.js. Barre de progression
 (`XMLHttpRequest.upload.onprogress`), bouton « Annuler l'envoi ». Erreurs traduites par `uploadErrorMessage`
-(trop lourde 413, refusée 415/422 avec le détail de l'API, réseau, serveur, annulation).
+(trop lourde 413, refusée 415/422 avec le détail de l'API, hors programme 409, serveur injoignable ou en train de
+démarrer, erreur serveur, annulation).
 
 Après succès : retour sur `/patient?sent=<id>`, message « Vidéo envoyée », la vidéo apparaît « En attente ».
 

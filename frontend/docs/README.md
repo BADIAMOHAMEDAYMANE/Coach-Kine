@@ -16,6 +16,8 @@ Présentation générale et règles : [../README.md](../README.md). Contexte du 
 | [taches-M5.3-M5.8.md](taches-M5.3-M5.8.md) | Suivi des tâches du Sprint 1 : fait, fichiers, vérification, PR |
 | [taches-M5.9.md](taches-M5.9.md) | Suivi de la tâche M5.9 (Sprint 2) |
 | [taches-M5.10.md](taches-M5.10.md) | Suivi de la tâche M5.10 : commentaires et programme (Sprint 2) |
+| [bascule-api-reelle.md](bascule-api-reelle.md) | Lancer l'interface sur l'API réelle, comparaison route par route, erreurs, dépannage, valeurs Vercel |
+| [taches-M5.11.md](taches-M5.11.md) | Suivi de la tâche M5.11 : bascule du mode mock vers l'API réelle |
 | [captures/](captures/) | Captures de l'espace kiné et de « Mon programme » (ordinateur, tablette, téléphone) |
 | [obstacles-et-decisions.md](obstacles-et-decisions.md) | Obstacles rencontrés, solutions, points à trancher en équipe |
 | [comptes-demo.md](comptes-demo.md) | Comptes et données de démonstration (C7, M5.2) |
@@ -47,7 +49,9 @@ NEXT_PUBLIC_API_URL=http://localhost:8000   # adresse du backend FastAPI (M4)
 ```
 
 Puis relancer `npm run dev` (les variables `NEXT_PUBLIC_*` sont figées au démarrage et au build).
-Le backend doit autoriser l'origine du frontend dans `ALLOWED_ORIGINS` (CORS, M4.7).
+Le backend doit autoriser l'origine du frontend dans `ALLOWED_ORIGINS` (CORS, M4.7). Détail, lancement de l'API et
+dépannage : [bascule-api-reelle.md](bascule-api-reelle.md) ; vérification rapide de l'API :
+`node --env-file=.env.local scripts/smoke-api.mjs`.
 
 ## Commandes
 

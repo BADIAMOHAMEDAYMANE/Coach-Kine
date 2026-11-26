@@ -21,7 +21,7 @@ src/
 │   ├── kine/                    KineShell, KineDataProvider, PatientSidebar, PatientVideosPanel, KineVideoTable,
 │   │                            KineVideoPage, NotFound, SessionCommentCard, ProgramEditor (M5.10)
 │   ├── patient/                 MyProgram (carte « Mon programme », M5.10)
-│   ├── layout/                  AppHeader (onglet, rôle, initiales), DemoBanner
+│   ├── layout/                  AppHeader (onglet, rôle, initiales), DemoBanner, ConfigBanner (M5.11)
 │   ├── upload/                  envoi de vidéo (UploadForm, ExercisePicker, FramingTips, VideoPicker)
 │   ├── video/                   liste et résultat, partagés patient / kiné (StatusBadge, VideoList, VideoDetailView,
 │   │                            AnalysisStats, RepDots, ErrorSummary, RepetitionList, FailureNotice, CommentList,
@@ -41,6 +41,7 @@ src/
 │   ├── results.ts, usePolledData.ts                           résultats et rafraîchissement
 │   ├── kine.ts, seen-videos.ts, video-details.ts              espace kiné : regroupement, nouvelles vidéos, résumés
 │   ├── comments.ts, program.ts, contract-limits.ts            commentaires et programme : règles, bornes du contrat
+│   ├── my-program.ts            programme du patient et exercices autorisés à l'envoi (M5.11)
 │   └── labels.ts                libellés français des valeurs des contrats
 ├── mocks/                       copie de contracts/examples, catalogs.json (data/catalogs, C5) et contract-limits.json
 │                                (bornes du schéma C2), générés par npm run sync, hors Git
@@ -78,6 +79,6 @@ Les composants n'importent jamais de JSON ni d'URL : ils appellent `api.ts`, qui
 | Variable | Valeurs | Effet |
 |---|---|---|
 | `NEXT_PUBLIC_MOCK` | `1` / `0` | `1` : données des exemples des contrats, sans backend |
-| `NEXT_PUBLIC_API_URL` | adresse de l'API | utilisée seulement en mode réel ; aucune valeur par défaut dans le code |
+| `NEXT_PUBLIC_API_URL` | adresse de l'API | utilisée seulement en mode réel ; aucune valeur par défaut dans le code ; vide ou invalide → bandeau « Configuration incomplète » |
 
 Les deux sont **figées au build** : une image Docker ou un déploiement Vercel se reconstruit après un changement.

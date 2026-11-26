@@ -120,6 +120,15 @@ describe("uploadVideo", () => {
     expect(done.analysis?.exercise).toBe("squat");
   });
 
+  it("refuse un exercice hors du programme (409 EXERCISE_NOT_IN_PROGRAM), comme l'API (M4.11)", async () => {
+    const error = await rejection(mockApi.uploadVideo(PATIENT_1, file, "arm_abduction"));
+    expect(error).toMatchObject({ code: "EXERCISE_NOT_IN_PROGRAM", status: 409 });
+    await mockApi.updatePatientProgram(KINE, PATIENT_1.slice(5), [
+      { exercise: "arm_abduction", sets: 2, reps: 8, frequency_per_week: 3 },
+    ]);
+    await expect(mockApi.uploadVideo(PATIENT_1, file, "arm_abduction")).resolves.toMatchObject({ status: "pending" });
+  });
+
   it("refuse l'envoi par un kiné et respecte l'annulation", async () => {
     expect((await rejection(mockApi.uploadVideo(KINE, file, "squat"))).code).toBe("FORBIDDEN");
     const controller = new AbortController();

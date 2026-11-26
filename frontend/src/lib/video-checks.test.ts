@@ -56,7 +56,8 @@ describe("missingSteps", () => {
 describe("uploadErrorMessage", () => {
   it.each([
     [new ApiRequestError(CLIENT_ERROR.ABORTED, ""), "Envoi annulé."],
-    [new ApiRequestError(CLIENT_ERROR.NETWORK, ""), "injoignable"],
+    [new ApiRequestError(CLIENT_ERROR.NETWORK, ""), "Le serveur ne répond pas"],
+    [new ApiRequestError("EXERCISE_NOT_IN_PROGRAM", "x", 409), "ne fait pas partie de votre programme"],
     [new ApiRequestError("PAYLOAD_TOO_LARGE", "", 413), "trop lourde"],
     [new ApiRequestError("VALIDATION_ERROR", "vidéo trop longue", 422), "vidéo trop longue"],
     [new ApiRequestError("FORBIDDEN", "", 403), "ne permet pas"],

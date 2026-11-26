@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { chosenExercise, loadPrescribedExercises } from "@/lib/my-program";
+import { usePolledData } from "@/lib/usePolledData";
 import {
   checkVideoDuration,
   checkVideoFile,
@@ -22,9 +24,16 @@ import { VideoPicker } from "./VideoPicker";
  * envoi direct du navigateur vers l'API (jamais via une route Next.js) avec barre de progression.
  * `initialExercise` : exercice présélectionné depuis « Mon programme » (le patient peut en changer).
  */
+const never = () => false;
+
 export function UploadForm({ initialExercise = null }: Readonly<{ initialExercise?: Exercise | null }>) {
   const router = useRouter();
-  const [exercise, setExercise] = useState<Exercise | null>(initialExercise);
+  const [choice, setChoice] = useState<Exercise | null>(initialExercise);
+  // Exercices du programme : l'API refuse les autres (409 EXERCISE_NOT_IN_PROGRAM). null : inconnu, rien de grisé.
+  const { data: prescribed } = usePolledData(loadPrescribedExercises, never);
+  const allowed = prescribed?.exercises ?? null;
+  const exercise = chosenExercise(choice, allowed);
+  const noProgram = allowed?.length === 0;
   const [selected, setSelected] = useState<SelectedVideo | null>(null);
   const [consent, setConsent] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -63,7 +72,7 @@ export function UploadForm({ initialExercise = null }: Readonly<{ initialExercis
     }
   }
 
-  const missing = missingSteps(exercise, selected, consent);
+  const missing = noProgram ? ["avoir un exercice prescrit par votre kinésithérapeute"] : missingSteps(exercise, selected, consent);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -88,7 +97,13 @@ export function UploadForm({ initialExercise = null }: Readonly<{ initialExercis
 
   return (
     <form onSubmit={onSubmit} className="space-y-6">
-      <ExercisePicker value={exercise} onChange={setExercise} disabled={uploading} />
+      {noProgram && (
+        <p className="rounded-md bg-orange-50 p-3 text-sm text-warn-dark">
+          Votre kinésithérapeute ne vous a pas encore prescrit d&apos;exercice : l&apos;envoi d&apos;une vidéo n&apos;est
+          pas encore possible.
+        </p>
+      )}
+      <ExercisePicker value={exercise} onChange={setChoice} disabled={uploading || noProgram} allowed={allowed} />
       <div>
         <p className="mb-2 font-semibold">2. Avant de filmer</p>
         <FramingTips exercise={exercise} />

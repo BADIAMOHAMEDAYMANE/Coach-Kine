@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { mergeComments } from "@/lib/comments";
 import { formatDateTime, formatDuration } from "@/lib/format";
 import { EXERCISE_LABEL } from "@/lib/labels";
-import { isRunning, summarize, summaryText } from "@/lib/results";
+import { isRunning, POLL_INTERVAL_MS, summarize, summaryText, videoLoadErrorMessage } from "@/lib/results";
 import { usePolledData } from "@/lib/usePolledData";
 import type { CommentOut, VideoDetail } from "@/types/contracts";
 import { ErrorMessage } from "../ui/ErrorMessage";
@@ -70,7 +70,7 @@ export function VideoDetailView({
   viewer?: CommentViewer;
 }>) {
   const load = useCallback(() => api.getVideo(id), [id]);
-  const { data: video, error, reload } = usePolledData(load, stillRunning);
+  const { data: video, error, reload } = usePolledData(load, stillRunning, POLL_INTERVAL_MS, videoLoadErrorMessage);
   const player = useRef<HTMLVideoElement>(null);
   const [playable, setPlayable] = useState(false);
   // Commentaires ajoutés depuis l'ouverture : affichés sans attendre un rechargement (fusionnés sans doublon).

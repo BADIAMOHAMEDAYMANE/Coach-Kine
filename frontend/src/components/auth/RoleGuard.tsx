@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect } from "react";
 import { ROLE_HOME } from "@/lib/auth";
+import { loginPath } from "@/lib/session";
 import type { Role } from "@/types/contracts";
 import { LoadingState } from "../ui/LoadingState";
 import { useAuth } from "./AuthProvider";
@@ -17,7 +18,7 @@ export function RoleGuard({ role, children }: Readonly<{ role: Role; children: R
   const actual = session?.user.role;
 
   useEffect(() => {
-    if (session === null) router.replace("/login");
+    if (session === null) router.replace(loginPath()); // /login?expired=1 si l'API a refusé le jeton
     else if (actual && actual !== role) router.replace(ROLE_HOME[actual]);
   }, [session, actual, role, router]);
 

@@ -1,6 +1,6 @@
 // Règles des commentaires du kiné (C2 CommentIn / CommentOut), sans React : partagées par le formulaire et le mock.
 import type { CommentOut } from "@/types/contracts";
-import { ApiRequestError, CLIENT_ERROR } from "./api-error";
+import { ApiRequestError, commonErrorMessage } from "./api-error";
 import { COMMENT_LIMITS } from "./contract-limits";
 
 /**
@@ -33,11 +33,10 @@ export function mergeComments(current: readonly CommentOut[], added: readonly Co
 /** Message français quand un commentaire n'a pas pu être envoyé (le texte saisi est conservé). */
 export function commentErrorMessage(error: unknown): string {
   if (!(error instanceof ApiRequestError)) return "Le commentaire n'a pas pu être envoyé. Réessayez.";
-  if (error.code === CLIENT_ERROR.NETWORK) return "Le serveur est injoignable. Vérifiez votre connexion puis réessayez.";
-  if (error.code === CLIENT_ERROR.CONFIG) return "Application mal configurée : adresse de l'API manquante.";
+  const common = commonErrorMessage(error);
+  if (common) return common;
   if (error.status === 403) return "Vous ne pouvez commenter que les vidéos de vos patients.";
   if (error.status === 404) return "Cette vidéo est introuvable : elle a peut-être été supprimée.";
   if (error.status === 422) return `Commentaire refusé par le serveur : ${error.detail}`;
-  if (error.status >= 500) return "Le serveur a rencontré une erreur. Réessayez dans un instant.";
   return `Le commentaire n'a pas pu être envoyé : ${error.detail}`;
 }
