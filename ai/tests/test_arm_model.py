@@ -18,7 +18,14 @@ from ai.exercises.arm_abduction import CLASSES, MODEL_FEATURES, RULES, SUMMARY_C
 from ai.training.arm_abduction import model as m
 from ai.training.arm_abduction.model import as_errors, evaluate, mlflow_metrics
 from coach_contracts.conventions import Exercise
-from coach_contracts.mlflow_conventions import EXPERIMENT, REQUIRED_METRICS, SPLIT_TAG_VALUE
+from coach_contracts.mlflow_conventions import (
+    EXPERIMENT,
+    PRODUCTION_ALIAS,
+    REGISTERED_MODEL,
+    REQUIRED_METRICS,
+    SPLIT_TAG_VALUE,
+    model_version_string,
+)
 
 REPO = Path(__file__).resolve().parents[2]
 DATASETS = Path(os.environ.get("KINE_DATASETS", REPO.parent / "datasets"))
@@ -124,27 +131,59 @@ def test_final_model_is_trained_on_everyone_with_the_chosen_setting(few_trees):
     assert list(model.feature_names_in_) == MODEL_FEATURES
 
 
-@pytest.mark.filterwarnings("ignore::DeprecationWarning")  # avertissement interne de MLflow (SQLAlchemy)
-def test_command_line_compares_with_the_rules_and_logs_a_c8_run(tmp_path, monkeypatch, capsys, few_trees):
-    mlflow = pytest.importorskip("mlflow")
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
+@pytest.fixture
+def command_line(tmp_path, monkeypatch, few_trees):
+    """La commande sur une table fabriquée (REHAB26 absent), avec un seul réglage et une base MLflow temporaire."""
+    pytest.importorskip("mlflow")
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "sqlite:///" + (tmp_path / "mlflow.db").as_posix())
     table = synthetic_table(per_type=4)
-    monkeypatch.setattr(m, "feature_table", lambda datasets: table)  # REHAB26 absent : table fabriquée
+    monkeypatch.setattr(m, "feature_table", lambda datasets: table)
     monkeypatch.setattr(m, "counting_mae", lambda datasets: 0.014)
     monkeypatch.setattr(m, "PARAM_GRID", SMALL_GRID[1:])  # un seul réglage : la commande va plus vite
     monkeypatch.setattr(m, "rules_leave_one_person_out", lambda t: as_errors(t["type"]))  # pas de variables M3.7
+    return table
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")  # avertissement interne de MLflow (SQLAlchemy)
+def test_command_line_compares_with_the_rules_and_logs_a_c8_run(command_line, tmp_path, capsys):
+    import mlflow
+
+    store = mlflow.MlflowClient(tracking_uri=os.environ["MLFLOW_TRACKING_URI"])  # base désignée par l'environnement
     assert m.main([str(tmp_path), "--mlflow"]) == 0
     out = capsys.readouterr().out
     assert "règles (M3.8)" in out and "Random Forest" in out and "Modèle final" in out
-    run = mlflow.get_run(out.split("Essai MLflow :")[1].split()[0])
+    run = store.get_run(out.split("Essai MLflow :")[1].split()[0])
     assert mlflow.get_experiment(run.info.experiment_id).name == EXPERIMENT[Exercise.ARM_ABDUCTION]
     assert run.data.tags["owner"] == "M3" and run.data.tags["split"] == SPLIT_TAG_VALUE
     assert run.data.tags["dataset"] == m.DATASET and run.data.params["min_samples_leaf"] == "3"
     for name in (*REQUIRED_METRICS, *(f"f1_{code}" for code in RULES)):
         assert name in run.data.metrics, name
     assert run.data.metrics["rep_count_mae"] == pytest.approx(0.014) and run.data.metrics["f1_macro"] > 0.9
+    assert {"python_version", "numpy_version", "pandas_version", "sklearn_version"} <= set(run.data.tags)
+    assert run.info.artifact_uri.startswith((tmp_path / "artifacts").as_uri())  # à côté de la base, hors du dépôt
+    client = mlflow.MlflowClient()
+    assert "reglages_par_personne.csv" in [item.path for item in client.list_artifacts(run.info.run_id)]
+    loaded = mlflow.sklearn.load_model(f"runs:/{run.info.run_id}/model")  # modèle livré, relu depuis MLflow
+    assert list(loaded.feature_names_in_) == MODEL_FEATURES and loaded.n_estimators == m.N_TREES
+    assert client.search_registered_models() == []  # --mlflow seul : rien n'est publié
     with pytest.raises(ValueError, match="recall_incorrect"):
         mlflow_metrics({"f1_macro": 1.0}, rep_count_mae=0.0)
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_each_publication_is_a_new_version_with_the_production_alias(command_line, tmp_path, capsys):
+    import mlflow
+
+    for _ in range(2):
+        assert m.main([str(tmp_path), "--publish"]) == 0
+    name, client = REGISTERED_MODEL[Exercise.ARM_ABDUCTION], mlflow.MlflowClient()
+    assert len(client.search_model_versions(f"name='{name}'")) == 2  # une version de plus à chaque publication
+    assert int(client.get_model_version_by_alias(name, PRODUCTION_ALIAS).version) == 2  # alias sur la dernière
+    assert f"Modèle publié : {model_version_string(Exercise.ARM_ABDUCTION, 2)}" in capsys.readouterr().out
+    production = mlflow.sklearn.load_model(f"models:/{name}@{PRODUCTION_ALIAS}")  # ce que chargera analyze()
+    final, _ = m.fit_final(command_line)
+    rows = command_line[MODEL_FEATURES]
+    assert list(production.predict(rows)) == list(final.predict(rows))
 
 
 def test_calibration_check_never_reads_a_test_video(fake_video, tmp_path, monkeypatch):

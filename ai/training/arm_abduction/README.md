@@ -13,6 +13,7 @@ on les lit sur GitHub sans rien relancer. Outils locaux : `pip install -r ai/req
 | M3.8 — Comptage et baseline par règles | `ai/exercises/arm_abduction.py`, `counting.py` | [M3.8_comptage_bras.ipynb](notebooks/M3.8_comptage_bras.ipynb) | voir ci-dessous |
 | M3.9 — Vidéos réelles du bras (calibration et test) | `real_videos.py`, `data/ground_truth/arm_abduction.csv` | — | voir ci-dessous |
 | M3.10 — Random Forest du bras | `model.py`, `ai/exercises/arm_abduction.py` | [M3.10_random_forest_bras.ipynb](notebooks/M3.10_random_forest_bras.ipynb) | voir ci-dessous |
+| M3.11 — Modèle dans le registre MLflow (alias `production`) | `model.py` | — | voir ci-dessous |
 | M3.12 — Modèle branché dans le module du bras | `ai/exercises/arm_abduction.py`, `model.py` | — | voir ci-dessous |
 
 ## Décisions de M3.7 (variables du bras, REHAB26 exercice 1)
@@ -131,6 +132,25 @@ finale au Sprint 4).
     3.1.1 et scikit-learn 1.9.1, les versions de `infra/ai-requirements.lock` (celles de la CI) ; mêmes chiffres sur
     le PC de M3 avec pandas 2.2.3. Avec Python 3.12 et numpy 2.5.5 (revue de M1), les réglages choisis changent pour
     deux personnes et le F1 moyen passe à 0,434.
+
+## Décisions de M3.11 (modèle dans le registre MLflow)
+
+1. `--mlflow` enregistre l'essai et le modèle livré ; `--publish` le publie aussi : nouvelle version du modèle
+   enregistré `arm-abduction-classifier`, qui prend l'alias `production` (C8), celui que chargera `analyze()`. Chaque
+   publication crée une version et l'alias passe à la dernière ; les anciennes restent (retour possible en déplaçant
+   l'alias).
+2. Même format et même base locale que le squat (M2.11) : modèle au format skops (types de confiance `TRUSTED_TYPES`
+   de M2), avec un exemple d'entrée qui donne les noms des variables ; sans `MLFLOW_TRACKING_URI`, base SQLite locale
+   `mlruns/mlflow.db` (hors Git), artefacts à côté.
+3. Le serveur vient de l'environnement, jamais du code : `MLFLOW_TRACKING_URI` (Compose local : `http://localhost:5000`
+   ; DagsHub : l'adresse `.mlflow` du dépôt DagsHub), plus `MLFLOW_TRACKING_USERNAME` et `MLFLOW_TRACKING_PASSWORD`
+   pour DagsHub (donnés par M1, jamais commités). Publication : `python -m ai.training.arm_abduction.model --publish`.
+4. Chaque essai garde de quoi refaire les chiffres (revue de M1, 22/11) : versions de Python, numpy, pandas et
+   scikit-learn (tags) et réglages retenus pour chaque personne (`reglages_par_personne.csv`).
+5. Essai réel dans la copie de travail (base temporaire) : modèle livré publié en 19 s (16,5 Mo), relu par l'alias en
+   0,3 s, mêmes prédictions que le modèle en mémoire.
+6. DagsHub dès M1.12 (comptes et accès). À vérifier alors : le serveur MLflow de DagsHub doit accepter `log_model`
+   d'un client MLflow 3 (le serveur 2.16.2 du Compose le refusait, M1.18) ; sinon, le serveur 3.18 du Compose.
 
 ## Décisions de M3.12 (modèle branché dans le module du bras)
 
