@@ -2,7 +2,7 @@
 
 | Fichier | Propriétaire | Rôle |
 |---|---|---|
-| `core/analyze.py` | M3 | Point d'entrée `analyze(video_path, exercise) -> AnalysisResult` (contrat C4), registre d'exercices |
+| `core/analyze.py` | M3 | Point d'entrée `analyze(video_path, exercise) -> AnalysisResult` (contrat C4), registre d'exercices, modèle de chaque exercice chargé par l'alias `production` (`MLFLOW_TRACKING_URI`, règles en secours) |
 | `stub.py` | M3 | Version factice de `analyze()` utilisée par le backend jusqu'au Sprint 3 |
 | `core/pose.py` | M2 | Vidéo → points clés MediaPipe au format C8 |
 | `core/toolkit.py` | M2 + M3 | Boîte à outils commune (C8) : chargement, nettoyage, angles, découpage par participant — **figée à J2** |

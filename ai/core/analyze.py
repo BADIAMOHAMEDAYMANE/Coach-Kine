@@ -8,8 +8,14 @@ REQUIRED_POINTS des points du corps qu'elle utilise (décision 0008). M2 (squat)
 
 En attendant pose.py (M2.5), la variable d'environnement AI_POSE=fake remplace l'extraction de pose par un
 squelette factice au format C8 (M3.5) : pour les tests de bout en bout et les démonstrations seulement.
+
+Modèles (M3.12) : le modèle de chaque exercice publié avec l'alias production (C8) est chargé une fois par processus
+depuis le serveur MLflow de MLFLOW_TRACKING_URI et passé au module de l'exercice ; model_version dit lequel a étiqueté
+les répétitions. Sans serveur, sans modèle publié, ou si le modèle échoue sur une vidéo : les règles du module, avec
+model_version vide. Une nouvelle publication est prise en compte au redémarrage du processus (le backend).
 """
 
+import functools
 import importlib
 import logging
 import os
@@ -23,6 +29,7 @@ from ai.core import pose
 from coach_contracts.analysis import AnalysisFailure, AnalysisResult, FailureCode, Repetition
 from coach_contracts.conventions import ACCEPTED_VIDEO_EXTENSIONS, FPS, MAX_VIDEO_SECONDS, Exercise, RepLabel, Status
 from coach_contracts.keypoints import INDEX, LANDMARKS, NUM_LANDMARKS, validate_keypoints
+from coach_contracts.mlflow_conventions import PRODUCTION_ALIAS, REGISTERED_MODEL, model_version_string
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +49,11 @@ POSE_ENV = "AI_POSE"
 FAKE_REP_SECONDS = 3.0  # une répétition toutes les 3 s (médiane du bras dans REHAB26 : 3,03 s)
 FAKE_ARM_DEG = (10.0, 160.0)  # angle bras / axe du tronc : bras le long du corps, puis presque vertical
 FAKE_VISIBILITY = 0.9
+
+# Modèles (M3.12) : serveur MLflow désigné par l'environnement (Compose, DagsHub), jamais écrit dans le code
+TRACKING_ENV = "MLFLOW_TRACKING_URI"
+# Serveur injoignable : peu d'essais, pour que la première analyse passe vite aux règles (réglables par l'environnement)
+MLFLOW_HTTP_DEFAULTS = {"MLFLOW_HTTP_REQUEST_MAX_RETRIES": "1", "MLFLOW_HTTP_REQUEST_TIMEOUT": "10"}
 
 
 def register(exercise: Exercise):
@@ -222,11 +234,54 @@ def pose_extractor() -> Callable[[str], dict]:
     return pose.extract
 
 
-def _done_result(exercise: Exercise, fps: float, duration_s: float, reps: list[Repetition]) -> AnalysisResult:
-    """Résultat « done » du contrat C4. Modèle (Sprint 3) et vidéo annotée (Sprint 2) : pas encore."""
+def production_model(exercise: Exercise) -> tuple[object | None, str | None]:
+    """Modèle de l'exercice publié avec l'alias production (C8) et sa version au format de
+    AnalysisResult.model_version (ex. « arm-abduction-classifier@1 »), pris dans le serveur MLflow de
+    MLFLOW_TRACKING_URI. (None, None) quand la variable est vide : le module applique ses règles."""
+    uri = os.environ.get(TRACKING_ENV, "").strip()
+    return _load_production_model(uri, Exercise(exercise)) if uri else (None, None)
+
+
+@functools.cache
+def _load_production_model(uri: str, exercise: Exercise) -> tuple[object | None, str | None]:
+    """Chargé une seule fois par serveur et par exercice (le backend ne le relit pas à chaque vidéo). Serveur
+    injoignable, modèle non publié ou illisible : (None, None), et les règles prennent le relais."""
+    name = REGISTERED_MODEL[exercise]
+    try:
+        import mlflow  # import local : MLflow n'est chargé que si un serveur est désigné
+
+        for variable, value in MLFLOW_HTTP_DEFAULTS.items():
+            os.environ.setdefault(variable, value)
+        mlflow.set_tracking_uri(uri)
+        version = int(mlflow.MlflowClient().get_model_version_by_alias(name, PRODUCTION_ALIAS).version)
+        model = mlflow.sklearn.load_model(f"models:/{name}/{version}")  # la version lue, même si l'alias bouge
+    except Exception:  # serveur absent, modèle non publié, format illisible : les règles prennent le relais
+        logger.warning("Modèle %s@%s indisponible : règles pour %s", name, PRODUCTION_ALIAS, exercise.value,
+                       exc_info=True)
+        return None, None
+    logger.info("Modèle %s@%s chargé pour %s", name, version, exercise.value)
+    return model, model_version_string(exercise, version)
+
+
+def _repetitions(fn: ExerciseFn, world: np.ndarray, image: np.ndarray, fps: float, exercise: Exercise):
+    """Répétitions étiquetées par le modèle publié et sa version ; si le modèle échoue sur cette vidéo, ou s'il n'y en
+    a pas, par les règles du module (version None)."""
+    model, model_version = production_model(exercise)
+    if model is not None:
+        try:
+            return fn(world, image, fps, model=model), model_version
+        except Exception:
+            logger.warning("Modèle %s inutilisable sur cette vidéo : règles", model_version, exc_info=True)
+    return fn(world, image, fps, model=None), None
+
+
+def _done_result(exercise: Exercise, fps: float, duration_s: float, reps: list[Repetition],
+                 model_version: str | None = None) -> AnalysisResult:
+    """Résultat « done » du contrat C4, avec la version du modèle qui a étiqueté les répétitions (None : règles).
+    Vidéo annotée : pas encore."""
     correct = sum(rep.label == RepLabel.CORRECT for rep in reps)
     return AnalysisResult(exercise=exercise, status=Status.DONE, fps=fps, duration_s=duration_s,
-                          repetitions=len(reps), correct=correct, reps=reps)
+                          repetitions=len(reps), correct=correct, reps=reps, model_version=model_version)
 
 
 def _failed_result(exercise: Exercise, failed: AnalysisFailed) -> AnalysisResult:
@@ -239,7 +294,8 @@ def analyze(video_path: str, exercise: Exercise) -> AnalysisResult:
     """Analyse une vidéo et renvoie un AnalysisResult, sans jamais lever d'exception (contrat C4).
 
     Étapes : contrôle de la vidéo -> pose.extract() (squelette factice si AI_POSE=fake) -> présence et visibilité
-    de la personne -> module de l'exercice -> AnalysisResult. Toute erreur inattendue donne INTERNAL_ERROR.
+    de la personne -> module de l'exercice, avec le modèle publié s'il y en a un -> AnalysisResult. Toute erreur
+    inattendue donne INTERNAL_ERROR.
     """
     exercise = Exercise(exercise)
     fps, duration_s = float(FPS), 0.0
@@ -253,8 +309,8 @@ def analyze(video_path: str, exercise: Exercise) -> AnalysisResult:
         fps = float(points.get("fps") or fps)
         fn, required_points = exercise_module(exercise)
         check_person(world, required_points, fps, duration_s)
-        reps = fn(world, image, fps, model=None)  # tableaux bruts : le module les nettoie lui-même (décision 0008)
-        return _done_result(exercise, fps, duration_s, reps)
+        reps, model_version = _repetitions(fn, world, image, fps, exercise)  # tableaux bruts (décision 0008)
+        return _done_result(exercise, fps, duration_s, reps, model_version)
     except AnalysisFailed as failed:
         return _failed_result(exercise, failed)
     except Exception as error:  # filet de sécurité : le backend ne reçoit jamais d'exception
