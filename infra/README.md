@@ -154,7 +154,8 @@ infra/
 ├── backend-requirements.lock dépendances de l'image, versions et empreintes verrouillées ; à régénérer quand backend/requirements.txt change (commande en tête du fichier)
 ├── frontend.Dockerfile       à venir : build Next.js standalone, pour la démo complète en local (Vercel construit lui-même)
 ├── docker-compose.prod.yml   VM Azure : caddy, backend, postgres ; volumes pgdata, videos, caddy_data, caddy_config (M1.8)
-└── Caddyfile                 HTTPS automatique pour API_DOMAIN, corps de requête limité à 100 Mo (50 Mo contrôlés par le backend), renvoi vers backend:8000 (M1.8)
+├── Caddyfile                 HTTPS automatique pour API_DOMAIN, corps de requête limité à 100 Mo (50 Mo contrôlés par le backend), renvoi vers backend:8000 (M1.8)
+└── loadtest/                 test de charge JMeter de l'API, en local uniquement : plan coach-kine.jmx et mode d'emploi (README.md)
 
 .dockerignore (racine)        contexte des images : ni .git, ni node_modules, ni données, ni .env
 ```
