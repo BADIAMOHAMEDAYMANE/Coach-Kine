@@ -150,7 +150,7 @@ annonce déjà « pas de limite de taille » : les deux pages sont à mettre en 
 
 ```
 infra/
-├── backend.Dockerfile        Python 3.11 + backend + contracts, port 8000 derrière Caddy (M1.8) ; ai/ ajouté avec l'analyse (M4, Sprint 2)
+├── backend.Dockerfile        Python 3.11 + backend + contracts + stub de l'IA (AI_MODE=stub), port 8000 derrière Caddy (M1.8) ; ai/ complet ajouté par M4 (M4.13)
 ├── backend-requirements.lock dépendances de l'image, versions et empreintes verrouillées ; à régénérer quand backend/requirements.txt change (commande en tête du fichier)
 ├── frontend.Dockerfile       à venir : build Next.js standalone, pour la démo complète en local (Vercel construit lui-même)
 ├── docker-compose.prod.yml   VM Azure : caddy, backend, postgres ; volumes pgdata, videos, caddy_data, caddy_config (M1.8)

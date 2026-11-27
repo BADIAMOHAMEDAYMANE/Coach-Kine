@@ -28,7 +28,7 @@ services:
     ports:
       - "5000:5000"
 
-  # API FastAPI : même image que la VM Azure (infra/backend.Dockerfile, M1.8). AI_MODE=stub tant que ai/ n'est pas dans l'image
+  # API FastAPI : même image que la VM Azure (infra/backend.Dockerfile, M1.8). AI_MODE=stub : seul le stub de ai/ est dans l'image (ai/ complet : M4.13)
   backend:
     build:
       context: .

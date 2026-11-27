@@ -1,6 +1,7 @@
 # Image de l'API (propriétaire : M1 ; contenu : M4). Construite depuis la racine du dépôt :
 #   docker build -f infra/backend.Dockerfile -t coach-kine-backend .
-# Sprint 1 : backend + contrats. Le bloc ai/ (MediaPipe, modèles) sera ajouté avec services/analysis.py (M4).
+# Contenu : backend + contrats + stub de l'IA (AI_MODE=stub). Le bloc ai/ complet (MediaPipe, modèles,
+# AI_MODE=local) sera ajouté par M4 (M4.13).
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -18,6 +19,9 @@ RUN pip install --only-binary=:all: --require-hashes --no-deps -r /tmp/requireme
 
 # Contrats lus par PYTHONPATH (sans installation) : app/seed.py trouve contracts/examples/seed.json à côté du paquet.
 COPY contracts/ contracts/
+# Stub de l'IA (AI_MODE=stub) : rend l'exemple officiel de contracts/examples/ ; sans lui, chaque analyse échoue
+# (« No module named 'ai' »). services/analysis.py le trouve dans /app/ai. Le bloc ai/ complet : M4.13.
+COPY ai/__init__.py ai/stub.py ai/
 COPY backend/ backend/
 ENV PYTHONPATH=/app/contracts
 
