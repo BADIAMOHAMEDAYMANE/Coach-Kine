@@ -9,17 +9,22 @@ l'évaluation, alors qu'une vidéo de patient peut n'en contenir qu'un (notebook
 Évaluation toujours par participant (C8, toolkit.participant_split) : chaque personne est jugée par un modèle entraîné
 sans elle, et les réglages du modèle sont choisis de la même façon, parmi les seules personnes d'entraînement
 (validation croisée imbriquée). Mesures comparables à la baseline par règles de M3.8 (counting.rules_summary) ;
-essais enregistrés dans MLflow selon les conventions C8 (expérience arm-abduction-classifier). La publication du
-modèle dans le registre est la tâche M3.11.
+essais enregistrés dans MLflow selon les conventions C8 (expérience arm-abduction-classifier), avec le modèle livré.
+Publication (M3.11) : le modèle livré devient une nouvelle version du modèle enregistré arm-abduction-classifier, qui
+prend l'alias production, celui que chargera analyze(). Serveur MLflow : MLFLOW_TRACKING_URI (Compose, ou DagsHub avec
+MLFLOW_TRACKING_USERNAME et MLFLOW_TRACKING_PASSWORD, jamais écrits dans le code), sinon la base locale du squat
+(mlruns/mlflow.db, hors Git).
 
 Lancement, depuis la racine du dépôt (dossier des jeux : argument, sinon KINE_DATASETS, sinon ../datasets) :
     python -m ai.training.arm_abduction.model                  # évaluation sur REHAB26, comparée aux règles
-    python -m ai.training.arm_abduction.model --mlflow         # … puis essai enregistré (MLFLOW_TRACKING_URI)
+    python -m ai.training.arm_abduction.model --mlflow         # … puis essai et modèle enregistrés dans MLflow
+    python -m ai.training.arm_abduction.model --publish        # … essai et modèle publié, alias production (M3.11)
     python -m ai.training.arm_abduction.model --calibration    # … puis modèle appliqué aux vidéos de calibration (M3.9)
 """
 
 import argparse
 import os
+import platform
 import sys
 from collections import Counter
 from pathlib import Path
@@ -40,8 +45,16 @@ from ai.training.arm_abduction.counting import (
 )
 from ai.training.arm_abduction.dataset import feature_table
 from ai.training.squat.counting import count_summary, leave_one_person_out
+from ai.training.squat.train import TRUSTED_TYPES, default_tracking_uri
 from coach_contracts.conventions import Exercise
-from coach_contracts.mlflow_conventions import EXPERIMENT, REQUIRED_METRICS, SPLIT_TAG_VALUE
+from coach_contracts.mlflow_conventions import (
+    EXPERIMENT,
+    PRODUCTION_ALIAS,
+    REGISTERED_MODEL,
+    REQUIRED_METRICS,
+    SPLIT_TAG_VALUE,
+    model_version_string,
+)
 
 REPO = Path(__file__).resolve().parents[3]
 N_TREES = 300  # forêts jugées et livrées
@@ -150,20 +163,47 @@ def mlflow_metrics(scores: dict[str, float], rep_count_mae: float) -> dict[str, 
     return {name: float(value) for name, value in metrics.items()}
 
 
-def log_run(scores: dict[str, float], rep_count_mae: float, params: dict, rows: int) -> str:
-    """Enregistre un essai dans l'expérience arm-abduction-classifier du serveur MLflow désigné par
-    MLFLOW_TRACKING_URI (conventions C8 : métriques et tags obligatoires) ; rend son identifiant. Le modèle lui-même
-    est publié dans le registre en M3.11."""
+def environment() -> dict[str, str]:
+    """Versions qui ont produit un essai (revue de M1, 22/11) : avec les mêmes versions, les chiffres se refont à
+    l'identique."""
+    import sklearn
+
+    return {"python_version": platform.python_version(), "numpy_version": np.__version__,
+            "pandas_version": pd.__version__, "sklearn_version": sklearn.__version__}
+
+
+def log_run(scores: dict[str, float], rep_count_mae: float, model: RandomForestClassifier, params: dict,
+            chosen: pd.DataFrame, rows: int, publish: bool = False, tracking_uri: str | None = None):
+    """Enregistre un essai dans l'expérience arm-abduction-classifier du serveur MLflow `tracking_uri` (par défaut
+    MLFLOW_TRACKING_URI, sinon la base locale mlruns/ du squat) : métriques et tags C8, versions des bibliothèques,
+    réglages retenus pour chaque personne (CSV) et modèle livré (format skops, avec un exemple d'entrée). Avec
+    `publish` (M3.11), le modèle devient une nouvelle version du modèle enregistré arm-abduction-classifier, qui prend
+    l'alias production. Rend les informations du modèle enregistré (ModelInfo de MLflow : run_id,
+    registered_model_version)."""
     import mlflow  # import local : seul l'entraînement a besoin de MLflow
 
-    mlflow.set_experiment(EXPERIMENT[Exercise.ARM_ABDUCTION])
-    with mlflow.start_run(run_name="random-forest") as run:
-        mlflow.set_tags({"owner": OWNER, "dataset": DATASET, "split": SPLIT_TAG_VALUE, "task": "M3.10",
-                         "model_type": "RandomForestClassifier"})
+    uri = tracking_uri or default_tracking_uri()
+    mlflow.set_tracking_uri(uri)
+    name = EXPERIMENT[Exercise.ARM_ABDUCTION]
+    if mlflow.get_experiment_by_name(name) is None and uri.startswith("sqlite:///"):
+        artifacts = Path(uri.removeprefix("sqlite:///")).parent / "artifacts"  # à côté de la base locale (M2.11)
+        mlflow.create_experiment(name, artifact_location=artifacts.as_uri())
+    mlflow.set_experiment(name)
+    registered = REGISTERED_MODEL[Exercise.ARM_ABDUCTION] if publish else None
+    with mlflow.start_run(run_name="random-forest"):
+        mlflow.set_tags({"owner": OWNER, "dataset": DATASET, "split": SPLIT_TAG_VALUE,
+                         "task": "M3.11" if publish else "M3.10", "model_type": "RandomForestClassifier",
+                         **environment()})
         mlflow.log_params({**params, "n_estimators": N_TREES, "class_weight": "balanced_subsample",
                            "features": len(MODEL_FEATURES), "rows": rows})
         mlflow.log_metrics(mlflow_metrics(scores, rep_count_mae))
-    return run.info.run_id
+        mlflow.log_text(chosen.to_csv(index=False), "reglages_par_personne.csv")
+        example = pd.DataFrame([np.zeros(len(MODEL_FEATURES))], columns=MODEL_FEATURES)
+        logged = mlflow.sklearn.log_model(model, name="model", input_example=example,
+                                          skops_trusted_types=TRUSTED_TYPES, registered_model_name=registered)
+    if publish:
+        mlflow.MlflowClient().set_registered_model_alias(registered, PRODUCTION_ALIAS, logged.registered_model_version)
+    return logged
 
 
 def calibration_check(model: RandomForestClassifier, videos_dir: str | Path | None = None,
@@ -199,10 +239,12 @@ def comparison(rf: dict[str, float], rules: dict[str, float]) -> pd.DataFrame:
 
 def main(argv: list[str] | None = None) -> int:
     """Évalue le Random Forest sur REHAB26 (validation croisée imbriquée par participant) et le compare aux règles ;
-    avec --mlflow, enregistre l'essai ; avec --calibration, applique le modèle final aux vidéos de calibration."""
+    avec --mlflow, enregistre l'essai et le modèle livré ; avec --publish, publie aussi ce modèle avec l'alias
+    production (M3.11) ; avec --calibration, applique le modèle livré aux vidéos de calibration."""
     parser = argparse.ArgumentParser(description="Random Forest du bras (M3.10), appris et mesuré sur REHAB26.")
     parser.add_argument("datasets", nargs="?", default=None, help="dossier des jeux (défaut : KINE_DATASETS)")
-    parser.add_argument("--mlflow", action="store_true", help="enregistrer l'essai dans MLflow (MLFLOW_TRACKING_URI)")
+    parser.add_argument("--mlflow", action="store_true", help="enregistrer l'essai et le modèle dans MLflow")
+    parser.add_argument("--publish", action="store_true", help="--mlflow, puis modèle publié avec l'alias production")
     parser.add_argument("--calibration", action="store_true", help="appliquer le modèle aux vidéos de calibration")
     args = parser.parse_args(argv)
     datasets = args.datasets or os.environ.get("KINE_DATASETS") or REPO.parent / "datasets"
@@ -213,11 +255,15 @@ def main(argv: list[str] | None = None) -> int:
           "modèle entraîné sans elle :")
     print(comparison(scores, rules_baseline(table)).to_string())
     print("\nRéglages retenus pour chaque personne jugée :\n" + chosen.to_string(index=False))
-    if args.mlflow or args.calibration:
+    if args.mlflow or args.publish or args.calibration:
         model, params = fit_final(table)
         print(f"\nModèle final (toutes les personnes) : {params}")
-        if args.mlflow:
-            print("Essai MLflow :", log_run(scores, counting_mae(datasets), params, len(table)))
+        if args.mlflow or args.publish:
+            logged = log_run(scores, counting_mae(datasets), model, params, chosen, len(table), publish=args.publish)
+            print("Essai MLflow :", logged.run_id)
+            if args.publish:
+                version = model_version_string(Exercise.ARM_ABDUCTION, int(logged.registered_model_version))
+                print(f"Modèle publié : {version} (alias {PRODUCTION_ALIAS})")
         if args.calibration:
             print("\nVidéos de calibration :\n" + calibration_check(model).to_string(index=False))
     return 0
