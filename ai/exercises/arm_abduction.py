@@ -14,11 +14,12 @@ Mesure sur REHAB26 : ai/training/arm_abduction/notebooks/M3.7_variables_bras.ipy
 Comptage et baseline par règles (M3.8, réglés et mesurés sur REHAB26 : notebooks/M3.8_comptage_bras.ipynb) :
 - un pic de l'angle bras / tronc par répétition, sur l'angle ramené à l'amplitude propre à la vidéo ; les bornes sont
   les dernières images au repos avant et après le pic ;
-- tant qu'il n'y a pas de modèle (model=None) : une règle par code C5 sur sa variable de référence (RULES).
+- sans modèle (model=None) : une règle par code C5 sur sa variable de référence (RULES).
 
 Modèle (M3.10, entraîné sur REHAB26 : ai/training/arm_abduction/model.py) : un Random Forest lit MODEL_FEATURES, les
 variables résumées de la répétition et l'angle de vue signé estimé sur toute la vidéo (signed_view_angle), rien qui
-dépende des autres répétitions de la vidéo.
+dépende des autres répétitions de la vidéo. Branché en M3.12 : quand analyze() le passe au module, il donne
+l'étiquette de chaque répétition (classify), comme pour le squat (M2.13) ; le comptage ne change pas.
 """
 
 import logging
@@ -77,6 +78,14 @@ RULES = {
 # pas quand la personne est filmée de profil
 SIDE_CODES = ("ELEVATED_SHOULDER", "HEAD_TO_SIDE")
 PROFILE_VIEW_DEG = 60.0
+
+# Modèle arm-abduction-classifier (M3.10, branché en M3.12) : une classe par répétition, dans cet ordre
+CORRECT = "CORRECT"
+CLASSES = (CORRECT, *RULES)
+# Une erreur n'est annoncée que si sa probabilité dépasse ce seuil (et celle de CORRECT). 0 : classe la plus probable,
+# comme évalué en M3.10 ; un seuil plus haut donne moins de fausses alertes mais laisse passer plus d'erreurs. Valeur
+# à choisir au Sprint 3 sur les seules vidéos de calibration (p1), comme pour le squat.
+CONFIDENCE_THRESHOLD = 0.0
 
 
 def _p(points: np.ndarray, name: str) -> np.ndarray:
@@ -291,25 +300,65 @@ def rule_errors(summary: dict[str, float], profile: bool = False,
     return codes
 
 
+def repetition_summaries(world: np.ndarray, image: np.ndarray,
+                         fps: float) -> tuple[list[tuple[int, int]], pd.DataFrame, float]:
+    """Ce que le module sait d'une vidéo avant toute étiquette : bornes de chaque répétition (images), entrées du
+    modèle pour chacune (une ligne, colonnes MODEL_FEATURES : résumé de la répétition et angle de vue signé de toute
+    la vidéo) et cet angle de vue. Tableaux bruts de pose.extract(), nettoyés ici (toolkit.clean) ; mêmes entrées
+    qu'à l'entraînement (dataset.feature_table)."""
+    world = clean(world)
+    features = arm_features(world, clean(image))
+    view = signed_view_angle(world)
+    bounds = count_repetitions(features["arm_trunk_angle"].to_numpy(), fps)
+    rows = [{**repetition_features(features, start, end), "view_angle_estimated": view} for start, end in bounds]
+    return bounds, pd.DataFrame(rows, columns=MODEL_FEATURES), view
+
+
+def model_probabilities(model, inputs: pd.DataFrame, profile: bool = False) -> pd.DataFrame:
+    """Probabilité de chaque classe (colonnes CLASSES) pour chaque répétition, selon le modèle, qui reçoit les
+    variables dans l'ordre où il les a apprises (feature_names_in_). De profil, les erreurs de côté (SIDE_CODES) sont
+    retirées (probabilité 0), comme pour les règles : elles ne se voient pas."""
+    order = list(getattr(model, "feature_names_in_", MODEL_FEATURES))
+    proba = pd.DataFrame(model.predict_proba(inputs[order]), columns=list(model.classes_), index=inputs.index)
+    proba = proba.reindex(columns=list(CLASSES), fill_value=0.0)
+    if profile:
+        proba[list(SIDE_CODES)] = 0.0
+    return proba
+
+
+def classify(probabilities: pd.DataFrame, threshold: float | None = None) -> pd.Series:
+    """Classe annoncée pour chaque répétition (une ligne de probabilités par répétition, colonnes CLASSES) : l'erreur
+    la plus probable si sa probabilité dépasse `threshold` et celle de CORRECT, sinon CORRECT. Même règle que le
+    squat (M2.13). threshold = 0 : classe la plus probable ; None : CONFIDENCE_THRESHOLD, lu au moment de l'appel."""
+    threshold = CONFIDENCE_THRESHOLD if threshold is None else threshold
+    errors = probabilities.drop(columns=CORRECT)
+    best, confidence = errors.idxmax(axis=1), errors.max(axis=1)
+    return best.where((confidence > threshold) & (confidence > probabilities[CORRECT]), CORRECT)
+
+
 @register(Exercise.ARM_ABDUCTION)
 def analyze_arm_abduction(world: np.ndarray, image: np.ndarray, fps: float, model=None) -> list[Repetition]:
     """Comptage (un pic de l'angle bras / tronc par répétition), puis étiquette de chaque répétition.
 
     world, image : tableaux bruts de pose.extract() (float32, (images, 33, 4), NaN sans personne) ; le module les
-    nettoie lui-même (toolkit.clean). model : modèle arm-abduction-classifier@production chargé par analyze() au
-    Sprint 3 ; None d'ici là, et l'étiquette vient de la baseline par règles (RULES).
+    nettoie lui-même (toolkit.clean).
+    model : modèle arm-abduction-classifier@production chargé par analyze() (Sprint 3) : un classifieur scikit-learn
+    (predict_proba, classes_ parmi CLASSES, variables MODEL_FEATURES), comme celui de M3.10. L'étiquette vient du
+    modèle (classify, seuil CONFIDENCE_THRESHOLD) ; sans modèle (None), de la baseline par règles (RULES). Le comptage
+    est le même dans les deux cas et, de profil, aucune erreur de côté n'est annoncée.
     Répétitions au format C4 : index 1..n dans l'ordre, temps arrondis au dixième de seconde, angle clé = angle
     bras / tronc au sommet du mouvement.
     """
-    if model is not None:
-        raise NotImplementedError("modèle du bras : Sprint 3 (M3)")
-    world = clean(world)
-    features = arm_features(world, clean(image))
-    profile = estimated_view_angle(world) > PROFILE_VIEW_DEG
+    bounds, inputs, view = repetition_summaries(world, image, fps)
+    profile = abs(view) > PROFILE_VIEW_DEG
+    summaries = inputs.to_dict("records")
+    if model is not None and summaries:
+        labels = classify(model_probabilities(model, inputs, profile))
+        all_errors = [[] if label == CORRECT else [label] for label in labels]
+    else:
+        all_errors = [rule_errors(summary, profile=profile) for summary in summaries]
     reps = []
-    for index, (start, end) in enumerate(count_repetitions(features["arm_trunk_angle"].to_numpy(), fps), start=1):
-        summary = repetition_features(features, start, end)
-        errors = rule_errors(summary, profile=profile)
+    for index, ((start, end), summary, errors) in enumerate(zip(bounds, summaries, all_errors, strict=True), start=1):
         peak = summary["arm_trunk_angle_peak"]
         reps.append(Repetition(
             index=index, start_s=round(start / fps, 1), end_s=round((end + 1) / fps, 1),

@@ -150,12 +150,6 @@ def test_head_tilt_is_flagged_from_the_front_but_not_in_profile():
         assert len(reps) == 2 and all(r.errors == expected for r in reps)
 
 
-def test_model_is_for_sprint_3():
-    points = pose()
-    with pytest.raises(NotImplementedError):
-        analyze_arm_abduction(points, points, FPS, model=object())
-
-
 def test_analyze_counts_the_fake_arm_end_to_end(fake_points, monkeypatch):
     monkeypatch.setenv(POSE_ENV, "fake")
     result = analyze(fake_points(10.0), Exercise.ARM_ABDUCTION)

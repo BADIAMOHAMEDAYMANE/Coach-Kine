@@ -13,6 +13,7 @@ on les lit sur GitHub sans rien relancer. Outils locaux : `pip install -r ai/req
 | M3.8 — Comptage et baseline par règles | `ai/exercises/arm_abduction.py`, `counting.py` | [M3.8_comptage_bras.ipynb](notebooks/M3.8_comptage_bras.ipynb) | voir ci-dessous |
 | M3.9 — Vidéos réelles du bras (calibration et test) | `real_videos.py`, `data/ground_truth/arm_abduction.csv` | — | voir ci-dessous |
 | M3.10 — Random Forest du bras | `model.py`, `ai/exercises/arm_abduction.py` | [M3.10_random_forest_bras.ipynb](notebooks/M3.10_random_forest_bras.ipynb) | voir ci-dessous |
+| M3.12 — Modèle branché dans le module du bras | `ai/exercises/arm_abduction.py`, `model.py` | — | voir ci-dessous |
 
 ## Décisions de M3.7 (variables du bras, REHAB26 exercice 1)
 
@@ -126,3 +127,24 @@ finale au Sprint 4).
 9. Vérification sur les vidéos de calibration de M3.9 (p1, 18/11) : 12 répétitions comptées sur 12, toutes
    étiquetées `LOW_ABDUCTION`, comme la vérité terrain ; le modèle ne s'appuie donc pas sur un mélange des cas dans
    la vidéo.
+10. Environnement des chiffres ci-dessus (demande de la revue de M1, 22/11) : Python 3.11, numpy 2.4.6, pandas
+    3.1.1 et scikit-learn 1.9.1, les versions de `infra/ai-requirements.lock` (celles de la CI) ; mêmes chiffres sur
+    le PC de M3 avec pandas 2.2.3. Avec Python 3.12 et numpy 2.5.5 (revue de M1), les réglages choisis changent pour
+    deux personnes et le F1 moyen passe à 0,434.
+
+## Décisions de M3.12 (modèle branché dans le module du bras)
+
+1. Même forme que le squat (M2.13) : `analyze_arm_abduction(world, image, fps, model)` étiquette chaque répétition
+   avec le modèle quand `analyze()` le lui passe (`classify`), avec les règles de M3.8 sinon ; le comptage est le
+   même dans les deux cas. Le module ne lit jamais MLflow : `analyze()` chargera le modèle (Sprint 3).
+2. Entrées : `repetition_summaries` calcule `MODEL_FEATURES` comme à l'entraînement (résumé de chaque répétition et
+   angle de vue signé de toute la vidéo) ; le modèle les reçoit dans l'ordre où il les a apprises
+   (`feature_names_in_`). `model.py --calibration` passe maintenant par le module, comme le fera `analyze()`.
+3. Seuil de confiance `CONFIDENCE_THRESHOLD = 0` : classe la plus probable, celle évaluée en M3.10 (chiffres
+   inchangés). Il se règle au Sprint 3 sur les seules vidéos de calibration (p1).
+4. De profil (angle de vue estimé au-delà de 60°), aucune erreur de côté (`ELEVATED_SHOULDER`, `HEAD_TO_SIDE`) n'est
+   annoncée, comme pour les règles. Mesure sur REHAB26 (personne non vue, réglages du modèle livré) : de profil, le
+   modèle annonçait 20 erreurs de côté, dont 6 justes ; les retirer change 20 étiquettes sur 1 668 (F1 moyen 0,448
+   → 0,445, fausses alertes 30,7 % → 30,3 %, répétitions incorrectes repérées 71,7 % → 70,6 %).
+5. Vérification sur les vidéos de calibration (p1, 27/11), modèle livré passé au module : 12 répétitions comptées
+   sur 12, toutes étiquetées `LOW_ABDUCTION`, comme la vérité terrain.

@@ -14,9 +14,9 @@ import pytest
 
 from ai.core import analyze as analysis
 from ai.core.analyze import POSE_ENV, VideoInfo, fake_extract, fake_repetitions
-from ai.exercises.arm_abduction import MODEL_FEATURES, RULES, SUMMARY_COLUMNS
+from ai.exercises.arm_abduction import CLASSES, MODEL_FEATURES, RULES, SUMMARY_COLUMNS, repetition_summaries
 from ai.training.arm_abduction import model as m
-from ai.training.arm_abduction.model import TYPES, as_errors, evaluate, mlflow_metrics
+from ai.training.arm_abduction.model import as_errors, evaluate, mlflow_metrics
 from coach_contracts.conventions import Exercise
 from coach_contracts.mlflow_conventions import EXPERIMENT, REQUIRED_METRICS, SPLIT_TAG_VALUE
 
@@ -34,7 +34,7 @@ def synthetic_table(per_type: int = 10, people: int = 5, seed: int = 0) -> pd.Da
     rows = []
     for k in range(people):
         offset = rng.normal(0.0, 0.2)
-        for kind_index, kind in enumerate(TYPES):
+        for kind_index, kind in enumerate(CLASSES):
             for j in range(per_type):
                 values = rng.normal(offset, 0.3, len(MODEL_FEATURES))
                 if kind_index:
@@ -66,14 +66,15 @@ def fake_video(monkeypatch):
 def test_model_reads_the_repetition_summary_and_the_view_of_the_video():
     assert MODEL_FEATURES == [*SUMMARY_COLUMNS, "view_angle_estimated"]
     assert {"shoulder_tilt_max", "head_offset_delta"} <= set(MODEL_FEATURES)  # variables ajoutées en M3.10
-    assert TYPES == ("CORRECT", *RULES)
+    assert CLASSES == ("CORRECT", *RULES)
 
 
 def test_a_video_gives_one_row_of_inputs_per_counted_repetition(fake_video):
     points = fake_extract("video.mp4")
-    inputs = m.video_inputs(points["world"], points["image"], FPS)
-    assert list(inputs.columns) == MODEL_FEATURES and len(inputs) == fake_repetitions(SECONDS)
-    assert inputs["view_angle_estimated"].abs().max() < 1.0  # squelette factice filmé de face
+    bounds, inputs, view = repetition_summaries(points["world"], points["image"], FPS)
+    assert list(inputs.columns) == MODEL_FEATURES and len(inputs) == len(bounds) == fake_repetitions(SECONDS)
+    assert abs(view) < 1.0  # squelette factice filmé de face
+    assert inputs["view_angle_estimated"].to_numpy() == pytest.approx(view)  # même angle pour toute la vidéo
     assert inputs["arm_trunk_angle_peak"].to_numpy() == pytest.approx(160.0, abs=1.0)
 
 
@@ -118,7 +119,7 @@ def test_framing_scores_keep_only_the_advised_camera_angles():
 def test_final_model_is_trained_on_everyone_with_the_chosen_setting(few_trees):
     table = synthetic_table(per_type=4)
     model, params = m.fit_final(table, SMALL_GRID)
-    assert params in SMALL_GRID and set(model.classes_) == set(TYPES) and model.n_estimators == m.N_TREES
+    assert params in SMALL_GRID and set(model.classes_) == set(CLASSES) and model.n_estimators == m.N_TREES
     assert {key: getattr(model, key) for key in params} == params  # le modèle livré a bien les réglages choisis
     assert list(model.feature_names_in_) == MODEL_FEATURES
 
@@ -156,9 +157,11 @@ def test_calibration_check_never_reads_a_test_video(fake_video, tmp_path, monkey
         read.append(Path(path).name)
         return real_extractor(path)
 
-    class AlwaysLow:  # modèle qui juge toute répétition « bras pas assez haut »
-        def predict(self, inputs):
-            return np.array(["LOW_ABDUCTION"] * len(inputs))
+    class AlwaysLow:  # modèle sûr que chaque répétition est « bras pas assez haut »
+        classes_ = np.array(CLASSES)
+
+        def predict_proba(self, inputs):
+            return np.tile([float(kind == "LOW_ABDUCTION") for kind in CLASSES], (len(inputs), 1))
 
     monkeypatch.setattr(analysis, "pose_extractor", lambda: extractor)
     result = m.calibration_check(AlwaysLow(), tmp_path, write_truth(tmp_path, GOOD_ROWS))

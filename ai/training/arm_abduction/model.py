@@ -29,15 +29,8 @@ import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 
 from ai.core.real_videos import default_videos_dir, video_path
-from ai.core.toolkit import clean, participant_split
-from ai.exercises.arm_abduction import (
-    MODEL_FEATURES,
-    RULES,
-    arm_features,
-    count_repetitions,
-    repetition_features,
-    signed_view_angle,
-)
+from ai.core.toolkit import participant_split
+from ai.exercises.arm_abduction import CORRECT, MODEL_FEATURES, RULES, analyze_arm_abduction
 from ai.training.arm_abduction.counting import (
     arm_blocks,
     count_grid,
@@ -51,7 +44,6 @@ from coach_contracts.conventions import Exercise
 from coach_contracts.mlflow_conventions import EXPERIMENT, REQUIRED_METRICS, SPLIT_TAG_VALUE
 
 REPO = Path(__file__).resolve().parents[3]
-TYPES = ("CORRECT", *RULES)  # classes du modèle : répétition correcte, ou une erreur du catalogue C5
 N_TREES = 300  # forêts jugées et livrées
 SELECTION_TREES = 100  # forêts plus petites pour choisir les réglages : même classement, trois fois plus rapide
 # Réglages essayés (le plus simple d'abord) : taille minimale des feuilles, part des variables tirée à chaque nœud
@@ -75,7 +67,7 @@ def make_model(params: dict | None = None, n_trees: int | None = None) -> Random
 
 def as_errors(types: pd.Series) -> pd.Series:
     """Types prédits (CORRECT ou code C5) -> codes de chaque répétition, comme Repetition.errors."""
-    return types.map(lambda kind: [] if kind == "CORRECT" else [kind])
+    return types.map(lambda kind: [] if kind == CORRECT else [kind])
 
 
 def _fit_predict(train: pd.DataFrame, test: pd.DataFrame, params: dict, n_trees: int | None = None) -> np.ndarray:
@@ -174,22 +166,11 @@ def log_run(scores: dict[str, float], rep_count_mae: float, params: dict, rows: 
     return run.info.run_id
 
 
-def video_inputs(world: np.ndarray, image: np.ndarray, fps: float) -> pd.DataFrame:
-    """Entrées du modèle (MODEL_FEATURES) pour chaque répétition comptée dans une vidéo, comme le fera le module du
-    bras (M3.12) : points nettoyés, comptage de M3.8, résumé de chaque répétition, angle de vue de toute la vidéo."""
-    world = clean(world)
-    features = arm_features(world, clean(image))
-    view = signed_view_angle(world)
-    rows = [{**repetition_features(features, start, end), "view_angle_estimated": view}
-            for start, end in count_repetitions(features["arm_trunk_angle"].to_numpy(), fps)]
-    return pd.DataFrame(rows, columns=MODEL_FEATURES)
-
-
 def calibration_check(model: RandomForestClassifier, videos_dir: str | Path | None = None,
                       ground_truth: str | Path | None = None) -> pd.DataFrame:
     """Le modèle sur les vidéos de calibration de M3.9 (la seule personne dont on peut regarder les résultats) :
-    répétitions comptées et types prédits, à côté de la vérité terrain. Les vidéos de test ne sont jamais lues :
-    elles servent à l'évaluation finale du Sprint 4."""
+    répétitions comptées et types annoncés par le module du bras avec ce modèle (comme le fera analyze()), à côté
+    de la vérité terrain. Les vidéos de test ne sont jamais lues : elles servent à l'évaluation finale du Sprint 4."""
     from ai.core import analyze as analysis
     from ai.training.arm_abduction import real_videos
 
@@ -200,9 +181,9 @@ def calibration_check(model: RandomForestClassifier, videos_dir: str | Path | No
         path = str(video_path(videos_dir, row["video"]))
         points = analysis.pose_extractor()(path)
         fps = float(points.get("fps") or analysis.read_video_info(path).fps)
-        inputs = video_inputs(points["world"], points["image"], fps)
-        types = list(model.predict(inputs)) if len(inputs) else []
-        rows.append({"vidéo": row["video"], "attendu": f"{row['repetitions']} × {row['error'] or 'CORRECT'}",
+        reps = analyze_arm_abduction(points["world"], points["image"], fps, model=model)
+        types = [rep.errors[0] if rep.errors else CORRECT for rep in reps]
+        rows.append({"vidéo": row["video"], "attendu": f"{row['repetitions']} × {row['error'] or CORRECT}",
                      "comptées": len(types),
                      "prédit": ", ".join(f"{kind} ×{n}" for kind, n in Counter(types).most_common()) or "—"})
     return pd.DataFrame(rows)
