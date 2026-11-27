@@ -33,6 +33,12 @@ next-env.d.ts
 *.tsbuildinfo
 frontend/src/mocks/
 
+# Test de charge JMeter (infra/loadtest/README.md) : résultats et journal recréés à chaque essai.
+# Le dossier results/ reste dans git (.gitkeep) : JMeter refuse d'y créer le rapport s'il n'existe pas
+infra/loadtest/results/*
+!infra/loadtest/results/.gitkeep
+jmeter.log
+
 # Divers
 .DS_Store
 Thumbs.db
