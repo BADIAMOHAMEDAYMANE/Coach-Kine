@@ -62,6 +62,11 @@ avec `AI_MODE=local`.
   `docker compose up` en local reste le plan B des démonstrations.
 - **Quota :** M1 ouvre un ticket (Dasv7, 2 vCPU, France Central). S'il est accepté, la VM est recréée en standard
   avant J18 (sauvegarde de la base et des vidéos d'abord).
+  *Mise à jour du 2026-11-28 (M1.13) :* nouvelle demande Dasv7 (0 → 2) refusée automatiquement ; le support
+  renvoie vers la page des quotas sans permettre de ticket : Azure for Students n'a pas droit aux augmentations de
+  quota. En France Central, presque toutes les familles standard sont à 0 vCPU ; deux familles de 2020 affichent
+  4 vCPU, mais signalées « résoudre des problèmes » (non vérifiées). **La VM reste en Spot**, avec les parades
+  ci-dessus (démarrage avant chaque usage, plan B local).
 - **Secrets :** uniquement dans `/opt/coach-kine/.env` sur la VM (droits 600) et dans les secrets GitHub ;
   `.env.example` n'en contient aucun (`JWT_SECRET` vide, avec la commande pour le générer).
 - **M4 :** `STORAGE_BACKEND=local`, `STORAGE_DIR=/storage`, `DATABASE_URL` vers le service `postgres`. L'image
