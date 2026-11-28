@@ -5,7 +5,19 @@ on:
     branches: [main]
   pull_request:
 
+# Un nouveau commit sur une pull request annule l'exécution précédente de la même PR (minutes économisées) ;
+# sur main, chaque exécution va au bout (le déploiement de M1.14 s'appuiera dessus).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Pipeline en étapes : chaque étape ne démarre que si la précédente a réussi, pour échouer tôt.
+#   1. Qualité          lint (Ruff) ; journal (PR seulement, en parallèle, ne bloque pas la suite)
+#   2. Contrats         contracts (les formats partagés par tous les blocs)
+#   3. Tests et build   frontend, backend, ai (en parallèle entre eux)
+#   4. Déploiement      à venir (M1.14) : seulement sur main, après l'étape 3
 jobs:
+  # ---- Étape 1 : qualité
   lint:
     name: Qualité (Ruff)
     runs-on: ubuntu-latest
@@ -18,8 +30,10 @@ jobs:
       - run: "pip install --only-binary=:all: ruff==0.17.5"
       - run: ruff check .
 
+  # ---- Étape 2 : contrats
   contracts:
     name: Tests de contrat
+    needs: lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,8 +43,10 @@ jobs:
       - run: pip install -e "contracts[dev]"
       - run: pytest contracts/tests
 
+  # ---- Étape 3 : tests et build (les trois jobs tournent en parallèle)
   frontend:
     name: Frontend (types, build)
+    needs: contracts
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -55,6 +71,7 @@ jobs:
   # (SonarQube, décision 0009) ; contrats lus par PYTHONPATH, comme dans l'image du backend (infra/backend.Dockerfile).
   backend:
     name: Tests du backend
+    needs: contracts
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -74,6 +91,7 @@ jobs:
 
   ai:
     name: Tests du bloc IA
+    needs: contracts
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -89,6 +107,8 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/contracts
 
+  # Étape 1, en parallèle de lint. Aucun job n'en dépend : sur un push vers main il est ignoré (skipped), et un job
+  # qui en dépendrait serait ignoré lui aussi.
   journal:
     name: Journal mis à jour
     if: github.event_name == 'pull_request'
