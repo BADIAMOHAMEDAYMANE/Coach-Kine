@@ -33,11 +33,11 @@
 
 | # | Élément | Plateforme | Ce qui y tourne | Met en place | Responsable du contenu | Quand |
 |---|---|---|---|---|---|---|
-| ① | Interface | **Vercel** (Hobby, gratuit) | Next.js, dossier `frontend/` | M1 : projet Vercel relié au dépôt | **M5** | J17–J18 |
+| ① | Interface | **Vercel** (Hobby, gratuit) | Next.js, dossier `frontend/` | M1 : projet Vercel relié au dépôt (fait, M1.12 : mode démo) | **M5** | J17–J18 |
 | ② | API + IA | **Machine virtuelle Azure** (Docker Compose) | Caddy (HTTPS), FastAPI, `analyze()`, modèles | M1 : VM, Docker, `infra/docker-compose.prod.yml`, `.env` de la VM | **M4** (API), **M2 / M3** (IA) | Test S1, en ligne J18 |
 | ③ | Base de données | **PostgreSQL 16 sur la VM** (conteneur, jamais exposé) | Tables du contrat C3 | M1 : volume `pgdata`, sauvegardes | **M4** | Sprint 2 |
 | ④ | Stockage des vidéos | **Disque de la VM** (volume `videos`) | Vidéos ≤ 50 Mo (contrat C1) | M1 : volume, sauvegardes | **M4** : `storage.py` (implémentation locale, `STORAGE_BACKEND=local`) | Sprint 2 |
-| ⑤ | Suivi des modèles | **DagsHub** (MLflow hébergé) | Expériences, registre des modèles | M1 : dépôt DagsHub, accès M2 / M3 | **M2** (squat), **M3** (bras) | Sprint 2 |
+| ⑤ | Suivi des modèles | **DagsHub** (MLflow hébergé) | Expériences, registre des modèles | M1 : dépôt DagsHub, accès M2 / M3 (fait, M1.12) | **M2** (squat), **M3** (bras) | Sprint 2 |
 | ⑥ | Déploiement continu | **GitHub Actions** | Tests puis mise à jour de la VM par SSH | **M1** | M1 | J18 |
 
 **Règle :** M1 crée les comptes et branche les plateformes ; chaque membre reste responsable de ce qu'il y met.
@@ -47,13 +47,61 @@ Les secrets ne circulent jamais par message ni dans le code.
 
 | Plateforme | Variables (secrets en gras) | Où les saisir |
 |---|---|---|
-| Vercel | `NEXT_PUBLIC_API_URL` = adresse HTTPS de la VM (`https://<nom>.<région>.cloudapp.azure.com`), `NEXT_PUBLIC_MOCK=0` | Vercel → Settings → Environment Variables |
+| Vercel | `NEXT_PUBLIC_API_URL` = adresse HTTPS de la VM (`https://coach-kine.francecentral.cloudapp.azure.com`), `NEXT_PUBLIC_MOCK` (`1` jusqu'au premier déploiement M1.16, puis `0`) | Vercel → Settings → Environment Variables (voir « Vercel » ci-dessous) |
 | Machine virtuelle Azure | `POSTGRES_USER`, **`POSTGRES_PASSWORD`**, `POSTGRES_DB`, **`DATABASE_URL`** (vers le conteneur `postgres`), **`JWT_SECRET`**, `ALLOWED_ORIGINS` = adresse Vercel, `AI_MODE`, `STORAGE_BACKEND=local`, `STORAGE_DIR=/storage`, `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** | Fichier `/opt/coach-kine/.env` sur la VM, lisible par l'administrateur seul, jamais versionné |
-| GitHub Actions | `AZURE_VM_HOST` (nom DNS de la VM), `AZURE_VM_USER`, **`AZURE_VM_SSH_KEY`** (clé SSH réservée au déploiement) | Dépôt → Settings → Secrets and variables → Actions |
-| PC de M2 / M3 | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** | Fichier `.env` local, jamais versionné |
+| GitHub Actions | `AZURE_VM_HOST` (nom DNS de la VM), `AZURE_VM_USER`, **`AZURE_VM_SSH_KEY`** (clé SSH réservée au déploiement) ; `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** (jeton DagsHub de la VM, saisis à M1.12) | Dépôt → Settings → Secrets and variables → Actions |
+| PC de M2 / M3 | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** (jeton DagsHub personnel) | Variables du terminal (voir « DagsHub » ci-dessous) : les scripts d'entraînement lisent l'environnement, pas le fichier `.env` |
 
 `SUPABASE_URL` et `SUPABASE_SERVICE_KEY` ne servent plus.
 Le code ne change pas entre le local et la mise en ligne : seules ces valeurs changent (`.env.example`).
+
+## DagsHub et Vercel (comptes créés à M1.12)
+
+### DagsHub : MLflow hébergé
+
+| | |
+|---|---|
+| Dépôt | `BADIAMOHAMEDAYMANE/coach-kine` sur dagshub.com, **privé**, administré par M1 (créé le 2026-11-28) |
+| Adresse MLflow | `https://dagshub.com/BADIAMOHAMEDAYMANE/coach-kine.mlflow` (valeur de `MLFLOW_TRACKING_URI`) |
+| Accès | M1 ajoute chaque membre comme collaborateur (Settings → Collaborators) : droit **Write** pour M2 et M3, qui publient les modèles ; **Read** suffit pour consulter les essais |
+| Jetons | **un jeton par personne** (avatar → Your settings → Tokens), jamais partagé ni versionné ; un jeton à part pour la VM (`vm-coach-kine`), rangé dans les secrets GitHub |
+| Compatibilité | vérifiée le 2026-11-28 avec le client MLflow 3.18 : essai, `log_model`, publication dans le registre, alias `production`, modèle relu par l'alias. Le plan B (serveur MLflow 3.18 du Compose sur la VM) n'est pas nécessaire |
+
+Se connecter depuis son PC (zsh ; le jeton est saisi sans s'afficher ni entrer dans l'historique) :
+
+```bash
+export MLFLOW_TRACKING_URI="https://dagshub.com/BADIAMOHAMEDAYMANE/coach-kine.mlflow"
+export MLFLOW_TRACKING_USERNAME="<nom DagsHub>"
+read -s "MLFLOW_TRACKING_PASSWORD?Jeton DagsHub : " && export MLFLOW_TRACKING_PASSWORD
+echo ${#MLFLOW_TRACKING_PASSWORD}   # 40 : le jeton est bien chargé (sa valeur ne s'affiche pas)
+```
+
+Sous Windows (PowerShell) : `$env:MLFLOW_TRACKING_URI="…"`, `$env:MLFLOW_TRACKING_USERNAME="…"`,
+`$env:MLFLOW_TRACKING_PASSWORD = Read-Host "Jeton"`. Ne jamais coller un jeton dans une commande, un message ou
+un fichier du dépôt ; un jeton exposé se révoque tout de suite et se remplace.
+
+Publier : `python -m ai.training.arm_abduction.model --publish` (M3.11) ; squat : M2.12. Sans
+`MLFLOW_TRACKING_URI`, les scripts écrivent dans la base locale `mlruns/` (hors Git), et rien ne part sur DagsHub.
+
+### Vercel : l'interface
+
+| | |
+|---|---|
+| Projet | `coach-kine` (plan Hobby, compte de M1), relié au dépôt GitHub (application Vercel limitée à ce seul dépôt) |
+| Adresse | `https://coach-kine.vercel.app` (premier déploiement le 2026-11-28, en mode démo) |
+| Import | **un seul projet**, dossier racine **`frontend`**, préréglage **Next.js** : ne pas importer en « Services » (le backend et l'IA sont sur la VM), pas de `vercel.json` |
+| Build | réglages par défaut (`npm run build`, qui lance `npm run sync`). L'option « Include files outside the root directory in the Build Step » doit rester **activée** : `sync` lit `contracts/` et `data/catalogs/` |
+| Variables | `NEXT_PUBLIC_MOCK=1` et `NEXT_PUBLIC_API_URL=https://coach-kine.francecentral.cloudapp.azure.com`, pour Production et Preview, **non « Sensitive »** : toute variable `NEXT_PUBLIC_*` est lisible dans le navigateur |
+| Mises à jour | Vercel reconstruit seul à chaque fusion sur `main` ; aucun secret GitHub n'est nécessaire pour lui |
+
+**Bascule sur l'API de la VM (M5.12, M1.16)** :
+1. `NEXT_PUBLIC_MOCK=0` dans Vercel, puis **Redeploy** (les variables `NEXT_PUBLIC_*` sont figées au build).
+2. `ALLOWED_ORIGINS=https://coach-kine.vercel.app` dans `/opt/coach-kine/.env` sur la VM.
+3. **`DEMO_MODE=0` sur la VM**, ou d'autres mots de passe que ceux de `seed.json` : en mode démo, la page de
+   connexion publique de Vercel affiche les comptes de démo avec leurs mots de passe.
+
+Plan Hobby : M1 est le seul membre du projet Vercel ; M5 suit les déploiements depuis GitHub et demande à M1 tout
+changement de variable (`frontend/docs/bascule-api-reelle.md`).
 
 ## La machine virtuelle Azure
 
