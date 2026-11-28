@@ -111,20 +111,29 @@ changement de variable (`frontend/docs/bascule-api-reelle.md`).
 |---|---|
 | Abonnement | Azure for Students (compte EMSI de M1), groupe de ressources `rg-coach-kine` |
 | Région | France Central |
-| Taille | `Standard_D2as_v7` (2 vCPU, 8 Go) en **Spot** (éviction « capacité seulement », arrêt et désallocation) : le quota des VM standard est à 0 pour cet abonnement (décision 0010) |
+| Taille | `Standard_D2as_v7` (2 vCPU, 8 Go) en **Spot** (éviction « capacité seulement », arrêt et désallocation) : le quota des VM standard est à 0 pour cet abonnement, et Azure for Students n'accepte pas d'augmentation (décision 0010, M1.13) |
 | Système | Ubuntu Server 24.04 LTS (x64, Gen2, lancement fiable) ; Docker et Docker Compose installés par cloud-init |
 | Disque | SSD Standard 30 Go (système, base et vidéos) |
 | Adresse | IP publique statique, nom DNS `coach-kine.francecentral.cloudapp.azure.com` |
-| Accès | SSH par clé (utilisateur `azureuser`), administré par M1 ; ports ouverts : 22, 80, 443 |
+| Accès | SSH par clé (utilisateur `azureuser`, clé `coach-kine-vm_key.pem` gardée par M1), administré par M1 ; ports ouverts : 80 et 443 pour tous, 22 pour les seules adresses de M1 (M1.13) |
 | Arrêt automatique | 23:00 UTC chaque soir, avec un e-mail d'avertissement ; la redémarrer depuis le portail |
 
 ### Règles
 
 - **HTTPS obligatoire.** L'interface Vercel est en HTTPS, et le navigateur refuse qu'une page HTTPS appelle une API
   en HTTP. **Caddy** obtient et renouvelle seul un certificat (Let's Encrypt) pour le nom DNS Azure de la VM.
-- **Ports ouverts** (groupe de sécurité réseau) : 443 (API) et 80 (obtention du certificat) pour tous ; 22 (SSH)
-  par clé uniquement, si possible limité aux adresses des membres. **Jamais** 5432 (PostgreSQL) ni 8000 (FastAPI) :
+- **Ports ouverts** (groupe de sécurité réseau `coach-kine-vm-nsg`) : 443 (API) et 80 (obtention du certificat)
+  pour tous ; 22 (SSH) par clé uniquement, et **seulement depuis les adresses de M1** (règle `SSH`, priorité 300,
+  source = adresses IP en `/32`, depuis le 2026-11-28, M1.13). **Jamais** 5432 (PostgreSQL) ni 8000 (FastAPI) :
   Caddy, le backend et la base se parlent à l'intérieur de Docker.
+- **Adresse de M1 changée** (box redémarrée, autre réseau) : `ssh` n'aboutit plus (`Operation timed out`). Lire la
+  nouvelle adresse (`curl -4 -s ifconfig.me`), puis la mettre dans la règle `SSH` depuis le portail Azure
+  (`coach-kine-vm-nsg` → Règles de sécurité de trafic entrant), qui reste toujours accessible. Les adresses ne
+  s'écrivent **jamais** dans le dépôt. Un membre qui reçoit un accès SSH ajoute la sienne de la même façon.
+- **Vérifier la règle** : depuis une adresse autorisée,
+  `ssh -i ~/.ssh/coach-kine-vm_key.pem azureuser@coach-kine.francecentral.cloudapp.azure.com` ouvre une session ;
+  depuis un autre réseau, `nc -vz -G 5 coach-kine.francecentral.cloudapp.azure.com 22` échoue (`timed out`) alors
+  que le port 443 répond.
 - **Disque persistant.** Contrairement au Space, la base et les vidéos restent sur la VM (volumes `pgdata` et
   `videos`). Une **sauvegarde** de la base (`pg_dump`) et des vidéos est copiée hors de la VM chaque semaine et
   avant chaque démo.
@@ -142,6 +151,12 @@ après les tests, GitHub Actions se connecte en SSH et lance :
 ```bash
 cd /opt/coach-kine && git pull && docker compose -f infra/docker-compose.prod.yml up -d --build
 ```
+
+**À régler dans M1.14 :** depuis M1.13, le port 22 n'accepte que les adresses de M1. Les machines de GitHub
+Actions, dont les adresses changent sans cesse, ne pourront donc pas se connecter en SSH. Piste à
+étudier : un exécuteur GitHub (*self-hosted runner*) installé sur la VM, qui va chercher les jobs chez GitHub
+(connexion sortante seulement, aucun port à ouvrir) ; il ne tourne que quand la VM est allumée, ce qui convient à
+une VM Spot arrêtée le soir.
 
 ### Test de faisabilité (M1, Sprint 1, avant J10)
 

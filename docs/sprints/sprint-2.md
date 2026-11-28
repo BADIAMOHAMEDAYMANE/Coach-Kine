@@ -28,7 +28,7 @@ Livrable : **VM prête, comptes créés, premier déploiement à J18**
 |---|---|---|---|---|
 | [ ] | M1.11 | VM prête : Docker, Caddy, `infra/docker-compose.prod.yml`, sauvegardes | M1.8, M1.13 | M1.14, M4.13 |
 | [x] | M1.12 | Comptes Vercel et DagsHub ; accès pour M2 et M3 ; secrets dans GitHub | — | M2.12, M3.11, M5.12 |
-| [ ] | M1.13 | Ticket de quota Azure (Dasv7, 2 vCPU) ; port 22 limité aux adresses des membres | M1.8 | M1.11 |
+| [x] | M1.13 | Ticket de quota Azure (Dasv7, 2 vCPU) ; port 22 limité aux adresses des membres | M1.8 | M1.11 |
 | [ ] | M1.14 | Job GitHub Actions de déploiement : mise à jour de la VM par SSH, clé de déploiement en lecture seule | M1.11 | M1.16 |
 | [ ] | M1.15 | PR « contrat » : mettre C1 et C4 d'accord sur la taille des vidéos (50 Mo ou pas de limite) | — | — |
 | [ ] | M1.16 | Premier déploiement en `AI_MODE=stub` à J17–J18 ; Vercel branché sur l'adresse HTTPS de la VM | M1.14, M4.13, M5.12 | M4 (S3) |
