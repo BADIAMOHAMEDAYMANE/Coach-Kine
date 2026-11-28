@@ -24,7 +24,7 @@ les équivalents macOS / Linux sont indiqués quand ils diffèrent.
 | PostgreSQL | 16 | Base de données | **Docker** (rien à installer) |
 | MLflow (serveur) | 3.18 (même version que le client) | Interface web des modèles | **Docker** |
 | n8n | 1.x | Automatisations (**en réserve**, decisions/0007) | — |
-| GitHub Actions | — | CI : Ruff, tests, build du frontend | Rien à installer |
+| GitHub Actions | — | CI en étapes (`.github/workflows/ci.yml`) : 1. Ruff (et journal sur les PR) → 2. contrats → 3. backend, IA et frontend en parallèle ; une étape échouée arrête les suivantes | Rien à installer |
 
 Déploiement en ligne (à partir du Sprint 2, `infra/README.md`, décision 0010) : **VM Azure** (API, base, vidéos),
 **Vercel, DagsHub, GitHub Actions**.
