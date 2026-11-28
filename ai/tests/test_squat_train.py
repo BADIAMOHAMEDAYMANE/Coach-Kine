@@ -111,14 +111,59 @@ def test_log_run_writes_the_c8_metrics_tags_and_a_loadable_model(tmp_path):
     model, params = train.fit_final(table, grid=ONE)
     metrics = {**train.summary(table, train.cross_validate(table, grid=ONE).predicted), "rep_count_mae": 0.05}
     uri = "sqlite:///" + (tmp_path / "mlflow.db").as_posix()
-    run_id = train.log_run(model, params, metrics, {"importances": train.importances(model).to_frame()}, uri)
+    run_id = train.log_run(model, params, metrics, {"importances": train.importances(model).to_frame()}, uri).run_id
     run = mlflow.get_run(run_id)
     assert mlflow.get_experiment(run.info.experiment_id).name == EXPERIMENT[Exercise.SQUAT]
     assert set(REQUIRED_METRICS) | {f"f1_{code}" for code in RULES} <= set(run.data.metrics)
     assert set(REQUIRED_TAGS) <= set(run.data.tags) and run.data.tags["split"] == SPLIT_TAG_VALUE
+    assert {"python_version", "numpy_version", "pandas_version", "sklearn_version"} <= set(run.data.tags)
+    assert run.data.tags["task"] == "M2.11"
     loaded = mlflow.sklearn.load_model(f"runs:/{run_id}/model")
     assert list(loaded.predict(table[list(MODEL_FEATURES)].head(3))) == list(model.predict(
         table[list(MODEL_FEATURES)].head(3)))
+    assert mlflow.MlflowClient().search_registered_models() == []  # sans --publish : rien dans le registre
+
+
+@pytest.fixture
+def command_line(tmp_path, monkeypatch):
+    """La commande sur une table fabriquée (REHAB26 absent), un seul réglage, comptage et règles simulés, base
+    MLflow temporaire désignée par l'environnement."""
+    pytest.importorskip("mlflow")
+    from ai.training.squat import counting, dataset
+
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "sqlite:///" + (tmp_path / "mlflow.db").as_posix())
+    table = fake_table()
+    table["view_angle"] = table["view_angle"].round()  # angles entiers, comme les caméras de REHAB26 (VIEW_BINS)
+    monkeypatch.setattr(train, "PARAM_GRID", ONE)  # un seul réglage : la commande va plus vite
+    monkeypatch.setattr(dataset, "feature_table", lambda datasets: table)
+    monkeypatch.setattr(counting, "rules_leave_one_person_out", lambda t: t["errors"])
+    monkeypatch.setattr(counting, "sequence_features", lambda datasets: (None, None))
+    monkeypatch.setattr(counting, "blocks", lambda reps: None)
+    monkeypatch.setattr(counting, "count_grid", lambda features, blocks: None)
+    monkeypatch.setattr(counting, "leave_one_person_out", lambda blocks, grid: None)
+    monkeypatch.setattr(counting, "count_summary", lambda counts: {"rep_count_mae": 0.05})
+    return table
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")  # avertissement interne de MLflow (SQLAlchemy)
+def test_each_publication_is_a_new_version_with_the_production_alias(command_line, tmp_path, capsys):
+    import mlflow
+
+    from coach_contracts.mlflow_conventions import PRODUCTION_ALIAS, REGISTERED_MODEL, model_version_string
+
+    run_ids = [train.main([str(tmp_path), "--publish"]) for _ in range(2)]
+    name, client = REGISTERED_MODEL[Exercise.SQUAT], mlflow.MlflowClient()
+    assert len(client.search_model_versions(f"name='{name}'")) == 2  # une version de plus à chaque publication
+    production = client.get_model_version_by_alias(name, PRODUCTION_ALIAS)
+    assert int(production.version) == 2 and production.run_id == run_ids[1]  # alias sur la dernière
+    assert f"Modèle publié : {model_version_string(Exercise.SQUAT, 2)}" in capsys.readouterr().out
+    run = client.get_run(run_ids[1])
+    assert run.data.tags["task"] == "M2.12" and run.data.metrics["rep_count_mae"] == pytest.approx(0.05)
+    assert "reglages_par_personne.csv" in [item.path for item in client.list_artifacts(run_ids[1])]
+    loaded = mlflow.sklearn.load_model(f"models:/{name}@{PRODUCTION_ALIAS}")  # ce que charge analyze() (M3.12)
+    final, _ = train.fit_final(command_line)
+    rows = command_line[list(MODEL_FEATURES)]
+    assert list(loaded.predict(rows)) == list(final.predict(rows))
 
 
 def test_default_tracking_uri_reads_the_environment(monkeypatch):
