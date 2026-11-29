@@ -40,9 +40,9 @@ Livrable : **modèle du squat v1 publié sur DagsHub**
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M2.11 | Random Forest du squat : entraînement avec découpage par participant, conventions MLflow (C8), baseline par règles comme référence | M2.8 | M2.12 |
-| [ ] | M2.12 | MLflow sur DagsHub (`MLFLOW_TRACKING_URI`) ; publier le modèle v1 dans le registre | M2.11, M1.12 | M2.13, M3 (S3) |
-| [ ] | M2.13 | Brancher le modèle dans le module du squat (`model`) ; tests sur REHAB26 | M2.12 | — |
+| [x] | M2.11 | Random Forest du squat : entraînement avec découpage par participant, conventions MLflow (C8), baseline par règles comme référence | M2.8 | M2.12 |
+| [x] | M2.12 | MLflow sur DagsHub (`MLFLOW_TRACKING_URI`) ; publier le modèle v1 dans le registre | M2.11, M1.12 | M2.13, M3 (S3) |
+| [x] | M2.13 | Brancher le modèle dans le module du squat (`model`) ; tests sur REHAB26 | M2.12 | — |
 
 ## M3 — IA bras & analyse
 

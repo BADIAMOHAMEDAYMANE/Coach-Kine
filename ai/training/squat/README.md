@@ -128,7 +128,7 @@ les autres en test (évaluation finale au Sprint 4).
 9. MLflow : expérience `squat-classifier`, métriques et tags obligatoires C8, métriques des règles en `rules_*`,
    tableaux (confusion, par personne, par vue, importances) et modèle final (format skops de MLflow 3, arbres déclarés
    de confiance). `MLFLOW_TRACKING_URI` si renseignée, sinon base SQLite locale dans `mlruns/` (MLflow 3.18 refuse
-   le simple dossier). Registre et alias `production` : M2.12.
+   le simple dossier). Registre et alias `production` : M2.12 (plus bas).
 
 Relancer : `python -m ai.training.squat.train` (≈ 3 min).
 
@@ -138,8 +138,8 @@ Relancer : `python -m ai.training.squat.train` (≈ 3 min).
    sans modèle (`None`), par les règles. **Le comptage est le même dans les deux cas** (testé, y compris sur REHAB26).
 2. Modèle attendu : un classifieur scikit-learn (`predict_proba`, `classes_` parmi `CLASSES` = `CORRECT` + 5 codes C5,
    variables `MODEL_FEATURES`), comme celui de M2.11. Les variables sont passées dans l'ordre que le modèle a appris
-   (`feature_names_in_`). Le chargement depuis le registre (`squat-classifier@production`) reste à `analyze()` (M3,
-   Sprint 3) ; aucun accès à MLflow ou DagsHub dans le module.
+   (`feature_names_in_`). Le chargement depuis le registre (`squat-classifier@production`) est fait par `analyze()`
+   (M3.12) ; aucun accès à MLflow ou DagsHub dans le module.
 3. Seuil de confiance : constante `CONFIDENCE_THRESHOLD = 0.0` (classe la plus probable, comme évalué en M2.11), lue au
    moment de l'appel : le choix final, au Sprint 3 sur la vidéo de calibration, ne change qu'une valeur.
 4. De profil (au-delà de 60°), les erreurs latérales (`KNEES_INSIDE`, `TORSO_TO_SIDE`) ne sont jamais annoncées,
@@ -149,3 +149,17 @@ Relancer : `python -m ai.training.squat.train` (≈ 3 min).
    `train.video_repetitions` les appellent : l'inférence n'importe jamais le code d'entraînement.
 6. Vidéo de calibration p1 : 5 squats comptés, tous jugés corrects avec le modèle (vérité terrain), contre 5 fausses
    alertes `LIFTED_HEELS` avec les règles.
+
+## Décisions de M2.12 (modèle publié dans le registre)
+
+1. `python -m ai.training.squat.train --publish` : même entraînement et même essai que M2.11, puis le modèle final
+   devient une **nouvelle version** du modèle enregistré `squat-classifier`, qui prend l'alias **`production`**.
+   C'est cette version que charge `analyze()` (M3.12) et qu'il écrit dans `model_version` (`squat-classifier@<n>`).
+   Sans `--publish`, rien n'entre dans le registre.
+2. Serveur : `MLFLOW_TRACKING_URI` (DagsHub, avec `MLFLOW_TRACKING_USERNAME` et `MLFLOW_TRACKING_PASSWORD` dans les
+   variables du terminal, voir `infra/README.md` § DagsHub), sinon la base locale `mlruns/`. Rien n'est écrit dans le
+   code.
+3. Chaque essai garde aussi (revue de M1, 22/11) : les versions de Python, numpy, pandas et scikit-learn (tags), la
+   tâche (`M2.11` ou `M2.12`) et les réglages retenus pour chaque personne jugée (`reglages_par_personne.csv`).
+4. Revenir à une version précédente : déplacer l'alias `production` sur elle dans l'interface MLflow de DagsHub, puis
+   redémarrer le backend (le modèle est chargé une fois par processus).

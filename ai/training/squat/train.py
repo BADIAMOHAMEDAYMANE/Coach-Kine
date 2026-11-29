@@ -8,15 +8,20 @@ CLASSES (CORRECT + les 5 codes C5 du squat ; dans REHAB26, une répétition de s
 restent ensemble. Le réglage des paramètres se fait à l'intérieur des quatre autres personnes (validation imbriquée) :
 la personne de test n'intervient jamais. Mêmes métriques que la baseline par règles (counting.rules_summary) :
 comparaison directe. Le modèle final est entraîné sur les cinq personnes et enregistré dans MLflow (expérience
-squat-classifier, métriques et tags obligatoires C8). Le registre et l'alias « production » : M2.12.
+squat-classifier, métriques et tags obligatoires C8, versions des bibliothèques, réglages retenus pour chaque personne).
+Publication (M2.12) : avec --publish, le modèle final devient une nouvelle version du modèle enregistré
+squat-classifier, qui prend l'alias production, celui que charge analyze() (M3.12).
 
 Le notebook notebooks/M2.11_random_forest_squat.ipynb lit ce code. Lancement, depuis la racine du dépôt :
-    python -m ai.training.squat.train      # ≈ 2 min ; jeu dans KINE_DATASETS ou ../datasets
-MLflow : MLFLOW_TRACKING_URI si elle est renseignée, sinon une base locale dans mlruns/ (ignoré par Git).
+    python -m ai.training.squat.train              # ≈ 2 min ; jeu en argument, sinon KINE_DATASETS ou ../datasets
+    python -m ai.training.squat.train --publish    # … et modèle publié avec l'alias production (M2.12)
+MLflow : MLFLOW_TRACKING_URI si elle est renseignée (DagsHub : avec MLFLOW_TRACKING_USERNAME et
+MLFLOW_TRACKING_PASSWORD, jamais écrits dans le code), sinon une base locale dans mlruns/ (ignoré par Git).
 """
 
+import argparse
 import os
-import sys
+import platform
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from itertools import product
@@ -40,7 +45,13 @@ from ai.exercises.squat import (
 from ai.training.squat.counting import rules_summary
 from ai.training.squat.dataset import VIEW_BINS, view_bin
 from coach_contracts.conventions import Exercise
-from coach_contracts.mlflow_conventions import EXPERIMENT, SPLIT_TAG_VALUE
+from coach_contracts.mlflow_conventions import (
+    EXPERIMENT,
+    PRODUCTION_ALIAS,
+    REGISTERED_MODEL,
+    SPLIT_TAG_VALUE,
+    model_version_string,
+)
 
 REPO = Path(__file__).resolve().parents[3]
 SEED = 0
@@ -76,9 +87,10 @@ def _out_of_fold(table: pd.DataFrame, features: Sequence[str], params: dict) -> 
 
 
 def tune(table: pd.DataFrame, features: Sequence[str] = MODEL_FEATURES,
-         grid: dict[str, Sequence] = PARAM_GRID) -> dict:
-    """Paramètres de la grille qui donnent le meilleur F1 macro, une personne de côté, sur les personnes de `table`
-    seulement."""
+         grid: dict[str, Sequence] | None = None) -> dict:
+    """Paramètres de la grille (PARAM_GRID par défaut) qui donnent le meilleur F1 macro, une personne de côté, sur
+    les personnes de `table` seulement."""
+    grid = grid or PARAM_GRID
     scores = []
     for params in _grid(grid):
         errors = to_errors(_out_of_fold(table, features, params))
@@ -98,7 +110,7 @@ class CrossValidation:
 
 
 def cross_validate(table: pd.DataFrame, features: Sequence[str] = MODEL_FEATURES,
-                   grid: dict[str, Sequence] = PARAM_GRID,
+                   grid: dict[str, Sequence] | None = None,
                    tuner: Callable[..., dict] = tune) -> CrossValidation:
     """Une personne de côté, chacune à son tour : réglage (tuner) et entraînement sur les autres, prédiction sur
     elle. `table` : dataset.feature_table (une ligne par répétition et par caméra)."""
@@ -151,7 +163,7 @@ def confusion(table: pd.DataFrame, predicted: pd.Series) -> pd.DataFrame:
 
 
 def fit_final(table: pd.DataFrame, features: Sequence[str] = MODEL_FEATURES,
-              grid: dict[str, Sequence] = PARAM_GRID) -> tuple[RandomForestClassifier, dict]:
+              grid: dict[str, Sequence] | None = None) -> tuple[RandomForestClassifier, dict]:
     """Modèle final : paramètres réglés sur les cinq personnes (une de côté), entraîné sur toutes."""
     params = tune(table, features, grid)
     return make_model(**params).fit(table[list(features)], table["type"]), params
@@ -185,10 +197,22 @@ def default_tracking_uri() -> str:
     return os.environ.get("MLFLOW_TRACKING_URI") or "sqlite:///" + (REPO / "mlruns" / "mlflow.db").as_posix()
 
 
+def environment() -> dict[str, str]:
+    """Versions qui ont produit un essai (revue de M1, 22/11) : avec les mêmes versions, les chiffres se refont à
+    l'identique."""
+    import sklearn
+
+    return {"python_version": platform.python_version(), "numpy_version": np.__version__,
+            "pandas_version": pd.__version__, "sklearn_version": sklearn.__version__}
+
+
 def log_run(model: RandomForestClassifier, params: dict, metrics: dict[str, float],
-            tables: dict[str, pd.DataFrame], tracking_uri: str | None = None) -> str:
+            tables: dict[str, pd.DataFrame], tracking_uri: str | None = None, publish: bool = False):
     """Enregistre un entraînement dans l'expérience squat-classifier : paramètres, métriques (dont les obligatoires
-    C8), tags C8, tableaux (CSV) et modèle final avec un exemple d'entrée (noms des variables). Renvoie l'id du run."""
+    C8), tags C8, versions des bibliothèques, tableaux (CSV) et modèle final avec un exemple d'entrée (noms des
+    variables). Avec `publish` (M2.12), le modèle devient une nouvelle version du modèle enregistré squat-classifier,
+    qui prend l'alias production. Rend les informations du modèle enregistré (ModelInfo de MLflow : run_id,
+    registered_model_version)."""
     import mlflow  # import local : seul l'enregistrement a besoin de MLflow
 
     uri = tracking_uri or default_tracking_uri()
@@ -198,20 +222,33 @@ def log_run(model: RandomForestClassifier, params: dict, metrics: dict[str, floa
         artifacts = Path(uri.removeprefix("sqlite:///")).parent / "artifacts"  # à côté de la base locale
         mlflow.create_experiment(name, artifact_location=artifacts.as_uri())
     mlflow.set_experiment(name)
-    with mlflow.start_run(run_name="random-forest") as run:
-        mlflow.set_tags({"owner": "M2", "dataset": DATASET_TAG, "split": SPLIT_TAG_VALUE})
+    registered = REGISTERED_MODEL[Exercise.SQUAT] if publish else None
+    with mlflow.start_run(run_name="random-forest"):
+        mlflow.set_tags({"owner": "M2", "dataset": DATASET_TAG, "split": SPLIT_TAG_VALUE,
+                         "task": "M2.12" if publish else "M2.11", "model_type": "RandomForestClassifier",
+                         **environment()})
         mlflow.log_params({"model": "RandomForestClassifier", "n_estimators": N_TREES, "class_weight": "balanced",
                            "features": len(model.feature_names_in_), **params})
         mlflow.log_metrics({key: float(value) for key, value in metrics.items()})
         for file_name, table in tables.items():
             mlflow.log_text(table.to_csv(), f"{file_name}.csv")
         example = pd.DataFrame([np.zeros(len(model.feature_names_in_))], columns=model.feature_names_in_)
-        mlflow.sklearn.log_model(model, name="model", input_example=example, skops_trusted_types=TRUSTED_TYPES)
-    return run.info.run_id
+        logged = mlflow.sklearn.log_model(model, name="model", input_example=example,
+                                          skops_trusted_types=TRUSTED_TYPES, registered_model_name=registered)
+    if publish:
+        mlflow.MlflowClient().set_registered_model_alias(registered, PRODUCTION_ALIAS, logged.registered_model_version)
+    return logged
 
 
-def main(datasets_dir: str | Path) -> str:
-    """Évaluation par participant (règles et Random Forest), comptage, modèle final et run MLflow."""
+def main(argv: list[str] | None = None) -> str:
+    """Évaluation par participant (règles et Random Forest), comptage, modèle final et run MLflow ; avec --publish,
+    le modèle final est publié avec l'alias production (M2.12). Rend l'id du run."""
+    parser = argparse.ArgumentParser(description="Random Forest du squat (M2.11), appris et mesuré sur REHAB26.")
+    parser.add_argument("datasets", nargs="?", default=None, help="dossier des jeux (défaut : KINE_DATASETS)")
+    parser.add_argument("--publish", action="store_true", help="publier le modèle final avec l'alias production")
+    args = parser.parse_args(argv)
+    datasets_dir = args.datasets or os.environ.get("KINE_DATASETS") or REPO.parent / "datasets"
+
     from ai.training.squat.counting import (
         blocks,
         count_grid,
@@ -232,12 +269,16 @@ def main(datasets_dir: str | Path) -> str:
     model, params = fit_final(table)
     metrics = {**forest, "rep_count_mae": counting["rep_count_mae"], **{f"rules_{k}": v for k, v in rules.items()}}
     tables = {"confusion": confusion(table, result.predicted), "per_person": per_person(table, result.predicted),
-              "per_view": per_view(table, result.predicted), "importances": importances(model).to_frame("importance")}
-    run_id = log_run(model, params, metrics, tables)
+              "per_view": per_view(table, result.predicted), "importances": importances(model).to_frame("importance"),
+              "reglages_par_personne": pd.DataFrame(result.params).T.rename_axis("personne_jugee")}
+    logged = log_run(model, params, metrics, tables, publish=args.publish)
     print(pd.DataFrame({"règles": rules, "random forest": forest}).to_string())
-    print(f"Comptage : {counting} ; paramètres : {params} ; run MLflow {run_id} ({default_tracking_uri()})")
-    return run_id
+    print(f"Comptage : {counting} ; paramètres : {params} ; run MLflow {logged.run_id} ({default_tracking_uri()})")
+    if args.publish:
+        version = model_version_string(Exercise.SQUAT, int(logged.registered_model_version))
+        print(f"Modèle publié : {version} (alias {PRODUCTION_ALIAS})")
+    return logged.run_id
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("KINE_DATASETS", REPO.parent / "datasets"))
+    main()
