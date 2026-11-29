@@ -1,11 +1,21 @@
 // Règles ajoutées pour le passage sur l'API réelle (M5.11) : configuration, messages d'erreur, exercices autorisés.
 import { describe, expect, it } from "vitest";
 import { ApiRequestError, CLIENT_ERROR, commonErrorMessage, isServerUnavailable } from "./api-error";
-import { configProblem, isValidApiUrl } from "./config";
+import { configProblem, isValidApiUrl, withoutTrailingSlashes } from "./config";
 import { chosenExercise } from "./my-program";
 import { loadErrorMessage, videoLoadErrorMessage } from "./results";
 
 describe("configuration", () => {
+  it("retire les « / » finaux de l'adresse, comme l'ancienne expression /\\/+$/", () => {
+    expect(withoutTrailingSlashes("https://api.exemple.fr/")).toBe("https://api.exemple.fr");
+    expect(withoutTrailingSlashes("https://api.exemple.fr///")).toBe("https://api.exemple.fr");
+    expect(withoutTrailingSlashes("https://api.exemple.fr/v1")).toBe("https://api.exemple.fr/v1");
+    expect(withoutTrailingSlashes("")).toBe("");
+    expect(withoutTrailingSlashes("///")).toBe("");
+    const long = `x${"/".repeat(100_000)}y`; // aucun retour arrière, même avec beaucoup de « / »
+    expect(withoutTrailingSlashes(long)).toBe(long);
+  });
+
   it("le mode démo n'a besoin d'aucune adresse", () => {
     expect(configProblem(true, "")).toBeNull();
   });

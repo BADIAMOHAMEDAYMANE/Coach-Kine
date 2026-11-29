@@ -1,11 +1,18 @@
 // Configuration lue dans les variables d'environnement : jamais d'adresse écrite en dur (AGENTS.md, C1).
 // Attention : les variables NEXT_PUBLIC_* sont figées au moment du build (Vercel, Docker).
 
+/** Retire les « / » finaux, en un seul passage (sans expression régulière, donc sans retour arrière). */
+export function withoutTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === "/") end--;
+  return url.slice(0, end);
+}
+
 /**
  * Adresse de l'API, sans « / » final. Vide si la variable n'est pas définie : en mode réel,
  * le client de l'API renvoie alors une erreur claire au lieu d'appeler une adresse devinée.
  */
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+export const API_URL = withoutTrailingSlashes(process.env.NEXT_PUBLIC_API_URL ?? "");
 
 /** 1 = réponses lues dans les exemples des contrats, sans backend (plan B des démonstrations). */
 export const MOCK = process.env.NEXT_PUBLIC_MOCK === "1";

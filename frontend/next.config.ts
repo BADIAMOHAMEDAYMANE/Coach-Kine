@@ -18,9 +18,8 @@ const nextConfig: NextConfig = {
   // Image Docker légère pour la démo complète en local (plan B) ; ignoré par Vercel
   output: "standalone",
   poweredByHeader: false,
-  async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
-  },
+  // Next.js attend une promesse ; rien n'est attendu ici, d'où Promise.resolve plutôt qu'une fonction async
+  headers: () => Promise.resolve([{ source: "/:path*", headers: securityHeaders }]),
 };
 
 export default nextConfig;
