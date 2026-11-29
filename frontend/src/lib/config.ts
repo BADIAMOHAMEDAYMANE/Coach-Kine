@@ -20,9 +20,16 @@ export function isValidApiUrl(url: string): boolean {
   }
 }
 
+/** Machine locale : seul cas où une API en clair (sans TLS) est acceptée (développement). */
+function isLocalMachine(url: string): boolean {
+  const host = new URL(url).hostname;
+  return host === "localhost" || host === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(host);
+}
+
 /**
  * Problème de configuration à montrer tout de suite (bandeau), ou null. Seul le mode réel a besoin d'une adresse :
- * le mode démo fonctionne sans.
+ * le mode démo fonctionne sans. Hors machine locale, l'API doit être en HTTPS : une page servie en HTTPS (Vercel)
+ * ne peut pas appeler une API en clair (le navigateur bloque le « contenu mixte »).
  */
 export function configProblem(mock: boolean = MOCK, apiUrl: string = API_URL): string | null {
   if (mock) return null;
@@ -30,5 +37,7 @@ export function configProblem(mock: boolean = MOCK, apiUrl: string = API_URL): s
     return "Configuration incomplète : NEXT_PUBLIC_API_URL est vide alors que NEXT_PUBLIC_MOCK=0. Renseignez l'adresse de l'API puis relancez le build (voir frontend/.env.example).";
   if (!isValidApiUrl(apiUrl))
     return `Configuration invalide : NEXT_PUBLIC_API_URL (« ${apiUrl} ») doit être une adresse http:// ou https:// complète.`;
+  if (new URL(apiUrl).protocol !== "https:" && !isLocalMachine(apiUrl))
+    return `Configuration invalide : NEXT_PUBLIC_API_URL (« ${apiUrl} ») doit commencer par https:// ; le navigateur bloque les appels en clair depuis une page HTTPS.`;
   return null;
 }

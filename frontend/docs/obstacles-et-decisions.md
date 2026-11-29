@@ -269,6 +269,45 @@ le kiné voit l'avertissement « programme actuel illisible » jusqu'au premier 
 proposition de l'obstacle 22 : dès que la PR « contrat » C2 v1.1 est fusionnée, seule `getPatientProgram` de
 `lib/api-http.ts` change (`request<Program>` ; `NOT_FOUND` → `none`).
 
+### 33. L'API de la VM est hors ligne : vérifications en ligne reportées (M5.12)
+
+**Constat (29 novembre 2026) :** `https://coach-kine.francecentral.cloudapp.azure.com/health` ne répond pas (délai
+dépassé sur 443 et 80) alors que le nom DNS répond (20.111.27.123) : VM Spot arrêtée (arrêt automatique à 23:00 UTC,
+ou reprise par Azure) ou API pas encore déployée (M1.11, M4.13, M1.16 non faits).
+**Conséquence :** `openapi.json`, `smoke-api.mjs`, CORS depuis l'origine Vercel et parcours en ligne non faits.
+**Solution :** tout ce qui ne dépend pas de l'API est vérifié (builds, en-têtes, build réel servi en local avec
+l'adresse HTTPS de la VM) ; la liste des vérifications en ligne est prête (`deploiement-vercel.md`) et sera faite
+quand M1 aura démarré la VM et basculé `NEXT_PUBLIC_MOCK=0`.
+
+### 34. Contenu mixte : l'API doit être en HTTPS (M5.12)
+
+**Cause :** une page servie en HTTPS (Vercel) ne peut pas appeler une API en `http://` : le navigateur bloque la
+requête, ce qui ressemblerait à un serveur injoignable.
+**Solution :** `configProblem` refuse une adresse en `http://` hors machine locale (`localhost`, `127.x`, `[::1]`
+restent permis pour le développement) et affiche le bandeau « doit commencer par https:// » dès l'ouverture. Tests
+ajoutés.
+
+### 35. Mots de passe de démo visibles et valables sur l'API publique (M5.12)
+
+**Cause :** en mode démo (`NEXT_PUBLIC_MOCK=1`, aujourd'hui en production, et sur les préversions avec l'option a),
+la page de connexion affiche les comptes de `seed.json` avec leurs mots de passe, ce qui est voulu pour une démo sans
+API. Si l'API de la VM tourne avec `DEMO_MODE=1`, ces mots de passe ouvrent les comptes de l'API publique.
+**Solution :** en mode réel, le build ne contient ni les comptes ni les mots de passe (vérifié). Côté VM : `DEMO_MODE=0`
+ou d'autres mots de passe (M1, M4 ; déjà relevé par M1 dans `infra/README.md`).
+
+### 36. Préversions Vercel et CORS (M5.12)
+
+**Cause :** l'adresse d'une préversion change à chaque déploiement ; `ALLOWED_ORIGINS` ne contient que des origines
+exactes.
+**Proposition à M1 :** option (a), préversions en mode démo (`NEXT_PUBLIC_MOCK=1` en Preview) : démo complète sans API
+ni CORS. Option (b), préversions sur l'API réelle : il faudrait ajouter chaque adresse à `ALLOWED_ORIGINS`.
+
+### 37. Pas de Content-Security-Policy pour l'instant (M5.12)
+
+**Cause :** une CSP doit autoriser l'API (`connect-src`, `media-src`) et se tester en vrai ; l'API n'est pas en ligne.
+**Décision :** en-têtes simples seulement (`nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`,
+`Permissions-Policy`) ; CSP à ajouter après la vérification en ligne, construite depuis `NEXT_PUBLIC_API_URL`.
+
 ## Décisions
 
 | Sujet | Décision | Pourquoi |
@@ -297,11 +336,22 @@ proposition de l'obstacle 22 : dès que la PR « contrat » C2 v1.1 est fusionn�
 | Messages « serveur indisponible » | Un seul message pour réseau coupé, délai dépassé (20 s) et 502 / 503 / 504 : « Le serveur ne répond pas ; il est peut-être en train de démarrer… » (`commonErrorMessage`) | L'utilisateur ne peut pas distinguer ces cas ; une API qui redémarre sur la VM répond d'abord 502 |
 | Délai des requêtes JSON | 20 s (`AbortSignal.timeout`), pas de délai pour l'envoi de vidéo | Éviter une attente sans fin ; un envoi lent mais en cours ne doit pas être coupé |
 | Exercices proposés à l'envoi | Seulement ceux du programme (`GET /me/program`), sinon rien n'est restreint | Règle de l'API (409) ; le patient ne perd pas son envoi |
+| Déploiement de l'interface | Déploiement Git par Vercel (préversion par branche, production à la fusion sur `main`), aucune CLI | Le projet est relié au dépôt par M1, seul membre du projet (plan Hobby) ; pas de jeton à gérer |
+| Fichiers générés au build Vercel | `npm run sync` gardé au build (option « fichiers hors du dossier racine » activée) plutôt que commiter `src/mocks/` | Copie toujours à jour des contrats ; un build sans `contracts/` échoue clairement |
+| En-têtes de sécurité | `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `Permissions-Policy` (caméra pour le site), sans `X-Powered-By` ; pas de CSP | Protections simples sans risque de casser l'application ; CSP à tester avec l'API en ligne |
+| Adresse de l'API | `https://` obligatoire hors machine locale | Contenu mixte bloqué par le navigateur depuis Vercel |
 | Route hors contrat | `GET /kine/patients/{id}/program` non utilisée tant que C2 ne la décrit pas | Contrats figés : la PR « contrat » d'abord |
 | Configuration | Bandeau « Configuration incomplète » si `NEXT_PUBLIC_MOCK=0` sans adresse http(s) valide | Erreur visible dès l'ouverture au lieu d'échecs à chaque appel |
 | État écrit par le mock | `sessionStorage` de l'onglet (`mock/tab-store.ts`) pour envois, commentaires et programmes | Le patient voit, dans le même onglet, ce que le kiné vient d'écrire ; rien ne persiste après fermeture |
 
 ## Points pour l'équipe
+
+- **M1 (M5.12)** — (1) démarrer la VM et mettre l'API en ligne (M1.11, M1.16) ; (2) sur la VM :
+  `ALLOWED_ORIGINS=https://coach-kine.vercel.app` et `DEMO_MODE=0` (ou d'autres mots de passe) ; (3) dans Vercel :
+  `NEXT_PUBLIC_MOCK=0` en Production, Preview en mode démo (option a), Install Command `npm ci`, Node 22, option
+  « fichiers hors du dossier racine » activée, puis Redeploy. Détail : `deploiement-vercel.md`.
+- **M4 (M5.12)** — `DEMO_MODE=0` en ligne (ou comptes de démo avec d'autres mots de passe) ; si une CSP est ajoutée,
+  la vidéo annotée devra venir d'une adresse connue (URL signée sur le domaine de l'API).
 
 - **M4 (M5.11)** — (1) inscrire `GET /kine/patients/{id}/program` dans C2 (PR « contrat », validée par M5) et la
   règle 409 `EXERCISE_NOT_IN_PROGRAM` de `POST /videos` ; (2) vidéo annotée : URL signée temporaire, une balise

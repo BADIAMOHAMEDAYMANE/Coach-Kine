@@ -82,3 +82,10 @@ Les composants n'importent jamais de JSON ni d'URL : ils appellent `api.ts`, qui
 | `NEXT_PUBLIC_API_URL` | adresse de l'API | utilisée seulement en mode réel ; aucune valeur par défaut dans le code ; vide ou invalide → bandeau « Configuration incomplète » |
 
 Les deux sont **figées au build** : une image Docker ou un déploiement Vercel se reconstruit après un changement.
+Hors machine locale, l'adresse doit être en `https://` (contenu mixte bloqué depuis une page HTTPS).
+
+## En ligne
+
+Vercel sert l'interface (`https://coach-kine.vercel.app`) ; le navigateur appelle directement l'API HTTPS de la VM
+(données et envoi des vidéos), jamais par Vercel. En-têtes de sécurité dans `next.config.ts`. Détail :
+[deploiement-vercel.md](deploiement-vercel.md).

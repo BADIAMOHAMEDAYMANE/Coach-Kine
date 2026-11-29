@@ -18,6 +18,14 @@ describe("configuration", () => {
     expect(configProblem(false, "https://api.exemple.fr")).toBeNull();
     expect(isValidApiUrl("https://user:secret@api.exemple.fr")).toBe(false);
   });
+
+  it("hors machine locale, l'API doit être en HTTPS (contenu mixte bloqué depuis Vercel) (M5.12)", () => {
+    expect(configProblem(false, "http://api.exemple.fr")).toMatch(/doit commencer par https:\/\//);
+    expect(configProblem(false, "http://20.111.27.123:8000")).toMatch(/https:\/\//);
+    expect(configProblem(false, "http://127.0.0.1:8000")).toBeNull();
+    expect(configProblem(false, "http://[::1]:8000")).toBeNull();
+    expect(configProblem(false, "https://coach-kine.example.cloudapp.azure.com")).toBeNull();
+  });
 });
 
 describe("serveur injoignable ou endormi", () => {
