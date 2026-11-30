@@ -14,12 +14,14 @@ Publication (M3.11) : le modèle livré devient une nouvelle version du modèle 
 prend l'alias production, celui que chargera analyze(). Serveur MLflow : MLFLOW_TRACKING_URI (Compose, ou DagsHub avec
 MLFLOW_TRACKING_USERNAME et MLFLOW_TRACKING_PASSWORD, jamais écrits dans le code), sinon la base locale du squat
 (mlruns/mlflow.db, hors Git).
+Réglage des seuils (Sprint 3) : effet du seuil de confiance du module sur REHAB26, chaque personne jugée par un
+modèle entraîné sans elle, puis modèle appliqué aux vidéos de calibration, répétition par répétition.
 
 Lancement, depuis la racine du dépôt (dossier des jeux : argument, sinon KINE_DATASETS, sinon ../datasets) :
     python -m ai.training.arm_abduction.model                  # évaluation sur REHAB26, comparée aux règles
     python -m ai.training.arm_abduction.model --mlflow         # … puis essai et modèle enregistrés dans MLflow
     python -m ai.training.arm_abduction.model --publish        # … essai et modèle publié, alias production (M3.11)
-    python -m ai.training.arm_abduction.model --calibration    # … puis modèle appliqué aux vidéos de calibration (M3.9)
+    python -m ai.training.arm_abduction.model --calibration    # … puis réglage des seuils : REHAB26, vidéos p1
 """
 
 import argparse
@@ -35,7 +37,18 @@ from sklearn.ensemble import RandomForestClassifier
 
 from ai.core.real_videos import default_videos_dir, video_path
 from ai.core.toolkit import participant_split
-from ai.exercises.arm_abduction import CORRECT, MODEL_FEATURES, RULES, analyze_arm_abduction
+from ai.exercises.arm_abduction import (
+    CLASSES,
+    CORRECT,
+    MODEL_FEATURES,
+    PROFILE_VIEW_DEG,
+    RULES,
+    analyze_arm_abduction,
+    classify,
+    model_probabilities,
+    repetition_summaries,
+    rule_errors,
+)
 from ai.training.arm_abduction.counting import (
     arm_blocks,
     count_grid,
@@ -63,6 +76,9 @@ SELECTION_TREES = 100  # forêts plus petites pour choisir les réglages : même
 PARAM_GRID = tuple({"min_samples_leaf": leaf, "max_features": share} for leaf in (1, 3, 5) for share in ("sqrt", 0.5))
 DEFAULT_PARAMS = {"min_samples_leaf": 1, "max_features": "sqrt"}  # valeurs par défaut de scikit-learn
 FRAMING_DEG = (10.0, 60.0)  # cadrage conseillé (M3.7) : de biais, caméra du côté du bras droit
+# Seuils de confiance du module comparés au Sprint 3 (classify) et mesures montrées pour chacun
+THRESHOLDS = (0.0, 0.3, 0.35, 0.4, 0.45, 0.5, 0.6)
+TRADEOFF_MEASURES = ("f1_macro", "framing_f1_macro", "recall_incorrect", "false_alarms", "f1_LOW_ABDUCTION")
 OWNER = "M3"
 DATASET = "REHAB26-ex1"  # REHAB26, exercice 1 (abduction du bras droit), squelettes MediaPipe livrés avec le jeu
 
@@ -145,6 +161,42 @@ def fit_final(table: pd.DataFrame, grid: tuple[dict, ...] | None = None) -> tupl
     return make_model(params).fit(table[MODEL_FEATURES], table["type"]), params
 
 
+def person_out_probabilities(table: pd.DataFrame, chosen: pd.DataFrame) -> pd.DataFrame:
+    """Probabilités de chaque classe (colonnes CLASSES) pour chaque répétition de `table`, chaque personne jugée par
+    un modèle entraîné sans elle, avec les réglages retenus pour elle (`chosen` : second résultat de
+    cross_validated_types, même découpage). Comme dans le module (model_probabilities), les erreurs de côté sont
+    retirées des vues de profil. ValueError si `chosen` ne suit pas ce découpage."""
+    folds, records = participant_split(table["person"].to_numpy()), chosen.to_dict("records")
+    if len(records) != len(folds):
+        raise ValueError(f"{len(records)} réglages pour {len(folds)} découpages par participant")
+    profile = (table["view_angle_estimated"].abs() > PROFILE_VIEW_DEG).to_numpy()
+    probabilities = pd.DataFrame(np.nan, index=table.index, columns=list(CLASSES))
+    for (train, test), record in zip(folds, records, strict=True):
+        judged = table.iloc[test]
+        if record["person"] != ", ".join(sorted(judged["person"].unique())):
+            raise ValueError(f"réglages de {record['person']} donnés pour un autre découpage")
+        params = {key: value for key, value in record.items() if key != "person" and pd.notna(value)}
+        model = make_model(params).fit(table.iloc[train][MODEL_FEATURES], table.iloc[train]["type"])
+        for side_hidden in (False, True):
+            rows = judged[profile[test] == side_hidden]
+            if len(rows):
+                probabilities.loc[rows.index] = model_probabilities(model, rows, profile=side_hidden)
+    return probabilities
+
+
+def threshold_tradeoff(table: pd.DataFrame, probabilities: pd.DataFrame,
+                       thresholds: tuple[float, ...] | None = None) -> pd.DataFrame:
+    """Effet du seuil de confiance du module (classify) : une ligne par seuil (THRESHOLDS par défaut) et les mesures
+    TRADEOFF_MEASURES (F1 moyen des erreurs, aussi avec le cadrage conseillé ; répétitions incorrectes repérées ;
+    répétitions correctes signalées à tort ; F1 de LOW_ABDUCTION), pour les probabilités de chaque répétition de
+    `table` (person_out_probabilities : chaque personne jugée par un modèle entraîné sans elle)."""
+    rows = []
+    for threshold in thresholds or THRESHOLDS:
+        scores = evaluate(table, classify(probabilities, threshold))
+        rows.append({"seuil": threshold, **{name: scores[name] for name in TRADEOFF_MEASURES}})
+    return pd.DataFrame(rows).set_index("seuil")
+
+
 def counting_mae(datasets_dir: str | Path) -> float:
     """rep_count_mae (C8) : erreur absolue moyenne de comptage par bloc analysable de REHAB26, réglages du comptage
     choisis sans la personne jugée (M3.8). Le comptage ne dépend pas du modèle."""
@@ -207,26 +259,50 @@ def log_run(scores: dict[str, float], rep_count_mae: float, model: RandomForestC
 
 
 def calibration_check(model: RandomForestClassifier, videos_dir: str | Path | None = None,
-                      ground_truth: str | Path | None = None) -> pd.DataFrame:
-    """Le modèle sur les vidéos de calibration de M3.9 (la seule personne dont on peut regarder les résultats) :
-    répétitions comptées et types annoncés par le module du bras avec ce modèle (comme le fera analyze()), à côté
-    de la vérité terrain. Les vidéos de test ne sont jamais lues : elles servent à l'évaluation finale du Sprint 4."""
+                      ground_truth: str | Path | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Le modèle sur les vidéos de calibration de M3.9 (la seule personne dont on peut regarder les résultats), passé
+    au module du bras comme le fait analyze(). Rend deux tableaux. Par vidéo : répétitions comptées et types
+    annoncés, à côté de la vérité terrain. Par répétition, de quoi régler les seuils (Sprint 3) : angle maximal
+    bras / tronc et marge à la règle LOW_ABDUCTION (positive : la règle se déclenche), probabilités de CORRECT et du
+    type attendu, types annoncés par le modèle et par les règles. Les vidéos de test ne sont jamais lues : elles
+    servent à l'évaluation finale du Sprint 4."""
     from ai.core import analyze as analysis
     from ai.training.arm_abduction import real_videos
 
     truth = real_videos.load_ground_truth(ground_truth or real_videos.GROUND_TRUTH)
     videos_dir = videos_dir or default_videos_dir()
-    rows = []
+    low_limit = RULES["LOW_ABDUCTION"][2]
+    videos, repetitions = [], []
     for row in truth[truth["group"] == "calibration"].to_dict("records"):
         path = str(video_path(videos_dir, row["video"]))
         points = analysis.pose_extractor()(path)
         fps = float(points.get("fps") or analysis.read_video_info(path).fps)
         reps = analyze_arm_abduction(points["world"], points["image"], fps, model=model)
-        types = [rep.errors[0] if rep.errors else CORRECT for rep in reps]
-        rows.append({"vidéo": row["video"], "attendu": f"{row['repetitions']} × {row['error'] or CORRECT}",
-                     "comptées": len(types),
-                     "prédit": ", ".join(f"{kind} ×{n}" for kind, n in Counter(types).most_common()) or "—"})
-    return pd.DataFrame(rows)
+        expected, types = row["error"] or CORRECT, [rep.errors[0] if rep.errors else CORRECT for rep in reps]
+        videos.append({"vidéo": row["video"], "attendu": f"{row['repetitions']} × {expected}", "comptées": len(types),
+                       "prédit": ", ".join(f"{kind} ×{n}" for kind, n in Counter(types).most_common()) or "—"})
+        if not reps:
+            continue
+        _, inputs, view = repetition_summaries(points["world"], points["image"], fps)
+        profile = abs(view) > PROFILE_VIEW_DEG
+        chances = model_probabilities(model, inputs, profile).to_dict("records")
+        for rep, kind, summary, chance in zip(reps, types, inputs.to_dict("records"), chances, strict=True):
+            peak = summary["arm_trunk_angle_peak"]
+            repetitions.append({"vidéo": Path(row["video"]).name, "rép.": rep.index, "attendu": expected,
+                                "angle max (°)": peak, "marge LOW_ABDUCTION (°)": low_limit - peak,
+                                "P(CORRECT)": chance[CORRECT], "P(attendu)": chance[expected], "modèle": kind,
+                                "règles": ", ".join(rule_errors(summary, profile=profile)) or CORRECT})
+    return pd.DataFrame(videos), pd.DataFrame(repetitions)
+
+
+def highest_threshold(repetitions: pd.DataFrame) -> float:
+    """Plus haut seuil de confiance (exclu) qui garde chaque erreur attendue et bien annoncée des vidéos de
+    calibration (second tableau de calibration_check) : la plus petite probabilité du type attendu parmi ces
+    répétitions, 1 s'il n'y en a aucune. Au-delà, classify ne les annoncerait plus toutes."""
+    if repetitions.empty:
+        return 1.0
+    found = repetitions[(repetitions["attendu"] != CORRECT) & (repetitions["modèle"] == repetitions["attendu"])]
+    return float(found["P(attendu)"].min()) if len(found) else 1.0
 
 
 def comparison(rf: dict[str, float], rules: dict[str, float]) -> pd.DataFrame:
@@ -240,12 +316,13 @@ def comparison(rf: dict[str, float], rules: dict[str, float]) -> pd.DataFrame:
 def main(argv: list[str] | None = None) -> int:
     """Évalue le Random Forest sur REHAB26 (validation croisée imbriquée par participant) et le compare aux règles ;
     avec --mlflow, enregistre l'essai et le modèle livré ; avec --publish, publie aussi ce modèle avec l'alias
-    production (M3.11) ; avec --calibration, applique le modèle livré aux vidéos de calibration."""
+    production (M3.11) ; avec --calibration, mesure l'effet du seuil de confiance sur REHAB26 et applique le modèle
+    livré aux vidéos de calibration, répétition par répétition (réglage des seuils, Sprint 3)."""
     parser = argparse.ArgumentParser(description="Random Forest du bras (M3.10), appris et mesuré sur REHAB26.")
     parser.add_argument("datasets", nargs="?", default=None, help="dossier des jeux (défaut : KINE_DATASETS)")
     parser.add_argument("--mlflow", action="store_true", help="enregistrer l'essai et le modèle dans MLflow")
     parser.add_argument("--publish", action="store_true", help="--mlflow, puis modèle publié avec l'alias production")
-    parser.add_argument("--calibration", action="store_true", help="appliquer le modèle aux vidéos de calibration")
+    parser.add_argument("--calibration", action="store_true", help="régler les seuils : REHAB26 et calibration")
     args = parser.parse_args(argv)
     datasets = args.datasets or os.environ.get("KINE_DATASETS") or REPO.parent / "datasets"
     table = feature_table(datasets)
@@ -265,7 +342,15 @@ def main(argv: list[str] | None = None) -> int:
                 version = model_version_string(Exercise.ARM_ABDUCTION, int(logged.registered_model_version))
                 print(f"Modèle publié : {version} (alias {PRODUCTION_ALIAS})")
         if args.calibration:
-            print("\nVidéos de calibration :\n" + calibration_check(model).to_string(index=False))
+            tradeoff = threshold_tradeoff(table, person_out_probabilities(table, chosen))
+            print("\nSeuil de confiance du module sur REHAB26 (chaque personne jugée par un modèle entraîné sans "
+                  "elle) :\n" + tradeoff.to_string(float_format="{:.3f}".format))
+            videos, repetitions = calibration_check(model)
+            print("\nVidéos de calibration :\n" + videos.to_string(index=False))
+            print("\nRépétitions des vidéos de calibration :\n"
+                  + repetitions.to_string(index=False, float_format="{:.2f}".format))
+            print("Erreurs attendues toutes annoncées tant que le seuil de confiance reste sous "
+                  f"{highest_threshold(repetitions):.2f}")
     return 0
 
 

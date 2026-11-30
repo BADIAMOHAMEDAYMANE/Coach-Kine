@@ -15,6 +15,7 @@ on les lit sur GitHub sans rien relancer. Outils locaux : `pip install -r ai/req
 | M3.10 — Random Forest du bras | `model.py`, `ai/exercises/arm_abduction.py` | [M3.10_random_forest_bras.ipynb](notebooks/M3.10_random_forest_bras.ipynb) | voir ci-dessous |
 | M3.11 — Modèle dans le registre MLflow (alias `production`) | `model.py` | — | voir ci-dessous |
 | M3.12 — Modèle branché dans le module du bras | `ai/exercises/arm_abduction.py`, `model.py` | — | voir ci-dessous |
+| Sprint 3 — Réglage des seuils sur la calibration (p1) | `model.py` (`--calibration`) | — | voir ci-dessous |
 
 ## Décisions de M3.7 (variables du bras, REHAB26 exercice 1)
 
@@ -168,3 +169,44 @@ finale au Sprint 4).
    → 0,445, fausses alertes 30,7 % → 30,3 %, répétitions incorrectes repérées 71,7 % → 70,6 %).
 5. Vérification sur les vidéos de calibration (p1, 27/11), modèle livré passé au module : 12 répétitions comptées
    sur 12, toutes étiquetées `LOW_ABDUCTION`, comme la vérité terrain.
+
+## Réglage des seuils sur la calibration (Sprint 3, p1)
+
+1. `python -m ai.training.arm_abduction.model --calibration` règle les seuils en deux temps. Sur REHAB26 : effet du
+   seuil de confiance du module (`classify`), chaque personne jugée par un modèle entraîné sans elle, avec les
+   réglages retenus pour elle et les erreurs de côté retirées de profil, comme dans le module
+   (`person_out_probabilities`, `threshold_tradeoff`). Sur les vidéos de calibration (p1) : chaque répétition, avec
+   son angle maximal bras / tronc, sa marge à la règle `LOW_ABDUCTION`, les probabilités de `CORRECT` et du type
+   attendu, les types annoncés par le modèle et par les règles, puis le plus haut seuil qui les garde toutes
+   (`highest_threshold`). Les vidéos de test (p2) ne sont jamais lues : elles servent à l'évaluation finale du
+   Sprint 4.
+2. Les vidéos de calibration (12 répétitions, une seule personne, toutes `LOW_ABDUCTION`) disent si une erreur est
+   bien annoncée, pas combien de répétitions correctes le seraient à tort : les fausses alertes se mesurent sur
+   REHAB26.
+3. REHAB26, personne non vue (mêmes chiffres dans l'environnement de la CI et sur le PC de M3). Seuil 0 : chiffres de
+   M3.10 avec les erreurs de côté retirées de profil (M3.12), d'où 71 % au lieu de 72 %.
+
+   | Seuil | F1 moyen | F1, cadrage conseillé | Incorrectes repérées | Correctes signalées à tort | F1 `LOW_ABDUCTION` |
+   |---|---|---|---|---|---|
+   | **0** | **0,442** | **0,545** | **71 %** | 31 % | 0,464 |
+   | 0,30 | 0,442 | 0,544 | 67 % | 27 % | 0,462 |
+   | 0,35 | 0,439 | 0,540 | 61 % | 23 % | 0,476 |
+   | 0,40 | 0,423 | 0,515 | 54 % | 19 % | 0,494 |
+   | 0,45 | 0,406 | 0,483 | 46 % | 14 % | 0,513 |
+   | 0,50 | 0,371 | 0,454 | 37 % | 11 % | 0,534 |
+   | 0,60 | 0,280 | 0,322 | 25 % | 9 % | 0,528 |
+
+4. Calibration p1 (PC de M3, 30/11) : 12 répétitions comptées sur 12 (5 et 7), toutes annoncées `LOW_ABDUCTION` par
+   le modèle comme par les règles ; aucune autre règle déclenchée. Angle maximal de 102,2 à 113,1°, soit 2,0 à 13,0°
+   sous la règle (115,149°) ; probabilité de `CORRECT` de 0,07 à 0,13, celle de `LOW_ABDUCTION` de 0,33 à 0,52.
+5. **Seuil de confiance gardé à 0** (`CONFIDENCE_THRESHOLD`) : meilleur F1 moyen et meilleur rappel sur REHAB26, comme
+   le demande la fiche de rôle (« rappel prioritaire ») ; à 0,35, au moins une vraie erreur de p1 ne serait déjà plus
+   annoncée (0,30 les garde toutes). **Règle `LOW_ABDUCTION` gardée à 115,149°** : elle annonce les 12 répétitions de p1 (plus petite marge
+   2,0°) ; sans répétition correcte dans p1, rien ne justifie de la déplacer (réglée sur REHAB26 pour qu'au plus 2 %
+   des répétitions correctes la déclenchent). Les autres règles restent aussi inchangées.
+6. Limite à dire dans le rapport : 31 % des répétitions correctes signalées à tort. Au point de fonctionnement des
+   règles (seuil 0,45 : 46 % repérées et 14 % à tort ; règles : 43 % et 15 %), le modèle a un F1 moyen de 0,41 contre
+   0,31. Pistes : seuil 0,30 (même F1, 27 % à tort, 12 sur 12 sur p1) si le test utilisateur (M5) montre que les
+   fausses alertes gênent ; ou un seuil sur la probabilité de `CORRECT` plutôt que sur la meilleure erreur : sur p1,
+   `CORRECT` ne dépasse pas 0,13 alors que la meilleure erreur n'a que 0,33 à 0,52 (la probabilité se partage entre
+   les erreurs). La règle de décision est commune avec le squat (M2.13) : à voir avec M2.
