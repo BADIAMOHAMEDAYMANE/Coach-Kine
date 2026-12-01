@@ -57,8 +57,13 @@ FAKE_VISIBILITY = 0.9
 
 # Modèles (M3.12) : serveur MLflow désigné par l'environnement (Compose, DagsHub), jamais écrit dans le code
 TRACKING_ENV = "MLFLOW_TRACKING_URI"
-# Serveur injoignable : peu d'essais, pour que la première analyse passe vite aux règles (réglables par l'environnement)
-MLFLOW_HTTP_DEFAULTS = {"MLFLOW_HTTP_REQUEST_MAX_RETRIES": "1", "MLFLOW_HTTP_REQUEST_TIMEOUT": "10"}
+# Délai par requête et nombre d'essais, réglables par l'environnement : 60 s, car DagsHub dépasse parfois 10 s (M3.11 :
+# modèle du bras chargé en 17,5 s), et un seul nouvel essai, pour qu'un serveur injoignable passe vite aux règles
+MLFLOW_HTTP_DEFAULTS = {"MLFLOW_HTTP_REQUEST_MAX_RETRIES": "1", "MLFLOW_HTTP_REQUEST_TIMEOUT": "60"}
+# Après un échec de chargement, nouvel essai au plus tôt RETRY_AFTER_S plus tard : les vidéos suivantes ne l'attendent
+# pas, et le backend ne reste pas aux règles jusqu'à son redémarrage
+RETRY_AFTER_S = 300.0
+_failures: dict[tuple[str, Exercise], float] = {}  # dernier échec de chaque serveur et exercice (time.monotonic)
 
 
 def register(exercise: Exercise):
@@ -245,28 +250,37 @@ def pose_extractor() -> Callable[[str], dict]:
 def production_model(exercise: Exercise) -> tuple[object | None, str | None]:
     """Modèle de l'exercice publié avec l'alias production (C8) et sa version au format de
     AnalysisResult.model_version (ex. « arm-abduction-classifier@1 »), pris dans le serveur MLflow de
-    MLFLOW_TRACKING_URI. (None, None) quand la variable est vide : le module applique ses règles."""
+    MLFLOW_TRACKING_URI. (None, None) quand la variable est vide, ou quand le serveur est injoignable ou trop lent, le
+    modèle non publié ou illisible : le module applique alors ses règles, et le chargement n'est retenté qu'après
+    RETRY_AFTER_S."""
     uri = os.environ.get(TRACKING_ENV, "").strip()
-    return _load_production_model(uri, Exercise(exercise)) if uri else (None, None)
-
-
-@functools.cache
-def _load_production_model(uri: str, exercise: Exercise) -> tuple[object | None, str | None]:
-    """Chargé une seule fois par serveur et par exercice (le backend ne le relit pas à chaque vidéo). Serveur
-    injoignable, modèle non publié ou illisible : (None, None), et les règles prennent le relais."""
-    name = REGISTERED_MODEL[exercise]
-    try:
-        import mlflow  # import local : MLflow n'est chargé que si un serveur est désigné
-
-        for variable, value in MLFLOW_HTTP_DEFAULTS.items():
-            os.environ.setdefault(variable, value)
-        mlflow.set_tracking_uri(uri)
-        version = int(mlflow.MlflowClient().get_model_version_by_alias(name, PRODUCTION_ALIAS).version)
-        model = mlflow.sklearn.load_model(f"models:/{name}/{version}")  # la version lue, même si l'alias bouge
-    except Exception:  # serveur absent, modèle non publié, format illisible : les règles prennent le relais
-        logger.warning("Modèle %s@%s indisponible : règles pour %s", name, PRODUCTION_ALIAS, exercise.value,
-                       exc_info=True)
+    if not uri:
         return None, None
+    kind = Exercise(exercise)
+    failed_at = _failures.get((uri, kind))
+    if failed_at is not None and time.monotonic() - failed_at < RETRY_AFTER_S:
+        return None, None  # échec récent : cette vidéo ne l'attend pas
+    try:
+        return _load_production_model(uri, kind)
+    except Exception:  # serveur absent ou trop lent, modèle non publié ou illisible : les règles prennent le relais
+        _failures[(uri, kind)] = time.monotonic()
+        logger.warning("Modèle %s@%s indisponible : règles pour %s, nouvel essai dans %.0f s au plus tôt",
+                       REGISTERED_MODEL[kind], PRODUCTION_ALIAS, kind.value, RETRY_AFTER_S, exc_info=True)
+        return None, None
+
+
+@functools.cache  # seuls les modèles chargés sont gardés : un échec (exception) n'est pas mis en cache
+def _load_production_model(uri: str, exercise: Exercise) -> tuple[object, str]:
+    """Chargé une seule fois par serveur et par exercice (le backend ne le relit pas à chaque vidéo). Exception si le
+    serveur est injoignable ou trop lent, le modèle non publié ou illisible."""
+    import mlflow  # import local : MLflow n'est chargé que si un serveur est désigné
+
+    for variable, value in MLFLOW_HTTP_DEFAULTS.items():
+        os.environ.setdefault(variable, value)
+    mlflow.set_tracking_uri(uri)
+    name = REGISTERED_MODEL[exercise]
+    version = int(mlflow.MlflowClient().get_model_version_by_alias(name, PRODUCTION_ALIAS).version)
+    model = mlflow.sklearn.load_model(f"models:/{name}/{version}")  # la version lue, même si l'alias bouge
     logger.info("Modèle %s@%s chargé pour %s", name, version, exercise.value)
     return model, model_version_string(exercise, version)
 

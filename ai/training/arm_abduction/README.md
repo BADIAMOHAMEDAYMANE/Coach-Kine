@@ -150,8 +150,17 @@ finale au Sprint 4).
    scikit-learn (tags) et réglages retenus pour chaque personne (`reglages_par_personne.csv`).
 5. Essai réel dans la copie de travail (base temporaire) : modèle livré publié en 19 s (16,5 Mo), relu par l'alias en
    0,3 s, mêmes prédictions que le modèle en mémoire.
-6. DagsHub dès M1.12 (comptes et accès). À vérifier alors : le serveur MLflow de DagsHub doit accepter `log_model`
-   d'un client MLflow 3 (le serveur 2.16.2 du Compose le refusait, M1.18) ; sinon, le serveur 3.18 du Compose.
+6. DagsHub (M1.12) : publié le 01/12 depuis `main` sur le PC de M3 (`python -m ai.training.arm_abduction.model
+   --publish`, jeton DagsHub de M3 dans les variables du terminal) : `arm-abduction-classifier@1`, alias
+   `production`, essai `ab77aedcd8d6406096b2d3c3838ae50b` (expérience 2 du dépôt DagsHub
+   `BADIAMOHAMEDAYMANE/coach-kine`), mêmes chiffres que M3.10. Le serveur MLflow de DagsHub accepte `log_model` du
+   client MLflow 3.18 (envoi du modèle en moins de 3 min).
+7. Relu par `analyze()` depuis DagsHub (vidéo de calibration p1, 01/12) : 5 répétitions sur 5 `LOW_ABDUCTION`,
+   `model_version` `arm-abduction-classifier@1`, modèle chargé en 17,5 s (17 s de vidéo analysées en 32 s). Avec le
+   délai de 10 s par requête choisi en M3.12, plusieurs requêtes de DagsHub l'ont dépassé et l'analyse est passée aux
+   règles. D'où deux changements dans `analyze.py` : délai porté à 60 s (`MLFLOW_HTTP_DEFAULTS`, toujours réglable
+   par l'environnement) ; un échec de chargement n'est plus gardé jusqu'au redémarrage du backend, mais retenté au
+   plus tôt 5 min plus tard (`RETRY_AFTER_S`), sans faire attendre les vidéos entre-temps.
 
 ## Décisions de M3.12 (modèle branché dans le module du bras)
 
