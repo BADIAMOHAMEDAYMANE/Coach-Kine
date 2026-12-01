@@ -61,9 +61,10 @@ Le code ne change pas entre le local et la mise en ligne : seules ces valeurs ch
 
 | | |
 |---|---|
-| Dépôt | `BADIAMOHAMEDAYMANE/coach-kine` sur dagshub.com, **privé**, administré par M1 (créé le 2026-11-28) |
+| Dépôt | `BADIAMOHAMEDAYMANE/coach-kine` sur dagshub.com, administré par M1 (créé le 2026-11-28) ; **public depuis le 2026-12-01** (privé, le plan gratuit n'accepte que 2 personnes, propriétaire compris : M3 ne pouvait pas être ajouté) |
 | Adresse MLflow | `https://dagshub.com/BADIAMOHAMEDAYMANE/coach-kine.mlflow` (valeur de `MLFLOW_TRACKING_URI`) |
-| Accès | M1 ajoute chaque membre comme collaborateur (Settings → Collaborators) : droit **Write** pour M2 et M3, qui publient les modèles ; **Read** suffit pour consulter les essais |
+| Accès | M1 invite chaque membre qui publie (Settings → Collaboration → Invite collaborators) : droit **Write** pour M2 et M3. Lire les essais et le registre ne demande ni compte ni jeton |
+| Visibilité | tout le monde peut lire les essais (paramètres, métriques, étiquettes), les artefacts (dont les tableaux par personne, comme `reglages_par_personne.csv`, qui portent les identifiants des personnes de REHAB26) et les modèles publiés. Écrire demande toujours un jeton. Licence de REHAB26 à vérifier : si elle interdit de diffuser ce qui est tiré du jeu, repasser le dépôt en privé |
 | Jetons | **un jeton par personne** (avatar → Your settings → Tokens), jamais partagé ni versionné ; un jeton à part pour la VM (`vm-coach-kine`), rangé dans les secrets GitHub |
 | Compatibilité | vérifiée le 2026-11-28 avec le client MLflow 3.18 : essai, `log_model`, publication dans le registre, alias `production`, modèle relu par l'alias. Le plan B (serveur MLflow 3.18 du Compose sur la VM) n'est pas nécessaire |
 
@@ -183,7 +184,7 @@ docker stats --no-stream                                               # mémoir
 |---|---|---|
 | Vercel Hobby | Usage non commercial ; requêtes limitées à 4,5 Mo | Upload direct vers l'API de la VM, jamais via Next.js |
 | Machine virtuelle Azure | Payée sur le crédit tant qu'elle n'est pas désallouée ; une seule machine pour l'API, la base et les vidéos | Arrêt automatique, suivi du crédit, sauvegardes ; plan B local si la VM tombe |
-| DagsHub Free | Dépôts privés pour usage non commercial ; 100 expériences suivies en dépôt privé | Largement suffisant pour 2 modèles |
+| DagsHub Free | Dépôt privé : 2 personnes au plus (propriétaire compris), 100 expériences suivies, usage non commercial. Dépôt public : collaborateurs et expériences sans limite | Dépôt passé en public le 2026-12-01 pour que M2 et M3 publient tous les deux ; le registre est lisible par tous |
 
 **Taille des vidéos :** la limite de 50 Mo venait de Supabase Free. La VM ne l'impose plus, mais le contrat **C1**
 garde 50 Mo tant qu'il n'est pas modifié par une pull request « contrat » (M1, validée par tous). La page C4
