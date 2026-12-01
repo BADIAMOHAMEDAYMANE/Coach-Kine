@@ -13,12 +13,17 @@ Modèles (M3.12) : le modèle de chaque exercice publié avec l'alias production
 depuis le serveur MLflow de MLFLOW_TRACKING_URI et passé au module de l'exercice ; model_version dit lequel a étiqueté
 les répétitions. Sans serveur, sans modèle publié, ou si le modèle échoue sur une vidéo : les règles du module, avec
 model_version vide. Une nouvelle publication est prise en compte au redémarrage du processus (le backend).
+
+Temps d'analyse (Sprint 3) : la durée de chaque étape est écrite dans les journaux (niveau INFO). En ligne de commande,
+python -m ai.core.analyze <vidéo> <exercice> affiche le résultat C4 et ces durées.
 """
 
 import functools
 import importlib
 import logging
 import os
+import sys
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -94,6 +99,8 @@ class VideoInfo:
     fps: float
     frame_count: int
     duration_s: float
+    width: int = 0  # pixels ; 0 si inconnu
+    height: int = 0
 
 
 def read_video_info(video_path: str) -> VideoInfo:
@@ -118,6 +125,7 @@ def read_video_info(video_path: str) -> VideoInfo:
     try:
         fps = capture.get(cv2.CAP_PROP_FPS) if capture.isOpened() else 0.0
         frame_count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT)) if capture.isOpened() else 0
+        width, height = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH)), int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
         readable = capture.isOpened() and capture.read()[0]
         if readable and frame_count <= 0:  # nombre d'images absent des métadonnées : on les compte
             frame_count = 1
@@ -133,7 +141,7 @@ def read_video_info(video_path: str) -> VideoInfo:
         shown = f"{duration_s:.1f}".replace(".", ",")
         raise AnalysisFailed(FailureCode.VIDEO_TOO_LONG, f"Vidéo de {shown} s : {MAX_VIDEO_SECONDS} s au maximum.",
                              fps=fps, duration_s=duration_s)
-    return VideoInfo(fps=fps, frame_count=frame_count, duration_s=duration_s)
+    return VideoInfo(fps=fps, frame_count=frame_count, duration_s=duration_s, width=width, height=height)
 
 
 def check_person(world: np.ndarray, required_points: tuple[str, ...], fps: float, duration_s: float) -> None:
@@ -263,16 +271,34 @@ def _load_production_model(uri: str, exercise: Exercise) -> tuple[object | None,
     return model, model_version_string(exercise, version)
 
 
-def _repetitions(fn: ExerciseFn, world: np.ndarray, image: np.ndarray, fps: float, exercise: Exercise):
+def _repetitions(fn: ExerciseFn, world: np.ndarray, image: np.ndarray, fps: float, model,
+                 model_version: str | None) -> tuple[list[Repetition], str | None]:
     """Répétitions étiquetées par le modèle publié et sa version ; si le modèle échoue sur cette vidéo, ou s'il n'y en
     a pas, par les règles du module (version None)."""
-    model, model_version = production_model(exercise)
     if model is not None:
         try:
             return fn(world, image, fps, model=model), model_version
         except Exception:
             logger.warning("Modèle %s inutilisable sur cette vidéo : règles", model_version, exc_info=True)
     return fn(world, image, fps, model=None), None
+
+
+class StageTimer:
+    """Durée de chaque étape d'une analyse, en secondes, pour les journaux et la commande d'analyse."""
+
+    def __init__(self) -> None:
+        self.durations: dict[str, float] = {}
+        self._last = time.perf_counter()
+
+    def lap(self, stage: str) -> None:
+        """Note la durée écoulée depuis l'étape précédente sous le nom `stage`."""
+        now = time.perf_counter()
+        self.durations[stage] = now - self._last
+        self._last = now
+
+    def __str__(self) -> str:
+        stages = ", ".join(f"{stage} {seconds:.1f} s" for stage, seconds in self.durations.items())
+        return f"{stages} ; total {sum(self.durations.values()):.1f} s"
 
 
 def _done_result(exercise: Exercise, fps: float, duration_s: float, reps: list[Repetition],
@@ -299,17 +325,26 @@ def analyze(video_path: str, exercise: Exercise) -> AnalysisResult:
     """
     exercise = Exercise(exercise)
     fps, duration_s = float(FPS), 0.0
+    timer = StageTimer()
     try:
         info = read_video_info(video_path)
         fps, duration_s = info.fps, info.duration_s
+        timer.lap("contrôle")
         points = pose_extractor()(video_path)  # pose.py, ou le squelette factice si AI_POSE=fake
+        timer.lap("squelette")
         world, image = points["world"], points["image"]
         validate_keypoints(world, "world")
         validate_keypoints(image, "image")
         fps = float(points.get("fps") or fps)
         fn, required_points = exercise_module(exercise)
         check_person(world, required_points, fps, duration_s)
-        reps, model_version = _repetitions(fn, world, image, fps, exercise)  # tableaux bruts (décision 0008)
+        timer.lap("vérifications")
+        model, model_version = production_model(exercise)
+        timer.lap("modèle")
+        reps, model_version = _repetitions(fn, world, image, fps, model, model_version)  # tableaux bruts (0008)
+        timer.lap("module")
+        logger.info("Analyse de %s (%s, %d images de %dx%d, %.1f s) : %s", Path(video_path).name, exercise.value,
+                    len(world), info.width, info.height, duration_s, timer)
         return _done_result(exercise, fps, duration_s, reps, model_version)
     except AnalysisFailed as failed:
         return _failed_result(exercise, failed)
@@ -319,3 +354,29 @@ def analyze(video_path: str, exercise: Exercise) -> AnalysisResult:
         failed = AnalysisFailed(FailureCode.INTERNAL_ERROR, detail, fps=fps if fps > 0 else float(FPS),
                                 duration_s=duration_s)
         return _failed_result(exercise, failed)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Analyse une vidéo en ligne de commande : python -m ai.core.analyze <vidéo> <exercice>. Affiche le résultat
+    (JSON du contrat C4), la durée de chaque étape (journaux) et la durée totale ; code de sortie 1 si l'analyse
+    échoue."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Analyse d'une vidéo d'exercice (contrat C4) et temps d'analyse.")
+    parser.add_argument("video", help="vidéo MP4 ou MOV")
+    parser.add_argument("exercise", choices=[exercise.value for exercise in Exercise], help="exercice filmé")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s : %(message)s")
+    started = time.perf_counter()
+    result = analyze(args.video, Exercise(args.exercise))
+    print(result.model_dump_json(indent=2))
+    print(f"Durée totale : {time.perf_counter() - started:.1f} s pour {result.duration_s:.1f} s de vidéo")
+    return 0 if result.status == Status.DONE else 1
+
+
+if __name__ == "__main__":
+    # Avec python -m, ce fichier tourne sous le nom __main__ alors que les modules d'exercice s'enregistrent dans
+    # ai.core.analyze : on passe par le module importé normalement, pour n'avoir qu'un seul registre d'exercices.
+    from ai.core.analyze import main as registered_main
+
+    sys.exit(registered_main())
