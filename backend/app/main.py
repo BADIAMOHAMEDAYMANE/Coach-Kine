@@ -1,4 +1,4 @@
-"""Application FastAPI du backend (contrat C2), tâches M4.3, M4.7 et M4.9.
+"""Application FastAPI du backend (contrat C2), tâches M4.3, M4.7, M4.9 et M4.12.
 
 Lancement depuis backend/ (adresse attendue par le frontend : http://localhost:8000) :
     uvicorn app.main:create_app --factory --reload --port 8000 --env-file ../.env
@@ -21,7 +21,7 @@ from app.db import create_db_engine
 from app.errors import install_error_handlers
 from app.models import create_tables
 from app.repository import Repository, repository_scope
-from app.routers import auth, kine, programs, videos
+from app.routers import admin, auth, kine, programs, videos
 from app.seed import load_demo_seed
 from app.services.analysis import AnalysisRunner, load_analyzer, unavailable_analyzer
 from app.services.catalog import Catalogs
@@ -96,6 +96,7 @@ def create_app(settings: Settings | None = None, analyzer: Analyzer | None = Non
     app.include_router(kine.router)
     app.include_router(programs.router)
     app.include_router(videos.router)
+    app.include_router(admin.router)
     return app
 
 

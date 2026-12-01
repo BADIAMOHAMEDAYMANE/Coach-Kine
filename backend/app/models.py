@@ -213,11 +213,14 @@ class Comment(Base):
 
 # ---------------------------------------------------------------- Statistiques d'usage (espace admin)
 class UsageEventType(StrEnum):
-    """Événements comptés pour UsageStats (C2). Valeur : 1, sauf durée en secondes pour ANALYSIS_DONE."""
+    """Événements comptés pour UsageStats (C2). Valeur : 1, sauf durée en secondes pour ANALYSIS_DONE.
+
+    user_id : le compte concerné (le patient, sauf pour LOGIN : le compte connecté) ; kine_id : le kiné du patient.
+    """
 
     LOGIN = "LOGIN"  # utilisateurs actifs
-    PATIENT_LINKED = "PATIENT_LINKED"  # patients par kiné (kine_id renseigné)
-    VIDEO_UPLOADED = "VIDEO_UPLOADED"  # vidéos par semaine et par kiné (kine_id du patient)
+    PATIENT_LINKED = "PATIENT_LINKED"  # patients par kiné (user_id : le patient, kine_id : son kiné)
+    VIDEO_UPLOADED = "VIDEO_UPLOADED"  # utilisateurs actifs, vidéos par semaine et par kiné (kine_id du patient)
     ANALYSIS_DONE = "ANALYSIS_DONE"  # minutes analysées (valeur = durée de la vidéo en secondes)
 
 

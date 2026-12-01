@@ -73,6 +73,14 @@ def test_invalid_email_is_refused(client, accounts):
 
 def test_link_is_counted_for_admin_statistics(client, accounts):
     kine = accounts.create(Role.KINE)
-    add_patient(client, accounts.headers(kine), "compte@demo.local")
+    patient_id = add_patient(client, accounts.headers(kine), "compte@demo.local").json()["id"]
     linked = [e for e in accounts.events() if e.event_type == UsageEventType.PATIENT_LINKED]
-    assert [(e.user_id, e.kine_id) for e in linked] == [(kine.id, kine.id)]
+    assert [(str(e.user_id), e.kine_id) for e in linked] == [(patient_id, kine.id)]  # un événement, pas deux
+
+
+def test_refused_link_is_not_counted(client, accounts):
+    kine = accounts.create(Role.KINE)
+    headers = accounts.headers(kine)
+    add_patient(client, headers, "compte@demo.local")
+    assert add_patient(client, headers, "compte@demo.local").status_code == 409
+    assert len([e for e in accounts.events() if e.event_type == UsageEventType.PATIENT_LINKED]) == 1

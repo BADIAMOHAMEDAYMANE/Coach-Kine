@@ -4,7 +4,6 @@ from fastapi import APIRouter
 
 from app.auth import UNUSABLE_PASSWORD, KineUser
 from app.errors import ERROR_RESPONSES, ApiException
-from app.models import UsageEventType
 from app.repository import RepositoryDep
 from coach_contracts.api import ApiError, PatientCreate, UserOut
 from coach_contracts.conventions import Role
@@ -42,7 +41,6 @@ def add_patient(body: PatientCreate, kine: KineUser, repo: RepositoryDep) -> Use
         if patient.role != Role.PATIENT or current_kine is not None:
             raise ApiException(409, "CONFLICT", "Cet e-mail appartient à un compte qui ne peut pas vous être rattaché")
 
-    repo.link_patient(patient.id, kine.id)
-    repo.add_event(UsageEventType.PATIENT_LINKED, user_id=kine.id, kine_id=kine.id)
+    repo.link_patient(patient.id, kine.id)  # compte aussi le rattachement (statistiques admin)
     repo.commit()
     return UserOut.model_validate(patient, from_attributes=True)

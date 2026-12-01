@@ -41,6 +41,7 @@ Au démarrage, les tables absentes sont créées (contrat C3) et, si `DEMO_MODE=
 | `PUT /kine/patients/{id}/program` | kiné | `Program` : corps = **liste** de `ProgramItem` ; remplace tout le programme d'un de ses patients ; 404 sinon |
 | `GET /kine/patients/{id}/program` | kiné | `Program` d'un de ses patients, pour le relire avant de le modifier ; 404 sans programme. **Route ajoutée par le backend, à inscrire dans le contrat C2.** |
 | `GET /me/program` | patient | `Program` ; 404 tant que le kiné n'en a pas prescrit |
+| `GET /admin/usage` | admin | `UsageStats` : chiffres agrégés de la période `?start=AAAA-MM-JJ&end=AAAA-MM-JJ` (jours UTC inclus ; par défaut les 4 dernières semaines, semaine en cours comprise ; 366 jours au plus) ; aucun contenu |
 
 **Analyse en tâche de fond (M4.9)** : statut de la vidéo, à suivre avec `GET /videos` (le frontend l'interroge
 toutes les quelques secondes tant qu'il voit `pending` ou `processing`) :
@@ -68,6 +69,23 @@ manquent, l'API reste en ligne avec ces messages génériques. **Docker (M1)** :
 une vidéo que pour un exercice de son programme ; un patient sans programme (ajouté par son kiné, ou sans kiné) ne
 peut donc rien envoyer tant que son kiné n'a pas écrit son programme. Le programme est rattaché au patient
 (table `programs`, un par patient) ; le kiné qui le gère est celui de `patient_links`.
+
+**Statistiques admin (M4.12)** : `GET /admin/usage` ne lit que la table `usage_events` (contrat C3) et ne renvoie que des
+chiffres et des identifiants de kinés : jamais de vidéo, de résultat, de commentaire, de nom ni d'e-mail. Toutes les routes
+`/admin/*` sont réservées au rôle admin (403 `FORBIDDEN` pour les autres).
+
+| Champ | Calcul (période du jour `start` au jour `end`, UTC, inclus) |
+|---|---|
+| `active_users` | Comptes patient ou kiné qui se sont connectés (`LOGIN`) ou ont envoyé une vidéo (`VIDEO_UPLOADED`) ; l'admin n'est pas compté |
+| `videos_uploaded` | Vidéos envoyées (`VIDEO_UPLOADED`) |
+| `minutes_analyzed` | Durée des vidéos dont l'analyse s'est terminée (`ANALYSIS_DONE`), en minutes, arrondie à 0,1 |
+| `by_kine` | Par kiné : patients rattachés à la fin de la période (`PATIENT_LINKED`, patients supprimés exclus) et vidéos de ses patients envoyées dans la période ; les plus actifs d'abord ; un kiné sans patient ni vidéo n'apparaît pas |
+| `by_week` | Une ligne par semaine (du lundi au dimanche) touchée par la période, semaines vides comprises ; `week_start` est le lundi |
+
+Événements enregistrés : `LOGIN` à chaque connexion, `PATIENT_LINKED` à chaque rattachement (dans `Repository.link_patient` :
+aussi pour les comptes de démo ; `user_id` = le patient, `kine_id` = son kiné), `VIDEO_UPLOADED` à chaque envoi, `ANALYSIS_DONE`
+à chaque analyse réussie (valeur : durée en secondes). Période invalide (fin avant le début, plus de 366 jours, date mal écrite)
+→ 422 `VALIDATION_ERROR`.
 
 Limites connues : `annotated_video_url` vaut toujours `null` (la vidéo annotée n'est pas encore servie) ; un patient créé par
 `POST /kine/patients` n'a pas encore de mot de passe et ne peut pas se connecter (point ouvert du contrat C2 avec M5).
@@ -102,16 +120,18 @@ backend/
 │   ├── auth.py          JWT, mots de passe hachés (bcrypt), dépendances par rôle
 │   ├── errors.py        format ApiError pour toutes les erreurs
 │   ├── seed.py          chargement de seed.json en mode démo
-│   ├── routers/         auth (login, me), kine, programs, videos (et commentaires)
+│   ├── routers/         auth (login, me), kine, programs, videos (et commentaires), admin (statistiques)
 │   └── services/
 │       ├── analysis.py  analyse en tâche de fond (AI_MODE), statuts pending → processing → done | failed
 │       ├── catalog.py   codes d'erreur de l'IA → messages de correction en français (catalogue C5)
 │       ├── storage.py   interface de stockage des vidéos (local, Supabase Storage)
+│       ├── usage.py     statistiques admin (UsageStats) calculées depuis usage_events
 │       └── video_check.py  contrôle de l'envoi : format, taille, durée lue dans l'en-tête MP4 / MOV
 └── tests/               dont les tests d'autorisation (un patient ne voit que ses vidéos, l'admin aucune)
 ```
 
-À venir : vidéo annotée et statistiques admin (`GET /admin/usage`, `GET` et `PATCH /admin/users`).
+À venir : vidéo annotée ; `GET` et `PATCH /admin/users` (gestion des comptes), en attente d'une PR « contrat » C2 :
+aucun format de requête pour le `PATCH`, et `UserOut.full_name` contredit la règle « jamais de nom de patient » des routes `/admin/*`.
 
 Les schémas de requête et de réponse viennent de `coach_contracts.api` : ne pas les redéfinir ici.
 
