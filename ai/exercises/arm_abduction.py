@@ -83,8 +83,9 @@ PROFILE_VIEW_DEG = 60.0
 CORRECT = "CORRECT"
 CLASSES = (CORRECT, *RULES)
 # Une erreur n'est annoncée que si sa probabilité dépasse ce seuil (et celle de CORRECT). 0 : classe la plus probable,
-# comme évalué en M3.10 ; un seuil plus haut donne moins de fausses alertes mais laisse passer plus d'erreurs. Valeur
-# à choisir au Sprint 3 sur les seules vidéos de calibration (p1), comme pour le squat.
+# comme évalué en M3.10 ; un seuil plus haut donne moins de fausses alertes mais laisse passer plus d'erreurs. Choisi
+# au Sprint 3 (model.py --calibration, README du bras) : 0 garde le meilleur F1 sur REHAB26 et les 12 erreurs de la
+# calibration (p1), annoncées avec une probabilité de 0,33 à 0,52 : à 0,35, l'une d'elles ne le serait déjà plus.
 CONFIDENCE_THRESHOLD = 0.0
 
 

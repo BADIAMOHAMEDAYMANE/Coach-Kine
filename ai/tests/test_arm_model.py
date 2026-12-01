@@ -14,7 +14,14 @@ import pytest
 
 from ai.core import analyze as analysis
 from ai.core.analyze import POSE_ENV, VideoInfo, fake_extract, fake_repetitions
-from ai.exercises.arm_abduction import CLASSES, MODEL_FEATURES, RULES, SUMMARY_COLUMNS, repetition_summaries
+from ai.exercises.arm_abduction import (
+    CLASSES,
+    MODEL_FEATURES,
+    RULES,
+    SIDE_CODES,
+    SUMMARY_COLUMNS,
+    repetition_summaries,
+)
 from ai.training.arm_abduction import model as m
 from ai.training.arm_abduction.model import as_errors, evaluate, mlflow_metrics
 from coach_contracts.conventions import Exercise
@@ -131,6 +138,71 @@ def test_final_model_is_trained_on_everyone_with_the_chosen_setting(few_trees):
     assert list(model.feature_names_in_) == MODEL_FEATURES
 
 
+def test_each_person_gets_probabilities_from_a_model_trained_without_them(monkeypatch, few_trees):
+    table = synthetic_table(per_type=4)
+    table.loc[table.index[::3], "view_angle_estimated"] = 80.0  # un tiers filmé de profil (angle estimé)
+    _, chosen = m.cross_validated_types(table, SMALL_GRID)
+    real, fits = m.make_model, []
+
+    def spy(params=None, n_trees=None):
+        model = real(params, n_trees)
+        fit = model.fit
+
+        def recorded(inputs, types):
+            fits.append((set(table.loc[inputs.index, "person"]), model.min_samples_leaf))
+            return fit(inputs, types)
+
+        model.fit = recorded
+        return model
+
+    monkeypatch.setattr(m, "make_model", spy)
+    probabilities = m.person_out_probabilities(table, chosen)
+    people, leaf = set(table["person"]), dict(zip(chosen["person"], chosen["min_samples_leaf"], strict=True))
+    judged = [(people - trained).pop() for trained, _ in fits]
+    assert all(len(people - trained) == 1 for trained, _ in fits)  # chaque modèle : tout le monde sauf une personne
+    assert sorted(judged) == sorted(people)  # chaque personne jugée une fois
+    assert [leaf[person] for person in judged] == [used for _, used in fits]  # avec les réglages retenus pour elle
+    assert list(probabilities.columns) == list(CLASSES) and probabilities.notna().all().all()
+    profile = table["view_angle_estimated"] > 60
+    assert np.allclose(probabilities.loc[profile, list(SIDE_CODES)], 0.0)  # de profil, comme dans le module
+    assert np.allclose(probabilities[~profile].sum(axis=1), 1.0)
+
+
+def test_settings_that_do_not_follow_the_split_are_refused(few_trees):
+    table = synthetic_table(per_type=2)
+    _, chosen = m.cross_validated_types(table, SMALL_GRID[:1])
+    with pytest.raises(ValueError, match="autre découpage"):
+        m.person_out_probabilities(table, chosen.iloc[::-1])
+    with pytest.raises(ValueError, match="découpages"):
+        m.person_out_probabilities(table, chosen.iloc[1:])
+
+
+def test_a_higher_threshold_trades_found_errors_for_fewer_false_alarms():
+    table = synthetic_table(per_type=2)
+    probabilities = pd.DataFrame(0.05, index=table.index, columns=list(CLASSES))
+    for row, kind in table["type"].items():
+        if kind == "CORRECT":  # fausse alerte au seuil 0 : LOW_ABDUCTION à 0,45, devant CORRECT à 0,35
+            probabilities.loc[row, ["CORRECT", "LOW_ABDUCTION"]] = [0.35, 0.45]
+        else:  # erreur annoncée tant que le seuil reste sous 0,55
+            probabilities.loc[row, ["CORRECT", kind]] = [0.25, 0.55]
+    tradeoff = m.threshold_tradeoff(table, probabilities, (0.0, 0.5, 0.6))
+    assert tradeoff.index.tolist() == pytest.approx([0.0, 0.5, 0.6])
+    assert list(tradeoff.columns) == list(m.TRADEOFF_MEASURES)
+    assert tradeoff["recall_incorrect"].tolist() == pytest.approx([1.0, 1.0, 0.0])
+    assert tradeoff["false_alarms"].tolist() == pytest.approx([1.0, 0.0, 0.0])
+    # seuil 0 : LOW_ABDUCTION à moitié juste (les répétitions correctes en plus), les quatre autres codes justes
+    assert tradeoff["f1_macro"].tolist() == pytest.approx([0.933, 1.0, 0.0], abs=0.001)
+
+
+def test_the_highest_threshold_keeps_every_expected_error_announced():
+    repetitions = pd.DataFrame({"attendu": ["LOW_ABDUCTION"] * 3 + ["CORRECT"],
+                                "modèle": ["LOW_ABDUCTION", "LOW_ABDUCTION", "CORRECT", "CORRECT"],
+                                "P(attendu)": [0.62, 0.48, 0.2, 0.1]})
+    assert m.highest_threshold(repetitions) == pytest.approx(0.48)  # 0,2 : déjà manquée ; CORRECT : sans objet
+    assert m.highest_threshold(repetitions.iloc[3:]) == pytest.approx(1.0)
+    assert m.highest_threshold(pd.DataFrame()) == pytest.approx(1.0)
+
+
 @pytest.fixture
 def command_line(tmp_path, monkeypatch, few_trees):
     """La commande sur une table fabriquée (REHAB26 absent), avec un seul réglage et une base MLflow temporaire."""
@@ -186,6 +258,22 @@ def test_each_publication_is_a_new_version_with_the_production_alias(command_lin
     assert list(production.predict(rows)) == list(final.predict(rows))
 
 
+def test_calibration_shows_the_threshold_tradeoff_then_each_repetition(command_line, tmp_path, capsys,
+                                                                         monkeypatch):
+    videos = pd.DataFrame([{"vidéo": "bras/calibration/p1/pexels_1.mp4", "attendu": "1 × LOW_ABDUCTION",
+                            "comptées": 1, "prédit": "LOW_ABDUCTION ×1"}])
+    repetitions = pd.DataFrame([{"vidéo": "pexels_1.mp4", "rép.": 1, "attendu": "LOW_ABDUCTION", "angle max (°)": 110.0,
+                                 "marge LOW_ABDUCTION (°)": 5.149, "P(CORRECT)": 0.2, "P(attendu)": 0.7,
+                                 "modèle": "LOW_ABDUCTION", "règles": "LOW_ABDUCTION"}])
+    monkeypatch.setattr(m, "calibration_check", lambda model: (videos, repetitions))
+    assert m.main([str(tmp_path), "--calibration"]) == 0
+    out = capsys.readouterr().out
+    tradeoff = out.split("Seuil de confiance du module sur REHAB26")[1].split("Vidéos de calibration")[0]
+    assert all(name in tradeoff for name in m.TRADEOFF_MEASURES)
+    assert "Répétitions des vidéos de calibration" in out and "5.15" in out  # marge de la répétition, au centième
+    assert "reste sous 0.70" in out
+
+
 def test_calibration_check_never_reads_a_test_video(fake_video, tmp_path, monkeypatch):
     from ai.tests.test_real_videos import GOOD_ROWS, write_truth
 
@@ -203,9 +291,18 @@ def test_calibration_check_never_reads_a_test_video(fake_video, tmp_path, monkey
             return np.tile([float(kind == "LOW_ABDUCTION") for kind in CLASSES], (len(inputs), 1))
 
     monkeypatch.setattr(analysis, "pose_extractor", lambda: extractor)
-    result = m.calibration_check(AlwaysLow(), tmp_path, write_truth(tmp_path, GOOD_ROWS))
+    videos, repetitions = m.calibration_check(AlwaysLow(), tmp_path, write_truth(tmp_path, GOOD_ROWS))
     assert read == ["pexels_1000001.mp4", "pexels_1000002.mp4"]  # GOOD_ROWS[2] est une vidéo de test : jamais lue
-    assert result["comptées"].tolist() == [3, 3] and set(result["prédit"]) == {"LOW_ABDUCTION ×3"}
+    assert videos["comptées"].tolist() == [3, 3] and set(videos["prédit"]) == {"LOW_ABDUCTION ×3"}
+    assert repetitions["vidéo"].tolist() == ["pexels_1000001.mp4"] * 3 + ["pexels_1000002.mp4"] * 3
+    assert repetitions["rép."].tolist() == [1, 2, 3] * 2 and set(repetitions["modèle"]) == {"LOW_ABDUCTION"}
+    assert repetitions["attendu"].tolist() == ["CORRECT"] * 3 + ["LOW_ABDUCTION"] * 3  # vérité terrain de chaque vidéo
+    assert repetitions["P(attendu)"].tolist() == pytest.approx([0.0] * 3 + [1.0] * 3)
+    assert repetitions["P(CORRECT)"].tolist() == pytest.approx([0.0] * 6)
+    margin = RULES["LOW_ABDUCTION"][2] - repetitions["angle max (°)"]
+    assert repetitions["marge LOW_ABDUCTION (°)"].tolist() == pytest.approx(margin.tolist())
+    assert ((margin > 0) == repetitions["règles"].str.contains("LOW_ABDUCTION")).all()  # règle ⇔ marge positive
+    assert m.highest_threshold(repetitions) == pytest.approx(1.0)  # seule la seconde vidéo attend une erreur
 
 
 @pytest.mark.skipif(not HAS_REHAB26, reason="jeu REHAB26 absent")
