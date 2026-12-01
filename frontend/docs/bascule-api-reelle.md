@@ -70,9 +70,10 @@ le build. En mode réel, une adresse vide ou invalide (pas `http://` ou `https:/
 bandeau « Configuration incomplète » ([`ConfigBanner`](../src/components/layout/ConfigBanner.tsx)) et chaque
 appel renvoie une erreur claire au lieu d'appeler une adresse devinée.
 
-**Vercel (à saisir par M1 dans les variables du projet, pour Production et Preview)** : `NEXT_PUBLIC_MOCK=0`,
-`NEXT_PUBLIC_API_URL=https://<API_DOMAIN>` (sans « / » final). Côté API : `ALLOWED_ORIGINS` doit contenir
-l'adresse Vercel exacte (`https://<projet>.vercel.app`, et celle des préversions si on les utilise).
+**Vercel** : réglages, variables Production et Preview, vérifications et dépannage dans
+[deploiement-vercel.md](deploiement-vercel.md) (M5.12). En résumé : Production `NEXT_PUBLIC_MOCK=0` et
+`NEXT_PUBLIC_API_URL=https://coach-kine.francecentral.cloudapp.azure.com` (sans « / » final, obligatoirement en
+`https://`) ; côté API, `ALLOWED_ORIGINS=https://coach-kine.vercel.app`.
 
 **Docker** : il n'y a pas de Dockerfile du frontend dans `infra/` (le frontend est sur Vercel ; le service est en
 commentaire dans `docker-compose.yml`). S'il est écrit, il doit recevoir `NEXT_PUBLIC_API_URL` et

@@ -18,6 +18,8 @@ Présentation générale et règles : [../README.md](../README.md). Contexte du 
 | [taches-M5.10.md](taches-M5.10.md) | Suivi de la tâche M5.10 : commentaires et programme (Sprint 2) |
 | [bascule-api-reelle.md](bascule-api-reelle.md) | Lancer l'interface sur l'API réelle, comparaison route par route, erreurs, dépannage, valeurs Vercel |
 | [taches-M5.11.md](taches-M5.11.md) | Suivi de la tâche M5.11 : bascule du mode mock vers l'API réelle |
+| [deploiement-vercel.md](deploiement-vercel.md) | Déploiement sur Vercel : réglages, variables, respect des contrats en production, vérifications, dépannage |
+| [taches-M5.12.md](taches-M5.12.md) | Suivi de la tâche M5.12 : déploiement sur Vercel branché sur l'API HTTPS de la VM |
 | [captures/](captures/) | Captures de l'espace kiné et de « Mon programme » (ordinateur, tablette, téléphone) |
 | [obstacles-et-decisions.md](obstacles-et-decisions.md) | Obstacles rencontrés, solutions, points à trancher en équipe |
 | [comptes-demo.md](comptes-demo.md) | Comptes et données de démonstration (C7, M5.2) |

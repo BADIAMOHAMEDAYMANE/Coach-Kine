@@ -1,11 +1,21 @@
 // Règles ajoutées pour le passage sur l'API réelle (M5.11) : configuration, messages d'erreur, exercices autorisés.
 import { describe, expect, it } from "vitest";
 import { ApiRequestError, CLIENT_ERROR, commonErrorMessage, isServerUnavailable } from "./api-error";
-import { configProblem, isValidApiUrl } from "./config";
+import { configProblem, isValidApiUrl, withoutTrailingSlashes } from "./config";
 import { chosenExercise } from "./my-program";
 import { loadErrorMessage, videoLoadErrorMessage } from "./results";
 
 describe("configuration", () => {
+  it("retire les « / » finaux de l'adresse, comme l'ancienne expression /\\/+$/", () => {
+    expect(withoutTrailingSlashes("https://api.exemple.fr/")).toBe("https://api.exemple.fr");
+    expect(withoutTrailingSlashes("https://api.exemple.fr///")).toBe("https://api.exemple.fr");
+    expect(withoutTrailingSlashes("https://api.exemple.fr/v1")).toBe("https://api.exemple.fr/v1");
+    expect(withoutTrailingSlashes("")).toBe("");
+    expect(withoutTrailingSlashes("///")).toBe("");
+    const long = `x${"/".repeat(100_000)}y`; // aucun retour arrière, même avec beaucoup de « / »
+    expect(withoutTrailingSlashes(long)).toBe(long);
+  });
+
   it("le mode démo n'a besoin d'aucune adresse", () => {
     expect(configProblem(true, "")).toBeNull();
   });
@@ -17,6 +27,14 @@ describe("configuration", () => {
     expect(configProblem(false, "http://localhost:8000")).toBeNull();
     expect(configProblem(false, "https://api.exemple.fr")).toBeNull();
     expect(isValidApiUrl("https://user:secret@api.exemple.fr")).toBe(false);
+  });
+
+  it("hors machine locale, l'API doit être en HTTPS (contenu mixte bloqué depuis Vercel) (M5.12)", () => {
+    expect(configProblem(false, "http://api.exemple.fr")).toMatch(/doit commencer par https:\/\//);
+    expect(configProblem(false, "http://20.111.27.123:8000")).toMatch(/https:\/\//);
+    expect(configProblem(false, "http://127.0.0.1:8000")).toBeNull();
+    expect(configProblem(false, "http://[::1]:8000")).toBeNull();
+    expect(configProblem(false, "https://coach-kine.example.cloudapp.azure.com")).toBeNull();
   });
 });
 

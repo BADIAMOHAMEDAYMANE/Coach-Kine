@@ -1,0 +1,3 @@
+# Fichiers propres au frontend (le reste est dans le .gitignore de la racine)
+# Lien local vers le projet Vercel, créé par la CLI Vercel (vercel link / vercel) : jamais versionné
+.vercel/
