@@ -16,6 +16,7 @@ on les lit sur GitHub sans rien relancer. Outils locaux : `pip install -r ai/req
 | M3.11 — Modèle dans le registre MLflow (alias `production`) | `model.py` | — | voir ci-dessous |
 | M3.12 — Modèle branché dans le module du bras | `ai/exercises/arm_abduction.py`, `model.py` | — | voir ci-dessous |
 | Sprint 3 — Réglage des seuils sur la calibration (p1) | `model.py` (`--calibration`) | — | voir ci-dessous |
+| Sprint 4 — Évaluation finale (vidéo de test p2) | `final_evaluation.py` | — | voir ci-dessous |
 
 ## Décisions de M3.7 (variables du bras, REHAB26 exercice 1)
 
@@ -219,3 +220,40 @@ finale au Sprint 4).
    fausses alertes gênent ; ou un seuil sur la probabilité de `CORRECT` plutôt que sur la meilleure erreur : sur p1,
    `CORRECT` ne dépasse pas 0,13 alors que la meilleure erreur n'a que 0,33 à 0,52 (la probabilité se partage entre
    les erreurs). La règle de décision est commune avec le squat (M2.13) : à voir avec M2.
+
+## Évaluation finale (Sprint 4, vidéo de test p2)
+
+1. `python -m ai.training.arm_abduction.final_evaluation` passe chaque vidéo de test (une personne jamais vue, qui
+   n'a servi à aucun réglage) par `analyze()`, comme dans l'application : contrôle de la vidéo, squelette MediaPipe,
+   modèle publié (`arm-abduction-classifier@1`, lu sur DagsHub sans jeton depuis que le dépôt est public), module du
+   bras ; puis la compare à la vérité terrain. `--group calibration` mesure les vidéos de p1 de la même façon, pour
+   comparaison. Lancée le 01/12 sur le PC de M3, une fois les seuils figés (#79) : la vidéo de test n'avait encore
+   jamais été analysée.
+2. Résultats :
+
+   | Vidéos | Comptées / attendues | Signalées incorrectes | Type attendu | Durée de l'analyse |
+   |---|---|---|---|---|
+   | Test, p2 (1 vidéo, 9,9 s) | 3 / 3 | 3 / 3 | 2 / 3 (la 3e : `ELEVATED_SHOULDER`) | 49,9 s, dont 36,4 s de chargement du modèle |
+   | Calibration, p1 (2 vidéos, 17,1 et 24,4 s) | 12 / 12 | 12 / 12 | 12 / 12 | 38,0 s (dont 18,9 s de chargement) et 23,5 s |
+
+3. Comptage juste sur les trois vidéos réelles (écart 0 ; objectif : 1 au plus). Sur la personne jamais vue, toutes
+   les répétitions sont signalées incorrectes, mais une sur trois avec un autre type que celui attendu : une épaule
+   qui remonte au lieu d'un bras pas assez haut. `ELEVATED_SHOULDER` est l'erreur la moins bien reconnue sur REHAB26
+   (F1 0,27).
+4. Limites, à dire dans le rapport : une seule vidéo de test (3 répétitions, une personne) et aucune répétition
+   correcte parmi les vidéos réelles, donc aucune mesure des fausses alertes hors de REHAB26 ; des vidéos en ligne
+   (décision 0011), pas des patients. Ces chiffres illustrent le fonctionnement ; ils ne mesurent pas une précision.
+5. Temps : sans le chargement du modèle, l'analyse va à peu près à la vitesse de la vidéo (23,5 s pour 24,4 s) ; le
+   premier chargement depuis DagsHub ajoute 18 à 36 s, une seule fois par processus (le backend garde ensuite le
+   modèle).
+
+## Résultats du bras (pour le rapport)
+
+| Mesure | Résultat | Source |
+|---|---|---|
+| F1 moyen des 5 erreurs, personne non vue | 0,44 (règles : 0,31) ; objectif 0,80 non atteint | REHAB26, M3.10 |
+| Répétitions incorrectes repérées / correctes signalées à tort | 71 % / 31 % (règles : 43 % / 15 %) | REHAB26, réglage des seuils |
+| Erreur de comptage | 0,014 répétition par bloc (REHAB26) ; 0 sur les 3 vidéos réelles | M3.8, évaluation finale |
+| Vidéo de test (p2, jamais vue) | 3 / 3 comptées, 3 / 3 signalées, type attendu 2 / 3 | évaluation finale |
+| Vidéos de calibration (p1) | 12 / 12 comptées, 12 / 12 `LOW_ABDUCTION` | réglage des seuils, évaluation finale |
+| Temps d'analyse d'une vidéo de 30 s, 2 cœurs | 46,6 s (objectif : moins de 2 min) ; 18 à 36 s de plus au premier chargement du modèle | temps d'analyse, évaluation finale |
