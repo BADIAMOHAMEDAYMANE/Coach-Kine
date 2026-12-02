@@ -1,15 +1,18 @@
 """Stockage des vidéos derrière une interface unique (save, open, local_path, delete).
 
-- STORAGE_BACKEND=local : dossier STORAGE_DIR (développement, Docker Compose) ;
-- STORAGE_BACKEND=supabase : bucket privé de Supabase Storage (en ligne : rien n'est écrit sur le disque du Space).
+- STORAGE_BACKEND=local : dossier STORAGE_DIR (Docker Compose en local ; sur la VM Azure, volume « videos » monté
+  sur /storage, qui survit aux mises à jour, M4.13) ;
+- STORAGE_BACKEND=supabase : bucket privé de Supabase Storage (ancien plan 0006, gardé en secours).
 
 Les vidéos ne sont jamais en base : seule leur clé dans le stockage y figure (contrat C3).
 """
 
 import io
+import os
 import re
 import shutil
 import tempfile
+import uuid
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path, PurePath
@@ -62,10 +65,18 @@ class LocalStorage:
         return self.root / check_key(key)
 
     def save(self, key: str, data: BinaryIO, content_type: str) -> None:
+        # Fichier temporaire du même dossier, puis renommage (atomique sur un même disque) : une écriture interrompue
+        # (VM Spot arrêtée, disque plein) ne laisse jamais de vidéo tronquée sous la clé. Le nom temporaire commence
+        # par « . », refusé par check_key : il ne peut ni écraser ni être lu comme une vidéo.
         path = self._path(key)
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("wb") as target:
-            shutil.copyfileobj(data, target)
+        partial = path.with_name(f".{path.name}.{uuid.uuid4().hex}.part")
+        try:
+            with partial.open("wb") as target:
+                shutil.copyfileobj(data, target)
+            os.replace(partial, path)
+        finally:
+            partial.unlink(missing_ok=True)
 
     def open(self, key: str) -> BinaryIO:
         return self._path(key).open("rb")

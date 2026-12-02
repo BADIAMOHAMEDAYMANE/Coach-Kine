@@ -28,7 +28,7 @@ services:
     ports:
       - "5000:5000"
 
-  # API FastAPI : même image que la VM Azure (infra/backend.Dockerfile, M1.8). AI_MODE=stub : seul le stub de ai/ est dans l'image (ai/ complet : M4.13)
+  # API FastAPI : même image que la VM Azure (infra/backend.Dockerfile, M1.8), avec le bloc IA complet (M4.13) : AI_MODE=stub ou local
   backend:
     build:
       context: .
@@ -39,6 +39,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET vide dans .env, en générer une avec la commande indiquée dans .env.example}
       STORAGE_BACKEND: local
       STORAGE_DIR: /storage
+      # Modèle de pose copié dans l'image (AI_MODE=local) : l'emporte sur une ligne AI_POSE_MODEL= vide du .env
+      AI_POSE_MODEL: /app/pose_landmarker_full.task
     volumes:
       - videos:/storage
     ports:
