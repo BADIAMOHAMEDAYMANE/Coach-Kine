@@ -28,6 +28,6 @@ def test_no_sql_outside_the_repository(path):
 
 
 def test_routes_are_checked():
-    assert {"routers/auth.py", "routers/kine.py", "routers/videos.py", "auth.py", "seed.py"} <= {
+    assert {"routers/admin.py", "routers/auth.py", "routers/kine.py", "routers/videos.py", "auth.py", "seed.py"} <= {
         p.relative_to(APP).as_posix() for p in CODE_FILES
     }

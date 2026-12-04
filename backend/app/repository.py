@@ -9,10 +9,11 @@ pas obtenir les vidéos d'un autre, même par erreur dans une route.
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy import select, update
+from sqlalchemy import distinct, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import get_session
@@ -59,7 +60,13 @@ class Repository:
         return link.kine_id if link else None
 
     def link_patient(self, patient_id: uuid.UUID, kine_id: uuid.UUID) -> None:
+        """Rattache le patient au kiné et compte le rattachement (PATIENT_LINKED, statistiques admin).
+
+        L'événement est enregistré ici, pas dans la route : tout rattachement est compté, y compris
+        ceux des comptes de démo.
+        """
         self.session.add(PatientLink(patient_id=patient_id, kine_id=kine_id))
+        self.add_event(UsageEventType.PATIENT_LINKED, user_id=patient_id, kine_id=kine_id)
         self.session.flush()
 
     def patient_of(self, kine_id: uuid.UUID, patient_id: uuid.UUID) -> User | None:
@@ -204,8 +211,54 @@ class Repository:
         self.session.add(UsageEvent(event_type=event_type, user_id=user_id, kine_id=kine_id, value=value))
 
     def events(self) -> Iterator[UsageEvent]:
-        """Tous les événements d'usage (pour les tests et, plus tard, les statistiques admin)."""
+        """Tous les événements d'usage, les plus anciens d'abord (pour les tests)."""
         yield from self.session.scalars(select(UsageEvent).order_by(UsageEvent.occurred_at))
+
+    # ------------------------------------------------------------ Statistiques admin (M4.12)
+    # Calculées depuis usage_events seulement (contrat C3) : des identifiants et des chiffres, aucun contenu.
+    # Périodes : since inclus, until exclu (dates avec fuseau, UTC).
+    def usage_events(self, event_type: UsageEventType, since: datetime, until: datetime) -> list[UsageEvent]:
+        """Événements de ce type dans la période, les plus anciens d'abord."""
+        query = (
+            select(UsageEvent)
+            .where(UsageEvent.event_type == event_type, UsageEvent.occurred_at >= since, UsageEvent.occurred_at < until)
+            .order_by(UsageEvent.occurred_at)
+        )
+        return list(self.session.scalars(query))
+
+    def active_users(self, since: datetime, until: datetime) -> int:
+        """Comptes patient ou kiné qui se sont connectés ou ont envoyé une vidéo dans la période.
+
+        La table users n'est lue que pour écarter les administrateurs : consulter les statistiques
+        ne compte pas comme une utilisation du service.
+        """
+        query = (
+            select(func.count(distinct(UsageEvent.user_id)))
+            .join(User, User.id == UsageEvent.user_id)
+            .where(
+                UsageEvent.event_type.in_([UsageEventType.LOGIN, UsageEventType.VIDEO_UPLOADED]),
+                UsageEvent.occurred_at >= since,
+                UsageEvent.occurred_at < until,
+                User.role != Role.ADMIN,
+            )
+        )
+        return self.session.scalar(query) or 0
+
+    def patients_by_kine(self, until: datetime) -> dict[uuid.UUID, int]:
+        """Nombre de patients rattachés à chaque kiné avant until (événements PATIENT_LINKED).
+
+        Un patient supprimé n'est plus compté : son identifiant est effacé de l'événement (SET NULL).
+        """
+        query = (
+            select(UsageEvent.kine_id, func.count(distinct(UsageEvent.user_id)))
+            .where(
+                UsageEvent.event_type == UsageEventType.PATIENT_LINKED,
+                UsageEvent.occurred_at < until,
+                UsageEvent.kine_id.is_not(None),
+            )
+            .group_by(UsageEvent.kine_id)
+        )
+        return {kine_id: patients for kine_id, patients in self.session.execute(query) if patients}
 
 
 def get_repository(session: Annotated[Session, Depends(get_session)]) -> Repository:
