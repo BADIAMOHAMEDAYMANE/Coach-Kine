@@ -103,6 +103,32 @@ def test_an_unpublished_model_or_an_unreachable_server_gives_way_to_the_rules(fa
     assert os.environ["MLFLOW_HTTP_REQUEST_MAX_RETRIES"] == "0" and os.environ["MLFLOW_HTTP_REQUEST_TIMEOUT"] == "5"
 
 
+def test_a_failed_load_is_tried_again_later_but_not_for_every_video(fake_video, registry, monkeypatch):
+    assert analyze(fake_video, Exercise.ARM_ABDUCTION).model_version is None  # registre encore vide : échec retenu
+    publish(registry, Exercise.ARM_ABDUCTION, "LOW_ABDUCTION")
+    real, loads = analysis._load_production_model, []
+
+    def counted(uri, exercise):
+        loads.append(exercise)
+        return real(uri, exercise)
+
+    monkeypatch.setattr(analysis, "_load_production_model", counted)
+    assert analyze(fake_video, Exercise.ARM_ABDUCTION).model_version is None and loads == []  # échec récent : rien
+    monkeypatch.setattr(analysis, "RETRY_AFTER_S", 0.0)  # le délai est passé
+    assert analyze(fake_video, Exercise.ARM_ABDUCTION).model_version == "arm-abduction-classifier@1"
+    assert loads == [Exercise.ARM_ABDUCTION]  # un nouvel essai, réussi : plus besoin de redémarrer
+
+
+def test_a_slow_registry_gets_a_minute_per_request_by_default(fake_video, registry, monkeypatch):
+    for variable in analysis.MLFLOW_HTTP_DEFAULTS:  # rien dans l'environnement : les valeurs par défaut s'appliquent
+        monkeypatch.setenv(variable, "")
+        monkeypatch.delenv(variable)
+    publish(registry, Exercise.ARM_ABDUCTION, "LOW_ABDUCTION")
+    assert analyze(fake_video, Exercise.ARM_ABDUCTION).model_version == "arm-abduction-classifier@1"
+    assert os.environ["MLFLOW_HTTP_REQUEST_TIMEOUT"] == "60"  # DagsHub dépasse parfois 10 s (M3.11)
+    assert os.environ["MLFLOW_HTTP_REQUEST_MAX_RETRIES"] == "1"
+
+
 def test_a_model_that_fails_on_a_video_gives_way_to_the_rules(fake_video, monkeypatch):
     class Broken:  # modèle publié qui ne sait pas lire ces variables
         classes_ = np.array(arm_abduction.CLASSES)
