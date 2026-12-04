@@ -63,8 +63,8 @@ Livrable : **API complète sur stubs, stockage et base sur la VM**
 | [ ] | M4.9 | Analyse en tâche de fond (`AI_MODE=stub`) : statuts `pending`, `processing`, `done`, `failed` | M4.6 | M4.10, M5.11 |
 | [ ] | M4.10 | `GET /videos/{id}` avec les messages du catalogue C5 | M4.9 | M5.9, M5.11 |
 | [ ] | M4.11 | Programmes du patient et commentaires du kiné (tables `programs` et `comments`) | M4.5 | M5.10 |
-| [ ] | M4.12 | Statistiques admin (table `usage_events`) | M4.8 | — |
-| [ ] | M4.13 | Stockage des vidéos sur le volume de la VM (`STORAGE_BACKEND=local`) ; tables créées sur le PostgreSQL de la VM ; `ai/` ajouté à l'image du backend | M4.8, M1.11 | M1.16 |
+| [x] | M4.12 | Statistiques admin (table `usage_events`) | M4.8 | — |
+| [x] | M4.13 | Stockage des vidéos sur le volume de la VM (`STORAGE_BACKEND=local`) ; tables créées sur le PostgreSQL de la VM ; `ai/` ajouté à l'image du backend | M4.8, M1.11 | M1.16 |
 
 ## M5 — Frontend Next.js
 
