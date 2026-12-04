@@ -34,6 +34,43 @@ def test_local_rejects_path_traversal(tmp_path):
         LocalStorage(tmp_path / "root").save("../outside.mp4", io.BytesIO(b"x"), "video/mp4")
 
 
+class BrokenStream(io.RawIOBase):
+    """Flux coupé après quelques octets, comme une écriture interrompue (VM arrêtée, disque plein)."""
+
+    def __init__(self) -> None:
+        self.started = False
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:
+        if self.started:
+            raise OSError("écriture interrompue")
+        self.started = True
+        buffer[:5] = b"debut"
+        return 5
+
+
+def test_interrupted_save_leaves_no_partial_video(tmp_path):
+    storage, broken = LocalStorage(tmp_path), BrokenStream()
+    with pytest.raises(OSError):
+        storage.save(KEY, broken, "video/mp4")
+    with pytest.raises(FileNotFoundError):
+        storage.open(KEY)  # pas de vidéo tronquée sous la clé
+    assert list((tmp_path / "patient-1").iterdir()) == []  # ni fichier temporaire
+
+
+def test_interrupted_overwrite_keeps_the_previous_video(tmp_path):
+    storage = LocalStorage(tmp_path)
+    storage.save(KEY, io.BytesIO(b"premiere"), "video/mp4")
+    broken = BrokenStream()
+    with pytest.raises(OSError):
+        storage.save(KEY, broken, "video/mp4")
+    with storage.open(KEY) as stored:
+        assert stored.read() == b"premiere"
+    assert [path.name for path in (tmp_path / "patient-1").iterdir()] == ["video-1.mp4"]
+
+
 # --- Supabase Storage (réseau simulé) -------------------------------------------------------------
 
 

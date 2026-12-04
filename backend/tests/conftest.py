@@ -1,5 +1,12 @@
-"""Outils communs aux tests de l'API : application sur SQLite en mémoire, stockage local temporaire, comptes."""
+"""Outils communs aux tests de l'API : application sur SQLite en mémoire, stockage local temporaire, comptes.
 
+TEST_DATABASE_URL rejoue les mêmes tests sur PostgreSQL (M4.13), par exemple sur un conteneur jetable :
+    docker run -d --rm --name coach-test-db -e POSTGRES_PASSWORD=test -p 55432:5432 postgres:16
+    TEST_DATABASE_URL=postgresql://postgres:test@localhost:55432/postgres python -m pytest
+La base est vidée avant chaque test : ne jamais y mettre l'adresse d'une base qui contient des données.
+"""
+
+import os
 import struct
 import uuid
 from collections.abc import Iterator
@@ -9,6 +16,7 @@ from dataclasses import replace
 import pytest
 from app import auth
 from app.config import Settings
+from app.db import Base, create_db_engine
 from app.main import create_app
 from app.models import UsageEvent, User
 from app.repository import Repository
@@ -17,6 +25,7 @@ from fastapi.testclient import TestClient
 from coach_contracts.api import ProgramItem
 from coach_contracts.conventions import Exercise, Role
 
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "").strip()
 JWT_SECRET = "secret-de-test-assez-long-pour-hs256-0123456789"
 PASSWORD = "mot-de-passe-123"
 FRONTEND = "http://localhost:3000"
@@ -30,8 +39,13 @@ def fast_bcrypt(monkeypatch):
 
 @pytest.fixture
 def settings(tmp_path) -> Settings:
+    if TEST_DATABASE_URL:
+        # Même point de départ que la base SQLite en mémoire : aucune table, l'application les crée au démarrage
+        engine = create_db_engine(TEST_DATABASE_URL)
+        Base.metadata.drop_all(engine)
+        engine.dispose()
     return Settings(
-        database_url="sqlite://",
+        database_url=TEST_DATABASE_URL or "sqlite://",
         storage_dir=str(tmp_path / "storage"),
         jwt_secret=JWT_SECRET,
         allowed_origins=(FRONTEND,),

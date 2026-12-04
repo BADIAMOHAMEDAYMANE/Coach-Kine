@@ -30,6 +30,8 @@ services:
     environment:
       STORAGE_BACKEND: local
       STORAGE_DIR: /storage
+      # Modèle de pose copié dans l'image (AI_MODE=local) : l'emporte sur une ligne AI_POSE_MODEL= vide du .env
+      AI_POSE_MODEL: /app/pose_landmarker_full.task
     volumes:
       - videos:/storage
     depends_on:

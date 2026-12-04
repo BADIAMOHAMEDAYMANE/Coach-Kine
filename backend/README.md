@@ -56,14 +56,13 @@ pending ──► processing ──► done      résultat de l'IA enregistré (
   l'analyse) sont déclarées `failed` (« Analyse interrompue… : renvoyer la vidéo »).
 - Le backend trouve seul le dossier `ai/`, à la racine du dépôt à côté de `backend/`. Si l'IA ne se charge pas
   (dossier absent, MediaPipe manquant en mode `local`), l'API reste en ligne et chaque analyse échoue (`INTERNAL_ERROR`).
-- **Docker (M1)** : l'image doit copier `ai/` à côté de `backend/` (`COPY ai/ ai/` dans `infra/backend.Dockerfile`) ;
-  en mode `local`, elle doit aussi installer les dépendances de `ai/requirements.txt`.
+- **Docker** : l'image contient le bloc IA complet, ses dépendances et le modèle de pose (M4.13, voir « Mise en ligne
+  sur la VM Azure ») : `AI_MODE=stub` et `AI_MODE=local` fonctionnent tous deux dans le conteneur.
 
 **Messages de correction (M4.10)** : l'IA ne renvoie que des codes (`SHALLOW_SQUAT`…) ; `GET /videos/{id}` les traduit
 en `feedback` (une entrée par erreur et par répétition) avec `data/catalogs/<exercice>.csv` (contrat C5), lus au démarrage.
 Un code absent du catalogue reçoit un message générique (« Un point du mouvement est à corriger. ») ; si les catalogues
-manquent, l'API reste en ligne avec ces messages génériques. **Docker (M1)** : copier aussi `data/catalogs/` à côté de
-`backend/` (`COPY data/catalogs/ data/catalogs/`).
+manquent, l'API reste en ligne avec ces messages génériques. **Docker** : `data/catalogs/` est copié dans l'image (M4.13).
 
 **Programmes et commentaires (M4.11)** : le kiné prescrit d'abord, le patient se filme ensuite. Un patient n'envoie
 une vidéo que pour un exercice de son programme ; un patient sans programme (ajouté par son kiné, ou sans kiné) ne
@@ -124,7 +123,7 @@ backend/
 │   └── services/
 │       ├── analysis.py  analyse en tâche de fond (AI_MODE), statuts pending → processing → done | failed
 │       ├── catalog.py   codes d'erreur de l'IA → messages de correction en français (catalogue C5)
-│       ├── storage.py   interface de stockage des vidéos (local, Supabase Storage)
+│       ├── storage.py   interface de stockage des vidéos (local : volume « videos » de la VM ; Supabase en secours)
 │       ├── usage.py     statistiques admin (UsageStats) calculées depuis usage_events
 │       └── video_check.py  contrôle de l'envoi : format, taille, durée lue dans l'en-tête MP4 / MOV
 └── tests/               dont les tests d'autorisation (un patient ne voit que ses vidéos, l'admin aucune)
@@ -138,7 +137,7 @@ Les schémas de requête et de réponse viennent de `coach_contracts.api` : ne p
 ## Schéma de la base (contrat C3)
 
 Source de vérité : [app/models.py](app/models.py) (SQLAlchemy). Les mêmes tables servent en local (PostgreSQL du Compose),
-en ligne (Supabase PostgreSQL) et dans les tests (SQLite).
+en ligne (conteneur PostgreSQL 16 de la VM Azure) et dans les tests (SQLite, ou PostgreSQL avec `TEST_DATABASE_URL`).
 
 ```mermaid
 erDiagram
@@ -226,21 +225,54 @@ Choix de conception :
 - **Mot de passe obligatoire** (`password_hash` non nul) : à revoir si le contrat C2 retient une invitation
   du patient sans mot de passe (point en discussion avec M5).
 
-## Règles qui permettent la mise en ligne sans changer le code
+## Mise en ligne sur la VM Azure (M4.13)
 
-En ligne, l'API tourne dans un Space Hugging Face (Docker, port 7860), avec la base et les vidéos chez Supabase
-(détail : [infra/README.md](../infra/README.md)).
+En ligne, l'API tourne dans un conteneur de la VM Azure, derrière Caddy (HTTPS), avec un conteneur PostgreSQL 16 et
+le volume `videos` (décision 0010 ; VM, Compose et `.env` : M1, [infra/README.md](../infra/README.md)). Même image en
+local (`docker compose up`) et sur la VM : [infra/backend.Dockerfile](../infra/backend.Dockerfile).
+
+| Élément | Où | Ce qui survit à une mise à jour |
+|---|---|---|
+| Tables (contrat C3) | Conteneur `postgres`, volume `pgdata` ; créées par l'API à son démarrage si elles manquent | Tout : comptes, vidéos, analyses, événements |
+| Vidéos | Volume `videos` monté sur `/storage` (`STORAGE_BACKEND=local`, `STORAGE_DIR=/storage`) | Tout : le reste du conteneur est recréé à chaque mise à jour |
+| IA | Image : `ai/` (sans tests ni entraînement), MediaPipe, OpenCV, MLflow, modèle de pose `/app/pose_landmarker_full.task` | — (reconstruite) |
+| Modèles des exercices | Lus sur DagsHub (`MLFLOW_TRACKING_URI`, alias `production`) à la première analyse de chaque exercice après un démarrage | — (relus après chaque démarrage) |
+| Messages de correction | Image : `data/catalogs/` (contrat C5) | — (reconstruite) |
+
+- **L'API n'écrit que dans `STORAGE_DIR`** (et dans `/tmp` pour les fichiers temporaires de MLflow, perdus sans
+  dommage) : une vidéo est d'abord écrite dans un fichier temporaire du même dossier, puis renommée ; une VM Spot
+  arrêtée pendant l'écriture ne laisse jamais de vidéo tronquée.
+- **`DATABASE_URL`** pointe vers le conteneur : `postgresql://<POSTGRES_USER>:<POSTGRES_PASSWORD>@postgres:5432/<POSTGRES_DB>`
+  (caractères spéciaux du mot de passe encodés : `@` → `%40`).
+- **Pas de migration** : au démarrage, l'API crée les tables absentes mais ne modifie jamais une table existante.
+  Après la mise en ligne, toute modification de `app/models.py` qui touche une table existante demande une migration
+  (à préparer avec M1 : sauvegarde `pg_dump`, puis changement de schéma).
+- **`AI_MODE=local`** : premier envoi d'un exercice après un démarrage plus lent (chargement des modèles, 5 à 30 s
+  depuis DagsHub) ; DagsHub injoignable → les règles des modules prennent le relais (`model_version` vide).
+- **Le chemin du modèle de pose est imposé par Compose** (`AI_POSE_MODEL` dans `environment`) : une ligne
+  `AI_POSE_MODEL=` vide dans le `.env` l'emporterait sinon sur l'image, et chaque analyse échouerait.
+- **Image de 2,8 Go** (MediaPipe, OpenCV, MLflow) ; mémoire mesurée : environ 300 Mo pour l'API après des analyses.
+
+Vérifier sur la VM (M1), depuis `/opt/coach-kine` :
+
+```bash
+docker compose -f infra/docker-compose.prod.yml exec backend python -m app.check_connections
+#   Base OK : postgresql 16.x (postgres)        Stockage OK (local, /storage)
+docker compose -f infra/docker-compose.prod.yml exec backend python -m ai.core.analyze /storage/<clé>.mp4 squat
+#   résultat C4 et durée de chaque étape (temps d'analyse sur la VM, Sprint 3)
+```
+
+Règles qui permettent ce déploiement sans changer le code :
 
 - **Configuration par variables d'environnement** uniquement : `DATABASE_URL`, `JWT_SECRET`, `ALLOWED_ORIGINS`,
-  `AI_MODE`, `STORAGE_BACKEND`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `MLFLOW_TRACKING_URI`. Jamais de `localhost` dans le code.
-- **Stockage des vidéos derrière une interface** (`save`, `open`, `delete`) : dossier local au Sprint 1,
-  implémentation Supabase Storage au Sprint 2 (`STORAGE_BACKEND=supabase`). Rien n'est écrit sur le disque du Space.
-- **Accès à la base regroupé dans une couche unique** : si le test de M1 montre que le Space ne peut pas joindre
-  PostgreSQL (ports sortants limités à 80, 443, 8080), cette couche passera par l'API REST de Supabase.
+  `AI_MODE`, `STORAGE_BACKEND`, `STORAGE_DIR`, `MLFLOW_TRACKING_URI`. Jamais de `localhost` dans le code.
+- **Stockage des vidéos derrière une interface** (`save`, `open`, `local_path`, `delete`) : dossier local
+  (`STORAGE_BACKEND=local`) ou Supabase Storage (`supabase`, ancien plan gardé en secours).
+- **Accès à la base regroupé dans une couche unique** (`app/repository.py`).
 - **CORS piloté par `ALLOWED_ORIGINS`** : en ligne, l'adresse Vercel du frontend.
 - **Upload reçu directement du navigateur** (multipart sur `POST /videos`), vidéos ≤ 50 Mo (contrat C1).
 
-## Utiliser Supabase
+## Utiliser Supabase (ancien plan 0006, gardé en secours)
 
 Déjà en place : `app/config.py` (variables), `app/db.py` (SQLAlchemy + psycopg 3) et `app/services/storage.py`
 (`LocalStorage`, `SupabaseStorage` par l'API REST de Storage, avec `httpx` ; aucun SDK Supabase).
@@ -265,4 +297,16 @@ Vérifier les accès (dépose puis supprime un petit fichier `healthcheck/…` d
 cd backend
 python -m app.check_connections     # « Base OK » et « Stockage OK » attendus
 python -m pytest                    # tests du backend, sans réseau (SQLite, Storage simulé)
+```
+
+## Rejouer les tests sur PostgreSQL
+
+Les tests tournent sur SQLite en mémoire ; `TEST_DATABASE_URL` les rejoue sur un vrai PostgreSQL 16, comme celui de la VM
+(la base est **vidée avant chaque test** : ne jamais y mettre une base qui contient des données) :
+
+```powershell
+docker run -d --rm --name coach-test-db -e POSTGRES_PASSWORD=test -p 55432:5432 postgres:16
+$env:TEST_DATABASE_URL = "postgresql://postgres:test@localhost:55432/postgres"
+python -m pytest                    # mêmes tests, sur PostgreSQL
+Remove-Item Env:TEST_DATABASE_URL; docker stop coach-test-db
 ```
