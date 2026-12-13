@@ -136,13 +136,72 @@ changement de variable (`frontend/docs/bascule-api-reelle.md`).
   depuis un autre réseau, `nc -vz -G 5 coach-kine.francecentral.cloudapp.azure.com 22` échoue (`timed out`) alors
   que le port 443 répond.
 - **Disque persistant.** Contrairement au Space, la base et les vidéos restent sur la VM (volumes `pgdata` et
-  `videos`). Une **sauvegarde** de la base (`pg_dump`) et des vidéos est copiée hors de la VM chaque semaine et
-  avant chaque démo.
+  `videos`). La base est sauvegardée chaque jour sur la VM ; la base et les vidéos sont copiées hors de la VM
+  chaque semaine et avant chaque démo (voir « Sauvegardes » ci-dessous).
 - **Coût.** La VM consomme le crédit tant qu'elle est allumée : activer l'**arrêt automatique** la nuit, l'arrêter
   depuis le portail (état « Désallouée ») quand personne ne s'en sert, et vérifier le crédit chaque semaine.
-- **Mises à jour de sécurité** automatiques du système (`unattended-upgrades`).
+- **Mises à jour de sécurité** automatiques du système (`unattended-upgrades`, réglé par `infra/vm/setup.sh`).
+  Pas de redémarrage automatique : l'arrêt du soir et le démarrage suivant appliquent les mises à jour du noyau.
+- **Journaux des conteneurs** limités à 3 × 10 Mo par service (`x-logging` de `infra/docker-compose.prod.yml`).
 - **Secrets** uniquement dans `/opt/coach-kine/.env` sur la VM et dans les secrets GitHub ; jamais dans le dépôt
   ni dans un message.
+
+### Préparer la VM (M1.11)
+
+Tout se fait depuis le dossier du dépôt sur la VM, `/opt/coach-kine`, avec le `.env` de la VM à sa racine.
+
+1. **Code à jour sur la VM.** En attendant la clé de déploiement (M1.14), depuis le poste de M1, à la racine du
+   dépôt, sur la branche à déployer (seuls les fichiers suivis par Git partent : jamais le `.env` du poste) :
+
+   ```bash
+   export VM_HOST=coach-kine.francecentral.cloudapp.azure.com
+   git archive --format=tar HEAD | ssh -i ~/.ssh/coach-kine-vm_key.pem azureuser@$VM_HOST \
+     'tar -x --no-same-owner -C /opt/coach-kine'
+   ```
+
+2. **`.env` de la VM** (`/opt/coach-kine/.env`, droits 600), à partir de `.env.example` : `API_DOMAIN` = nom DNS de
+   la VM ; `POSTGRES_PASSWORD` et `JWT_SECRET` générés **sur la VM**, jamais recopiés ailleurs
+   (`openssl rand -hex 24`, `openssl rand -base64 48`) ; `DATABASE_URL=postgresql+psycopg://<POSTGRES_USER>:<POSTGRES_PASSWORD>@postgres:5432/<POSTGRES_DB>` ;
+   `AI_MODE=stub` ; `MLFLOW_TRACKING_URI` = adresse DagsHub (lecture sans jeton, dépôt public) ; à M1.16 :
+   `ALLOWED_ORIGINS=https://coach-kine.vercel.app` et `DEMO_MODE=0`.
+   **Piège :** PostgreSQL ne lit `POSTGRES_PASSWORD` qu'à la création du volume `pgdata`. Changer le mot de passe
+   dans le `.env` ensuite ne change pas celui de la base : l'API ne peut plus se connecter. Pour repartir d'une base
+   vide (aucune donnée à garder) : `docker compose ... down -v`, ce qui efface aussi les vidéos.
+3. **Réglages du système**, une fois puis après chaque changement de `infra/vm/` :
+   `sudo bash infra/vm/setup.sh` (Docker au démarrage, `unattended-upgrades`, droits du `.env`, dossier
+   `/var/backups/coach-kine`, minuteur de sauvegarde).
+4. **Services** : `docker compose -f infra/docker-compose.prod.yml --env-file .env up -d --build --wait`
+   (image de 2,8 Go avec l'IA : environ 3 min la première fois).
+5. **Vérification** : `sudo infra/vm/check.sh`. « VM prête » = aucun `ÉCHEC` ; les `ATTENTION` (CORS, `DEMO_MODE`)
+   sont réglées au premier déploiement (M1.16). À relancer après chaque déploiement et avant chaque démo.
+
+### Sauvegardes
+
+| | |
+|---|---|
+| Base, sur la VM | `infra/vm/backup.sh` : `pg_dump` (format « custom ») relu avant d'être gardé, dans `/var/backups/coach-kine/db/` (root seul), **7 dernières** gardées. Chaque jour à 22:45 UTC (minuteur `coach-kine-backup.timer`, avant l'arrêt de 23:00) ; si la VM était arrêtée, au démarrage suivant |
+| Hors de la VM | `infra/vm/pull-backup.sh`, depuis le poste de M1 (seule adresse admise sur le port 22) : nouvelle sauvegarde de la base, copie des sauvegardes, puis synchronisation du volume `videos` (seuls les nouveaux fichiers sont transférés). **Chaque semaine et avant chaque démo** |
+| Où, sur le poste | `~/coach-kine-backups/` (`db/` et `videos/`, droits 700), variable `DEST` : vidéos de patients et empreintes des mots de passe, donc jamais dans le dépôt ni dans un dossier synchronisé (iCloud, Drive), disque chiffré (FileVault) |
+| Vidéos, sur la VM | pas de seconde copie sur la VM : le disque de 30 Go ne peut pas garder chaque vidéo deux fois |
+| Journal | `journalctl -u coach-kine-backup.service` ; prochain passage : `systemctl list-timers coach-kine-backup.timer` |
+
+```bash
+export VM_HOST=coach-kine.francecentral.cloudapp.azure.com     # sur le poste de M1
+infra/vm/pull-backup.sh
+```
+
+**Restaurer** (VM recréée, mauvaise manipulation, déploiement raté) : copier la sauvegarde et les vidéos sur la VM
+(`rsync -a ~/coach-kine-backups/ azureuser@$VM_HOST:/tmp/restauration/`), puis sur la VM :
+
+```bash
+sudo infra/vm/restore.sh /tmp/restauration/db/coach-<date>.dump /tmp/restauration/videos
+rm -rf /tmp/restauration                                       # données de patients : ne pas les laisser traîner
+```
+
+Le script relit la sauvegarde, demande confirmation, arrête l'API, remplace les tables en une seule transaction
+(rien n'est changé en cas d'erreur), copie les vidéos dans le volume, puis relance l'API. Essai du 2026-12-13 sur
+une copie locale de la VM (projet Compose à part) : tables vidées et vidéos effacées, puis restauration : 4 comptes,
+2 programmes et 3 vidéos retrouvés, vidéo identique à l'octet près (md5), API saine (`app.check_connections`).
 
 ### Déploiement continu
 
@@ -219,7 +278,14 @@ infra/
 ├── frontend.Dockerfile       à venir : build Next.js standalone, pour la démo complète en local (Vercel construit lui-même)
 ├── docker-compose.prod.yml   VM Azure : caddy, backend, postgres ; volumes pgdata, videos, caddy_data, caddy_config (M1.8)
 ├── Caddyfile                 HTTPS automatique pour API_DOMAIN, corps de requête limité à 100 Mo (50 Mo contrôlés par le backend), renvoi vers backend:8000 (M1.8)
-└── loadtest/                 test de charge JMeter de l'API, en local uniquement : plan coach-kine.jmx et mode d'emploi (README.md)
+├── loadtest/                 test de charge JMeter de l'API, en local uniquement : plan coach-kine.jmx et mode d'emploi (README.md)
+└── vm/                       préparation et exploitation de la VM (M1.11) :
+    ├── setup.sh              réglages du système (sudo, sans effet si déjà faits) : Docker au démarrage, unattended-upgrades, minuteur de sauvegarde
+    ├── check.sh              liste de contrôle « VM prête » (sudo) : système, .env (sans afficher les secrets), services, HTTPS, sauvegardes
+    ├── backup.sh             sauvegarde de la base (pg_dump vérifié, 7 gardées), lancée chaque jour par le minuteur
+    ├── coach-kine-backup.*   service et minuteur systemd de la sauvegarde (22:45 UTC, rattrapée au démarrage)
+    ├── pull-backup.sh        sur le poste de M1 : copie la base et les vidéos hors de la VM
+    └── restore.sh            restauration d'une sauvegarde (base et vidéos), avec confirmation
 
 .dockerignore (racine)        contexte des images : ni .git, ni node_modules, ni données, ni .env
 ```
