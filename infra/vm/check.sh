@@ -117,6 +117,16 @@ else
 	fail "HTTPS : https://${domain:-<API_DOMAIN>}/health ne répond pas (docker compose logs caddy)"
 fi
 
+echo "Déploiement continu (M1.14)"
+runner_service_file="/home/deploy/actions-runner/.service"
+if [ -f "$runner_service_file" ]; then
+	check "exécuteur GitHub actif ($(cat "$runner_service_file"))" systemctl is-active --quiet "$(cat "$runner_service_file")"
+	owner="$(stat -c %U "$REPO_DIR")"
+	if [ "$owner" = deploy ]; then ok "$REPO_DIR appartient à deploy"; else fail "$REPO_DIR appartient à $owner (deploy attendu : install-runner.sh)"; fi
+else
+	warn "exécuteur GitHub pas installé : sudo GITHUB_REPO_URL=… bash $REPO_DIR/infra/vm/install-runner.sh"
+fi
+
 echo "Sauvegardes ($BACKUP_DIR)"
 check "minuteur coach-kine-backup.timer actif" systemctl is-active --quiet coach-kine-backup.timer
 if systemctl is-failed --quiet coach-kine-backup.service; then

@@ -80,6 +80,9 @@ avec `AI_MODE=local`.
   PR « contrat » ne la change pas.
 - **Copie du dépôt :** par `rsync` pour le test ; au Sprint 2, clé de déploiement GitHub en lecture seule et
   mise à jour par GitHub Actions.
+  *Mise à jour du 2026-12-13 (M1.14) :* le port 22 n'acceptant que les adresses de M1 (M1.13), la mise à jour se
+  fait par un exécuteur GitHub installé sur la VM, sans SSH ni clé de déploiement : décision
+  [0013](0013-deploiement-par-executeur-github-sur-la-vm.md).
 - Le Space Hugging Face n'est pas supprimé tant que la VM n'a pas fait ses preuves (plan de secours de 0006).
 
 ## Alternatives écartées
