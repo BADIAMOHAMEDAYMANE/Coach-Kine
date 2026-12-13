@@ -153,7 +153,8 @@ Relancer : `python -m ai.training.squat.train` (≈ 3 min).
 ## Décisions de M2.12 (modèle publié dans le registre)
 
 1. `python -m ai.training.squat.train --publish` : même entraînement et même essai que M2.11, puis le modèle final
-   devient une **nouvelle version** du modèle enregistré `squat-classifier`, qui prend l'alias **`production`**.
+   devient une **nouvelle version** du modèle enregistré `squat-classifier`, qui prend l'alias **`production`**
+   (depuis le suivi des expériences, seulement si elle bat le modèle en production : voir plus bas).
    C'est cette version que charge `analyze()` (M3.12) et qu'il écrit dans `model_version` (`squat-classifier@<n>`).
    Sans `--publish`, rien n'entre dans le registre.
 2. Serveur : `MLFLOW_TRACKING_URI` (DagsHub, avec `MLFLOW_TRACKING_USERNAME` et `MLFLOW_TRACKING_PASSWORD` dans les
@@ -163,3 +164,41 @@ Relancer : `python -m ai.training.squat.train` (≈ 3 min).
    tâche (`M2.11` ou `M2.12`) et les réglages retenus pour chaque personne jugée (`reglages_par_personne.csv`).
 4. Revenir à une version précédente : déplacer l'alias `production` sur elle dans l'interface MLflow de DagsHub, puis
    redémarrer le backend (le modèle est chargé une fois par processus).
+
+## Suivi des expériences dans MLflow
+
+**Règle : chaque expérience du squat laisse un essai dans MLflow** (DagsHub en équipe, sinon la base locale
+`mlruns/`). Une expérience est une commande qui enregistre son essai, jamais une cellule de notebook ; le notebook relit
+les résultats. Le point d'entrée commun est `tracking.py` (`experiment_run`).
+
+1. **Où :** toutes dans l'expérience C8 `squat-classifier`. Le tag `run_kind` dit ce que fait l'essai :
+
+   | `run_kind` | Commande | Ce que l'essai contient |
+   |---|---|---|
+   | `training` | `python -m ai.training.squat.train [--publish] [--force]` | mesures C8, tableaux, modèle final ; seul essai qui enregistre (et peut publier) un modèle |
+   | `model_comparison` | `python -m ai.training.squat.compare_models [--candidates …] [--threshold …]` | un essai parent (synthèse, graphique, meilleur candidat) et un essai enfant par candidat |
+   | `rule_comparison` | `python -m ai.training.squat.compare_rules` | courbes des deux règles de décision (M3.14), graphique, mesures à chaque seuil |
+
+   Dans l'interface MLflow de DagsHub, filtrer avec `tags.run_kind = "model_comparison"` (par exemple). Une comparaison
+   de modèles s'ouvre sur l'essai parent ; ses essais enfants se comparent côte à côte (bouton « Compare »).
+2. **Chaque essai** porte les tags C8 (`owner`, `dataset`, `split`), `run_kind`, la tâche, les versions de Python,
+   numpy, pandas et scikit-learn, et l'état du code : `git_commit`, et `git_dirty` = `true` s'il y avait des
+   changements non commités (le commit seul ne suffit alors pas à refaire l'essai). Chaque candidat d'une comparaison
+   porte les métriques obligatoires C8.
+3. **Comparaison des modèles à armes égales :** Random Forest, gradient boosting (`HistGradientBoostingClassifier`),
+   régression logistique et XGBoost (s'il est installé : `pip install xgboost`, pour l'essai seulement, pas dans
+   `ai/requirements.txt`). Chacun a une grille de 4 réglages, choisis par validation imbriquée comme pour le Random
+   Forest, puis il est jugé une personne de côté, avec la règle de décision du module (`squat.classify`) au seuil
+   `--threshold` (par défaut `CONFIDENCE_THRESHOLD`). Aucun candidat n'est publié par cette commande.
+4. **Porte champion / challenger** (`train.gate`) : avec `--publish`, la nouvelle version ne prend l'alias
+   `production` que si elle gagne **au moins +0,02 de F1 macro** sans **plus de +0,02 de fausses alertes** par
+   rapport à la version en production (mesures de son essai, une personne de côté). Avec cinq personnes, un écart plus
+   petit n'est pas significatif : à égalité, le champion reste. Sinon, la version est enregistrée sans l'alias.
+   La décision et sa raison sont notées sur la version (tags `gate` : `accepted`, `refused` ou `forced` ;
+   `gate_reason`). `--force` passe outre, et le note.
+5. **Seul `train.py` publie, et il n'entraîne que le Random Forest.** Un autre type de modèle en production
+   demanderait une décision de l'équipe : sa bibliothèque dans l'image du backend (M4, M1), et pour XGBoost des classes
+   numérotées que le module ne lit pas (`compare_models.EncodedXGBoost` les traduit pour la comparaison seulement).
+6. Les mesures du Random Forest dans l'essai `training` sont calculées avec la règle du module (`squat.classify` au
+   seuil `CONFIDENCE_THRESHOLD`) : quand le seuil changera (M2.15), les essais et la porte compareront les modèles tels
+   qu'ils servent.

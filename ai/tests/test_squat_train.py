@@ -4,6 +4,8 @@ Données fabriquées : chaque erreur décale sa variable de référence (dataset
 REHAB26 (ignoré si le jeu est absent) vérifie que le modèle fait mieux que la baseline par règles.
 """
 
+import os
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -117,7 +119,8 @@ def test_log_run_writes_the_c8_metrics_tags_and_a_loadable_model(tmp_path):
     assert set(REQUIRED_METRICS) | {f"f1_{code}" for code in RULES} <= set(run.data.metrics)
     assert set(REQUIRED_TAGS) <= set(run.data.tags) and run.data.tags["split"] == SPLIT_TAG_VALUE
     assert {"python_version", "numpy_version", "pandas_version", "sklearn_version"} <= set(run.data.tags)
-    assert run.data.tags["task"] == "M2.11"
+    assert run.data.tags["task"] == "M2.11" and run.data.tags["run_kind"] == "training"
+    assert len(run.data.tags["git_commit"]) == 40 and run.data.tags["git_dirty"] in ("true", "false")
     loaded = mlflow.sklearn.load_model(f"runs:/{run_id}/model")
     assert list(loaded.predict(table[list(MODEL_FEATURES)].head(3))) == list(model.predict(
         table[list(MODEL_FEATURES)].head(3)))
@@ -146,24 +149,42 @@ def command_line(tmp_path, monkeypatch):
 
 
 @pytest.mark.filterwarnings("ignore::DeprecationWarning")  # avertissement interne de MLflow (SQLAlchemy)
-def test_each_publication_is_a_new_version_with_the_production_alias(command_line, tmp_path, capsys):
+def test_publication_goes_to_production_only_if_it_beats_the_champion(command_line, tmp_path, capsys):
     import mlflow
 
     from coach_contracts.mlflow_conventions import PRODUCTION_ALIAS, REGISTERED_MODEL, model_version_string
 
-    run_ids = [train.main([str(tmp_path), "--publish"]) for _ in range(2)]
-    name, client = REGISTERED_MODEL[Exercise.SQUAT], mlflow.MlflowClient()
-    assert len(client.search_model_versions(f"name='{name}'")) == 2  # une version de plus à chaque publication
+    name = REGISTERED_MODEL[Exercise.SQUAT]
+    client = mlflow.MlflowClient(tracking_uri=os.environ["MLFLOW_TRACKING_URI"])  # base de ce test, pas la précédente
+    first = train.main([str(tmp_path), "--publish"])  # aucun champion : la version 1 passe en production
+    assert f"Modèle publié : {model_version_string(Exercise.SQUAT, 1)}" in capsys.readouterr().out
+    train.main([str(tmp_path), "--publish"])  # même modèle, mêmes mesures : pas assez meilleur
+    out = capsys.readouterr().out
+    assert f"Version {model_version_string(Exercise.SQUAT, 2)} enregistrée sans l'alias" in out
+    assert "pas assez meilleur" in out
     production = client.get_model_version_by_alias(name, PRODUCTION_ALIAS)
-    assert int(production.version) == 2 and production.run_id == run_ids[1]  # alias sur la dernière
-    assert f"Modèle publié : {model_version_string(Exercise.SQUAT, 2)}" in capsys.readouterr().out
-    run = client.get_run(run_ids[1])
+    assert int(production.version) == 1 and production.run_id == first  # le champion reste
+    assert client.get_model_version(name, "2").tags["gate"] == "refused"
+    forced = train.main([str(tmp_path), "--publish", "--force"])  # passer outre, et le noter
+    version = client.get_model_version(name, "3")
+    assert version.tags["gate"] == "forced" and version.tags["gate_reason"].startswith("forcé")
+    assert client.get_model_version_by_alias(name, PRODUCTION_ALIAS).run_id == forced
+    run = client.get_run(forced)
     assert run.data.tags["task"] == "M2.12" and run.data.metrics["rep_count_mae"] == pytest.approx(0.05)
-    assert "reglages_par_personne.csv" in [item.path for item in client.list_artifacts(run_ids[1])]
+    assert "reglages_par_personne.csv" in [item.path for item in client.list_artifacts(forced)]
     loaded = mlflow.sklearn.load_model(f"models:/{name}@{PRODUCTION_ALIAS}")  # ce que charge analyze() (M3.12)
     final, _ = train.fit_final(command_line)
     rows = command_line[list(MODEL_FEATURES)]
     assert list(loaded.predict(rows)) == list(final.predict(rows))
+
+
+def test_gate_needs_a_clear_gain_without_more_false_alarms():
+    champion = {"f1_macro": 0.43, "false_alarms": 0.37}
+    assert train.gate({"f1_macro": 0.40, "false_alarms": 0.50}, None)[0]  # aucun champion : on publie
+    assert train.gate({"f1_macro": 0.45, "false_alarms": 0.39}, champion)[0]  # +0,02 et +0,02 : juste assez
+    assert not train.gate({"f1_macro": 0.449, "false_alarms": 0.30}, champion)[0]  # gain trop petit
+    accepted, reason = train.gate({"f1_macro": 0.60, "false_alarms": 0.40}, champion)  # trop de fausses alertes
+    assert not accepted and "fausses alertes +0.030" in reason
 
 
 def test_default_tracking_uri_reads_the_environment(monkeypatch):

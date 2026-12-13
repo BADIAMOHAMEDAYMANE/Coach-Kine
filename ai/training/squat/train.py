@@ -10,18 +10,18 @@ la personne de test n'intervient jamais. Mêmes métriques que la baseline par r
 comparaison directe. Le modèle final est entraîné sur les cinq personnes et enregistré dans MLflow (expérience
 squat-classifier, métriques et tags obligatoires C8, versions des bibliothèques, réglages retenus pour chaque personne).
 Publication (M2.12) : avec --publish, le modèle final devient une nouvelle version du modèle enregistré
-squat-classifier, qui prend l'alias production, celui que charge analyze() (M3.12).
+squat-classifier. Elle ne prend l'alias production, celui que charge analyze() (M3.12), que si elle bat le modèle en
+production (porte champion / challenger, gate) ; --force passe outre et le note sur la version. Seul ce fichier
+publie, et il n'entraîne que le Random Forest : les autres candidats (compare_models.py) ne sont jamais publiés.
 
 Le notebook notebooks/M2.11_random_forest_squat.ipynb lit ce code. Lancement, depuis la racine du dépôt :
     python -m ai.training.squat.train              # ≈ 2 min ; jeu en argument, sinon KINE_DATASETS ou ../datasets
-    python -m ai.training.squat.train --publish    # … et modèle publié avec l'alias production (M2.12)
-MLflow : MLFLOW_TRACKING_URI si elle est renseignée (DagsHub : avec MLFLOW_TRACKING_USERNAME et
-MLFLOW_TRACKING_PASSWORD, jamais écrits dans le code), sinon une base locale dans mlruns/ (ignoré par Git).
+    python -m ai.training.squat.train --publish    # … et nouvelle version, en production si elle bat le champion
+Essais MLflow : tracking.py (serveur, expérience squat-classifier, tags communs).
 """
 
 import argparse
 import os
-import platform
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from itertools import product
@@ -36,6 +36,7 @@ from ai.core import analyze as analysis
 from ai.core.toolkit import participant_split
 from ai.exercises.squat import (
     CLASSES,  # CORRECT + codes C5, ordre du catalogue squat.csv
+    CONFIDENCE_THRESHOLD,
     CORRECT,
     MODEL_FEATURES,
     classify,
@@ -44,21 +45,23 @@ from ai.exercises.squat import (
 )
 from ai.training.squat.counting import rules_summary
 from ai.training.squat.dataset import VIEW_BINS, view_bin
-from coach_contracts.conventions import Exercise
-from coach_contracts.mlflow_conventions import (
-    EXPERIMENT,
-    PRODUCTION_ALIAS,
-    REGISTERED_MODEL,
-    SPLIT_TAG_VALUE,
-    model_version_string,
+from ai.training.squat.tracking import (  # noqa: F401 (default_tracking_uri : importée par le module du bras)
+    DATASET_TAG,
+    REPO,
+    default_tracking_uri,
+    experiment_run,
+    log_tables,
 )
+from coach_contracts.conventions import Exercise
+from coach_contracts.mlflow_conventions import PRODUCTION_ALIAS, REGISTERED_MODEL, model_version_string
 
-REPO = Path(__file__).resolve().parents[3]
 SEED = 0
 N_TREES = 300
 PARAM_GRID = {"min_samples_leaf": (1, 5), "max_features": ("sqrt", 0.5)}  # petit réglage, validation imbriquée
 TRUSTED_TYPES = ["sklearn.tree._tree.Tree"]  # arbres de notre propre entraînement (format skops de MLflow 3)
-DATASET_TAG = "REHAB26 exercice 6 (squat)"
+# Porte champion / challenger de --publish (gate) : gain minimal de F1 macro, hausse maximale des fausses alertes
+GATE_MIN_F1_GAIN = 0.02
+GATE_MAX_FALSE_ALARM_RISE = 0.02
 
 
 def make_model(**params) -> RandomForestClassifier:
@@ -77,23 +80,26 @@ def _grid(grid: dict[str, Sequence]) -> list[dict]:
     return [dict(zip(grid, values, strict=True)) for values in product(*grid.values())]
 
 
-def _out_of_fold(table: pd.DataFrame, features: Sequence[str], params: dict) -> np.ndarray:
+def _out_of_fold(table: pd.DataFrame, features: Sequence[str], params: dict,
+                 factory: Callable[..., object] | None = None) -> np.ndarray:
     """Classe prédite pour chaque ligne par un modèle qui n'a pas vu la personne de cette ligne."""
+    factory = factory or make_model
     predicted = np.empty(len(table), dtype=object)
     for train, test in participant_split(table["person"].to_numpy()):
-        model = make_model(**params).fit(table.iloc[train][list(features)], table.iloc[train]["type"])
+        model = factory(**params).fit(table.iloc[train][list(features)], table.iloc[train]["type"])
         predicted[test] = model.predict(table.iloc[test][list(features)])
     return predicted
 
 
 def tune(table: pd.DataFrame, features: Sequence[str] = MODEL_FEATURES,
-         grid: dict[str, Sequence] | None = None) -> dict:
+         grid: dict[str, Sequence] | None = None, factory: Callable[..., object] | None = None) -> dict:
     """Paramètres de la grille (PARAM_GRID par défaut) qui donnent le meilleur F1 macro, une personne de côté, sur
-    les personnes de `table` seulement."""
+    les personnes de `table` seulement. `factory(**params)` construit le modèle (make_model par défaut : le Random
+    Forest ; compare_models.py y passe les autres candidats)."""
     grid = grid or PARAM_GRID
     scores = []
     for params in _grid(grid):
-        errors = to_errors(_out_of_fold(table, features, params))
+        errors = to_errors(_out_of_fold(table, features, params, factory))
         scores.append(rules_summary(table["errors"].reset_index(drop=True), errors)["f1_macro"])
     return _grid(grid)[int(np.argmax(scores))]
 
@@ -111,16 +117,18 @@ class CrossValidation:
 
 def cross_validate(table: pd.DataFrame, features: Sequence[str] = MODEL_FEATURES,
                    grid: dict[str, Sequence] | None = None,
-                   tuner: Callable[..., dict] = tune) -> CrossValidation:
+                   tuner: Callable[..., dict] = tune,
+                   factory: Callable[..., object] | None = None) -> CrossValidation:
     """Une personne de côté, chacune à son tour : réglage (tuner) et entraînement sur les autres, prédiction sur
-    elle. `table` : dataset.feature_table (une ligne par répétition et par caméra)."""
+    elle. `table` : dataset.feature_table (une ligne par répétition et par caméra). `factory(**params)` construit le
+    modèle (make_model par défaut) ; un tuner reçoit alors aussi `factory`."""
     result = CrossValidation(predicted=pd.Series(index=table.index, dtype=object),
                              probabilities=pd.DataFrame(0.0, index=table.index, columns=list(CLASSES)))
     for train, test in participant_split(table["person"].to_numpy()):
         person = str(table.iloc[test]["person"].iloc[0])
         known = table.iloc[train]
-        params = tuner(known, features, grid)
-        model = make_model(**params).fit(known[list(features)], known["type"])
+        params = tuner(known, features, grid, factory=factory) if factory else tuner(known, features, grid)
+        model = (factory or make_model)(**params).fit(known[list(features)], known["type"])
         rows = table.iloc[test][list(features)]
         result.predicted.iloc[test] = model.predict(rows)
         result.probabilities.loc[rows.index, list(model.classes_)] = model.predict_proba(rows)
@@ -192,60 +200,87 @@ def video_repetitions(model: RandomForestClassifier, video_path: str | Path) -> 
     return reps.assign(predicted=predicted.to_numpy(), probability=np.round(chosen, 2))
 
 
-def default_tracking_uri() -> str:
-    """MLFLOW_TRACKING_URI si elle est renseignée (Compose, DagsHub), sinon une base SQLite locale dans mlruns/."""
-    return os.environ.get("MLFLOW_TRACKING_URI") or "sqlite:///" + (REPO / "mlruns" / "mlflow.db").as_posix()
-
-
-def environment() -> dict[str, str]:
-    """Versions qui ont produit un essai (revue de M1, 22/11) : avec les mêmes versions, les chiffres se refont à
-    l'identique."""
-    import sklearn
-
-    return {"python_version": platform.python_version(), "numpy_version": np.__version__,
-            "pandas_version": pd.__version__, "sklearn_version": sklearn.__version__}
-
-
 def log_run(model: RandomForestClassifier, params: dict, metrics: dict[str, float],
             tables: dict[str, pd.DataFrame], tracking_uri: str | None = None, publish: bool = False):
-    """Enregistre un entraînement dans l'expérience squat-classifier : paramètres, métriques (dont les obligatoires
-    C8), tags C8, versions des bibliothèques, tableaux (CSV) et modèle final avec un exemple d'entrée (noms des
-    variables). Avec `publish` (M2.12), le modèle devient une nouvelle version du modèle enregistré squat-classifier,
-    qui prend l'alias production. Rend les informations du modèle enregistré (ModelInfo de MLflow : run_id,
-    registered_model_version)."""
+    """Enregistre un entraînement (essai « training ») dans l'expérience squat-classifier : paramètres, métriques
+    (dont les obligatoires C8), tags communs (tracking.experiment_run), tableaux (CSV) et modèle final avec un exemple
+    d'entrée (noms des variables). Avec `publish` (M2.12), le modèle devient aussi une nouvelle version du modèle
+    enregistré squat-classifier, sans alias : c'est promote() qui décide s'il passe en production. Rend les
+    informations du modèle enregistré (ModelInfo de MLflow : run_id, registered_model_version)."""
     import mlflow  # import local : seul l'enregistrement a besoin de MLflow
 
-    uri = tracking_uri or default_tracking_uri()
-    mlflow.set_tracking_uri(uri)
-    name = EXPERIMENT[Exercise.SQUAT]
-    if mlflow.get_experiment_by_name(name) is None and uri.startswith("sqlite:///"):
-        artifacts = Path(uri.removeprefix("sqlite:///")).parent / "artifacts"  # à côté de la base locale
-        mlflow.create_experiment(name, artifact_location=artifacts.as_uri())
-    mlflow.set_experiment(name)
     registered = REGISTERED_MODEL[Exercise.SQUAT] if publish else None
-    with mlflow.start_run(run_name="random-forest"):
-        mlflow.set_tags({"owner": "M2", "dataset": DATASET_TAG, "split": SPLIT_TAG_VALUE,
-                         "task": "M2.12" if publish else "M2.11", "model_type": "RandomForestClassifier",
-                         **environment()})
+    with experiment_run("training", "M2.12" if publish else "M2.11", "random-forest", tracking_uri,
+                        tags={"model_type": "RandomForestClassifier"}):
         mlflow.log_params({"model": "RandomForestClassifier", "n_estimators": N_TREES, "class_weight": "balanced",
-                           "features": len(model.feature_names_in_), **params})
+                           "features": len(model.feature_names_in_), "threshold": CONFIDENCE_THRESHOLD, **params})
         mlflow.log_metrics({key: float(value) for key, value in metrics.items()})
-        for file_name, table in tables.items():
-            mlflow.log_text(table.to_csv(), f"{file_name}.csv")
+        log_tables(tables)
         example = pd.DataFrame([np.zeros(len(model.feature_names_in_))], columns=model.feature_names_in_)
-        logged = mlflow.sklearn.log_model(model, name="model", input_example=example,
-                                          skops_trusted_types=TRUSTED_TYPES, registered_model_name=registered)
-    if publish:
-        mlflow.MlflowClient().set_registered_model_alias(registered, PRODUCTION_ALIAS, logged.registered_model_version)
-    return logged
+        return mlflow.sklearn.log_model(model, name="model", input_example=example,
+                                        skops_trusted_types=TRUSTED_TYPES, registered_model_name=registered)
+
+
+def gate(challenger: dict[str, float], champion: dict[str, float] | None) -> tuple[bool, str]:
+    """Porte champion / challenger : le nouveau modèle ne remplace celui en production que s'il gagne au moins
+    GATE_MIN_F1_GAIN de F1 macro sans ajouter plus de GATE_MAX_FALSE_ALARM_RISE de fausses alertes (mesures une
+    personne de côté, mêmes données). Avec cinq personnes, un écart plus petit n'est pas significatif : à égalité, le
+    champion reste. Rend la décision et sa raison, en clair."""
+    if champion is None:
+        return True, "aucun modèle en production"
+    gain = challenger["f1_macro"] - champion["f1_macro"]
+    rise = challenger["false_alarms"] - champion["false_alarms"]
+    shown = f"F1 macro {gain:+.3f} (au moins +{GATE_MIN_F1_GAIN}), fausses alertes {rise:+.3f} " \
+            f"(au plus +{GATE_MAX_FALSE_ALARM_RISE})"
+    accepted = gain >= GATE_MIN_F1_GAIN - 1e-9 and rise <= GATE_MAX_FALSE_ALARM_RISE + 1e-9
+    return accepted, ("meilleur que le modèle en production : " if accepted else "pas assez meilleur : ") + shown
+
+
+def champion_metrics(client) -> tuple[str | None, dict[str, float] | None]:
+    """Version du modèle squat-classifier qui porte l'alias production et métriques de son essai d'entraînement ;
+    (None, None) s'il n'y en a pas encore."""
+    from mlflow.exceptions import MlflowException
+
+    try:
+        version = client.get_model_version_by_alias(REGISTERED_MODEL[Exercise.SQUAT], PRODUCTION_ALIAS)
+    except MlflowException:
+        return None, None
+    return version.version, client.get_run(version.run_id).data.metrics
+
+
+def promote(logged, metrics: dict[str, float], force: bool = False) -> tuple[bool, str]:
+    """Décide si la version publiée par log_run(publish=True) prend l'alias production (gate), et le note sur la
+    version (tags gate et gate_reason). `force` passe outre un refus, et le note aussi. Rend la décision et sa
+    raison."""
+    import mlflow
+
+    client = mlflow.MlflowClient()
+    name, version = REGISTERED_MODEL[Exercise.SQUAT], str(logged.registered_model_version)
+    champion_version, champion = champion_metrics(client)
+    accepted, reason = gate(metrics, champion)
+    if champion_version is not None:
+        reason += f" (champion : {model_version_string(Exercise.SQUAT, int(champion_version))})"
+    forced = force and not accepted
+    if forced:
+        accepted, reason = True, "forcé (--force) malgré : " + reason
+    decision = "forced" if forced else "accepted" if accepted else "refused"
+    client.set_model_version_tag(name, version, "gate", decision)
+    client.set_model_version_tag(name, version, "gate_reason", reason)
+    if accepted:
+        client.set_registered_model_alias(name, PRODUCTION_ALIAS, version)
+    return accepted, reason
 
 
 def main(argv: list[str] | None = None) -> str:
     """Évaluation par participant (règles et Random Forest), comptage, modèle final et run MLflow ; avec --publish,
-    le modèle final est publié avec l'alias production (M2.12). Rend l'id du run."""
+    le modèle final devient une nouvelle version du registre, qui ne prend l'alias production que si elle bat le
+    modèle en production (gate), ou avec --force. Rend l'id du run."""
     parser = argparse.ArgumentParser(description="Random Forest du squat (M2.11), appris et mesuré sur REHAB26.")
     parser.add_argument("datasets", nargs="?", default=None, help="dossier des jeux (défaut : KINE_DATASETS)")
-    parser.add_argument("--publish", action="store_true", help="publier le modèle final avec l'alias production")
+    parser.add_argument("--publish", action="store_true",
+                        help="publier le modèle final ; alias production seulement s'il bat le modèle en production")
+    parser.add_argument("--force", action="store_true", help="avec --publish : alias production même s'il ne bat pas "
+                        "le modèle en production (noté sur la version)")
     args = parser.parse_args(argv)
     datasets_dir = args.datasets or os.environ.get("KINE_DATASETS") or REPO.parent / "datasets"
 
@@ -262,21 +297,26 @@ def main(argv: list[str] | None = None) -> str:
     table = feature_table(datasets_dir)
     rules = rules_summary(table["errors"], rules_leave_one_person_out(table))
     result = cross_validate(table)
-    forest = summary(table, result.predicted)
+    predicted = with_threshold(result.probabilities, CONFIDENCE_THRESHOLD)  # comme le module (squat.classify)
+    forest = summary(table, predicted)
     features, reps = sequence_features(datasets_dir)
     blocks_table = blocks(reps)
     counting = count_summary(leave_one_person_out(blocks_table, count_grid(features, blocks_table)))
     model, params = fit_final(table)
     metrics = {**forest, "rep_count_mae": counting["rep_count_mae"], **{f"rules_{k}": v for k, v in rules.items()}}
-    tables = {"confusion": confusion(table, result.predicted), "per_person": per_person(table, result.predicted),
-              "per_view": per_view(table, result.predicted), "importances": importances(model).to_frame("importance"),
+    tables = {"confusion": confusion(table, predicted), "per_person": per_person(table, predicted),
+              "per_view": per_view(table, predicted), "importances": importances(model).to_frame("importance"),
               "reglages_par_personne": pd.DataFrame(result.params).T.rename_axis("personne_jugee")}
     logged = log_run(model, params, metrics, tables, publish=args.publish)
     print(pd.DataFrame({"règles": rules, "random forest": forest}).to_string())
     print(f"Comptage : {counting} ; paramètres : {params} ; run MLflow {logged.run_id} ({default_tracking_uri()})")
     if args.publish:
         version = model_version_string(Exercise.SQUAT, int(logged.registered_model_version))
-        print(f"Modèle publié : {version} (alias {PRODUCTION_ALIAS})")
+        accepted, reason = promote(logged, metrics, force=args.force)
+        if accepted:
+            print(f"Modèle publié : {version} (alias {PRODUCTION_ALIAS}) ; {reason}")
+        else:
+            print(f"Version {version} enregistrée sans l'alias {PRODUCTION_ALIAS} ; {reason}")
     return logged.run_id
 
 
