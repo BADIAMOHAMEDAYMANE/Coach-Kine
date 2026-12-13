@@ -42,6 +42,8 @@ if [ ! -x "$RUNNER_DIR/config.sh" ]; then
 	echo "$RUNNER_SHA256  $archive" | sha256sum --check --quiet
 	install -d -m 750 -o "$RUNNER_USER" -g "$RUNNER_USER" "$RUNNER_DIR"
 	tar -xzf "$archive" -C "$RUNNER_DIR"
+	# tar remet les droits de l'archive (755) sur le dossier : le jeton de l'exécuteur y est rangé
+	chmod 750 "$RUNNER_DIR"
 	chown -R "$RUNNER_USER:$RUNNER_USER" "$RUNNER_DIR"
 	"$RUNNER_DIR/bin/installdependencies.sh"
 fi
