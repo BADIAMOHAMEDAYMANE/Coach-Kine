@@ -20,9 +20,9 @@ RUNNER_NAME="${RUNNER_NAME:-coach-kine-vm}"
 APP_DIR="${APP_DIR:-/opt/coach-kine}"
 RUNNER_DIR="/home/$RUNNER_USER/actions-runner"
 
-[ "$(id -u)" -eq 0 ] || { echo "À lancer avec sudo" >&2; exit 1; }
-[ -f "$APP_DIR/infra/docker-compose.prod.yml" ] || { echo "Dépôt introuvable dans $APP_DIR (variable APP_DIR)" >&2; exit 1; }
-[ -f "$APP_DIR/.env" ] || { echo "$APP_DIR/.env absent : préparer la VM d'abord (infra/README.md, M1.11)" >&2; exit 1; }
+[[ "$(id -u)" -eq 0 ]] || { echo "À lancer avec sudo" >&2; exit 1; }
+[[ -f "$APP_DIR/infra/docker-compose.prod.yml" ]] || { echo "Dépôt introuvable dans $APP_DIR (variable APP_DIR)" >&2; exit 1; }
+[[ -f "$APP_DIR/.env" ]] || { echo "$APP_DIR/.env absent : préparer la VM d'abord (infra/README.md, M1.11)" >&2; exit 1; }
 
 echo "1/4 Utilisateur $RUNNER_USER (groupe docker, sans sudo)"
 id "$RUNNER_USER" >/dev/null 2>&1 || useradd --create-home --shell /bin/bash "$RUNNER_USER"
@@ -33,10 +33,11 @@ chown -R "$RUNNER_USER:$RUNNER_USER" "$APP_DIR"
 chmod 600 "$APP_DIR/.env"
 
 echo "3/4 Exécuteur GitHub $RUNNER_VERSION dans $RUNNER_DIR"
-if [ ! -x "$RUNNER_DIR/config.sh" ]; then
+if [[ ! -x "$RUNNER_DIR/config.sh" ]]; then
 	archive="$(mktemp)"
 	trap 'rm -f "$archive"' EXIT
-	curl -fsSL -o "$archive" \
+	# HTTPS imposé, redirections comprises (--proto) : le téléchargement ne peut pas basculer en HTTP
+	curl --proto '=https' --tlsv1.2 -fsSL -o "$archive" \
 		"https://github.com/actions/runner/releases/download/v$RUNNER_VERSION/actions-runner-linux-x64-$RUNNER_VERSION.tar.gz"
 	# Une archive dont l'empreinte diffère n'est jamais décompressée
 	echo "$RUNNER_SHA256  $archive" | sha256sum --check --quiet
@@ -50,14 +51,14 @@ fi
 
 echo "4/4 Enregistrement auprès de GitHub et service systemd"
 cd "$RUNNER_DIR"
-if [ ! -f .runner ]; then
+if [[ ! -f .runner ]]; then
 	read -rsp "Jeton d'enregistrement de l'exécuteur (il ne s'affiche pas) : " token
 	echo
 	sudo -u "$RUNNER_USER" ./config.sh --unattended --url "$REPO_URL" --token "$token" \
 		--name "$RUNNER_NAME" --labels "$RUNNER_NAME" --work _work --replace
 	unset token
 fi
-[ -f .service ] || ./svc.sh install "$RUNNER_USER"
+[[ -f .service ]] || ./svc.sh install "$RUNNER_USER"
 ./svc.sh start
 systemctl is-active --quiet "$(cat .service)" && echo "Exécuteur actif : service $(cat .service)"
 echo "Vérifier dans GitHub : Settings → Actions → Runners → $RUNNER_NAME « Idle »."

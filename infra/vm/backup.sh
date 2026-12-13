@@ -28,7 +28,7 @@ for _ in $(seq 1 30); do
 	fi
 	sleep 10
 done
-if [ "$ready" -ne 1 ]; then
+if [[ "$ready" -ne 1 ]]; then
 	echo "Échec : PostgreSQL ne répond pas (docker compose ps pour voir l'état des services)" >&2
 	exit 1
 fi
@@ -45,7 +45,7 @@ compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --
 
 # Une sauvegarde illisible ne doit jamais remplacer les précédentes : relire sa table des matières.
 tables="$(compose exec -T postgres pg_restore --list < "$part" | grep -c ' TABLE DATA ' || true)"
-if [ "${tables:-0}" -eq 0 ]; then
+if [[ "${tables:-0}" -eq 0 ]]; then
 	echo "Échec : la sauvegarde ne contient aucune table, sauvegardes précédentes conservées" >&2
 	exit 1
 fi

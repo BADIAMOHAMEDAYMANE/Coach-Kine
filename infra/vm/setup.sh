@@ -12,8 +12,8 @@ set -euo pipefail
 REPO_DIR="${REPO_DIR:-/opt/coach-kine}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/coach-kine}"
 
-[ "$(id -u)" -eq 0 ] || { echo "À lancer avec sudo" >&2; exit 1; }
-[ -f "$REPO_DIR/infra/docker-compose.prod.yml" ] || { echo "Dépôt introuvable dans $REPO_DIR (variable REPO_DIR)" >&2; exit 1; }
+[[ "$(id -u)" -eq 0 ]] || { echo "À lancer avec sudo" >&2; exit 1; }
+[[ -f "$REPO_DIR/infra/docker-compose.prod.yml" ]] || { echo "Dépôt introuvable dans $REPO_DIR (variable REPO_DIR)" >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 
 echo "1/5 Docker lancé au démarrage de la VM (les conteneurs repartent seuls : restart unless-stopped)"
@@ -23,7 +23,7 @@ echo "2/5 Mises à jour de sécurité automatiques (unattended-upgrades)"
 missing=""
 dpkg -s unattended-upgrades >/dev/null 2>&1 || missing="$missing unattended-upgrades"
 command -v rsync >/dev/null 2>&1 || missing="$missing rsync"
-if [ -n "$missing" ]; then
+if [[ -n "$missing" ]]; then
 	apt-get update -q
 	# shellcheck disable=SC2086 # liste de paquets volontairement découpée
 	apt-get install -y -q $missing
@@ -36,7 +36,7 @@ EOF
 systemctl enable --now unattended-upgrades.service apt-daily.timer apt-daily-upgrade.timer
 
 echo "3/5 Fichier .env lisible par son propriétaire seul"
-if [ -f "$REPO_DIR/.env" ]; then
+if [[ -f "$REPO_DIR/.env" ]]; then
 	chmod 600 "$REPO_DIR/.env"
 else
 	echo "  ATTENTION : $REPO_DIR/.env absent : le créer à partir de .env.example (infra/README.md)"
