@@ -175,30 +175,44 @@ les résultats. Le point d'entrée commun est `tracking.py` (`experiment_run`).
 
    | `run_kind` | Commande | Ce que l'essai contient |
    |---|---|---|
-   | `training` | `python -m ai.training.squat.train [--publish] [--force]` | mesures C8, tableaux, modèle final ; seul essai qui enregistre (et peut publier) un modèle |
-   | `model_comparison` | `python -m ai.training.squat.compare_models [--candidates …] [--threshold …]` | un essai parent (synthèse, graphique, meilleur candidat) et un essai enfant par candidat |
+   | `training` | `python -m ai.training.squat.train [--model …] [--publish] [--force]` | un modèle : mesures C8, tableaux, modèle final ; seul essai qui enregistre (et peut publier) un modèle |
+   | `model_comparison` | `python -m ai.training.squat.compare_models [--candidates …] [--threshold …]` | aucun entraînement : relit le dernier essai `training` de chaque modèle et en fait la synthèse (tableau, graphique, meilleur modèle, ids des essais cités) |
    | `rule_comparison` | `python -m ai.training.squat.compare_rules` | courbes des deux règles de décision (M3.14), graphique, mesures à chaque seuil |
 
-   Dans l'interface MLflow de DagsHub, filtrer avec `tags.run_kind = "model_comparison"` (par exemple). Une comparaison
-   de modèles s'ouvre sur l'essai parent ; ses essais enfants se comparent côte à côte (bouton « Compare »).
+   Dans l'interface MLflow de DagsHub, filtrer avec `tags.run_kind = "training"` (par exemple) : chaque modèle a ses
+   essais d'entraînement, qui se comparent aussi côte à côte (bouton « Compare »).
 2. **Chaque essai** porte les tags C8 (`owner`, `dataset`, `split`), `run_kind`, la tâche, les versions de Python,
    numpy, pandas et scikit-learn, et l'état du code : `git_commit`, et `git_dirty` = `true` s'il y avait des
-   changements non commités (le commit seul ne suffit alors pas à refaire l'essai). Chaque candidat d'une comparaison
-   porte les métriques obligatoires C8.
-3. **Comparaison des modèles à armes égales :** Random Forest, gradient boosting (`HistGradientBoostingClassifier`),
-   régression logistique et XGBoost (s'il est installé : `pip install xgboost`, pour l'essai seulement, pas dans
-   `ai/requirements.txt`). Chacun a une grille de 4 réglages, choisis par validation imbriquée comme pour le Random
-   Forest, puis il est jugé une personne de côté, avec la règle de décision du module (`squat.classify`) au seuil
-   `--threshold` (par défaut `CONFIDENCE_THRESHOLD`). Aucun candidat n'est publié par cette commande.
-4. **Porte champion / challenger** (`train.gate`) : avec `--publish`, la nouvelle version ne prend l'alias
-   `production` que si elle gagne **au moins +0,02 de F1 macro** sans **plus de +0,02 de fausses alertes** par
-   rapport à la version en production (mesures de son essai, une personne de côté). Avec cinq personnes, un écart plus
-   petit n'est pas significatif : à égalité, le champion reste. Sinon, la version est enregistrée sans l'alias.
-   La décision et sa raison sont notées sur la version (tags `gate` : `accepted`, `refused` ou `forced` ;
-   `gate_reason`). `--force` passe outre, et le note.
-5. **Seul `train.py` publie, et il n'entraîne que le Random Forest.** Un autre type de modèle en production
-   demanderait une décision de l'équipe : sa bibliothèque dans l'image du backend (M4, M1), et pour XGBoost des classes
-   numérotées que le module ne lit pas (`compare_models.EncodedXGBoost` les traduit pour la comparaison seulement).
-6. Les mesures du Random Forest dans l'essai `training` sont calculées avec la règle du module (`squat.classify` au
-   seuil `CONFIDENCE_THRESHOLD`) : quand le seuil changera (M2.15), les essais et la porte compareront les modèles tels
-   qu'ils servent.
+   changements non commités (le commit seul ne suffit alors pas à refaire l'essai). Un essai `training` porte aussi
+   `candidate`, `model_type`, `publishable` et la mesure `model_size_mb`.
+3. **Un essai d'entraînement par modèle** (`candidates.py`, `--model`) : `random_forest` (par défaut),
+   `gradient_boosting` (`HistGradientBoostingClassifier`), `logistic_regression` et `xgboost` (s'il est installé :
+   `pip install xgboost`, pour l'essai seulement, pas dans `ai/requirements.txt`). Même procédure pour tous : grille de
+   réglages choisis par validation imbriquée, jugement une personne de côté avec la règle de décision du module
+   (`squat.classify` au seuil `CONFIDENCE_THRESHOLD`), donc les modèles sont comparés tels qu'ils serviraient.
+4. **La comparaison se construit à partir de ces essais** : `compare_models` prend, pour chaque modèle, son dernier
+   essai `training` et met de côté (tag `set_aside`) ceux qui ne sont pas comparables (autre jeu de données, autre
+   seuil, autres variables). Le tag `same_commit` dit si tous les essais cités viennent du même code.
+5. **Porte champion / challenger** (`promotion.py`) : le **champion** est la version qui porte l'alias `production`
+   (celle que charge `analyze()`). Avec `--publish`, la nouvelle version devient le **challenger** (alias
+   `challenger`) et ne prend la place du champion que si elle réussit quatre contrôles :
+
+   | Contrôle | Réussi si |
+   |---|---|
+   | `metrics` (REHAB26, une personne de côté) | F1 macro **au moins +0,02**, fausses alertes **au plus +0,02** |
+   | `people` (F1 macro de chaque personne) | au plus **une** personne où le F1 recule de plus de 0,05 |
+   | `calibration` (vidéo p1, squats corrects) | pas plus de fausses alertes que le champion |
+   | `compatibility` | modèle publiable, relu comme `analyze()` le relit, classes et variables du module, au plus 100 Mo |
+
+   Avec cinq personnes, un écart plus petit n'est pas significatif : à égalité, le champion reste. Un contrôle
+   impossible sur le poste (vidéo ou modèle MediaPipe absent) compte comme un échec. Les vidéos de test ne servent
+   jamais ici. La décision et chaque contrôle sont notés sur la version (tags `gate` : `accepted`, `refused` ou
+   `forced` ; `gate_reason` ; `check_<nom>`). `--force` passe outre les trois premiers, **jamais la compatibilité**.
+   Après une promotion, l'ancien champion prend l'alias `previous` (retour en arrière : remettre `production` sur
+   lui, puis redémarrer le backend) et l'alias `challenger` est retiré.
+6. **XGBoost ne se publie pas** (`--publish` refusé) : il faudrait sa bibliothèque dans l'image du backend (M4, M1),
+   et ses classes sont numérotées (`candidates.EncodedXGBoost` les traduit pour l'essai seulement). Les autres modèles
+   sont des modèles scikit-learn que le module lit tels quels ; en publier un autre que le Random Forest reste une
+   décision de l'équipe.
+7. Les autres membres ne voient que l'alias `production` : ni les essais, ni le challenger ne changent ce que charge
+   `analyze()`.
