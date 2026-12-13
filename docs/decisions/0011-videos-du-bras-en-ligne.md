@@ -1,6 +1,6 @@
 # 0011 — Vidéos réelles du bras : vidéos libres de droits en attendant celles de l'équipe
 
-**Statut :** Proposée
+**Statut :** Acceptée
 **Date :** 2026-11-16 · **Auteur :** M3 · **Blocs concernés :** ai
 
 ## Contexte
@@ -42,4 +42,5 @@ cahier des charges demande une fiche de décision pour tout autre jeu de donnée
 - Cadrage et lumière ne sont pas choisis : chaque vidéo passe le contrôle de qualité de
   `ai/training/arm_abduction/real_videos.py` ; celles qui échouent sont écartées, pas corrigées.
 - M2 peut faire de même pour le squat (`data/ground_truth/squat.csv`, même format).
-- M1 : décision à valider (statut « Acceptée »).
+- Acceptée par M1 le 2026-12-13 (M1.17). `data/ground_truth/arm_abduction.csv` n'avait pas de ligne dans
+  `.github/CODEOWNERS` (il revenait à M1 par défaut) : ligne ajoutée pour M3, comme `squat.csv` pour M2.

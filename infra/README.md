@@ -267,9 +267,10 @@ docker stats --no-stream                                               # mémoir
 | Machine virtuelle Azure | Payée sur le crédit tant qu'elle n'est pas désallouée ; une seule machine pour l'API, la base et les vidéos | Arrêt automatique, suivi du crédit, sauvegardes ; plan B local si la VM tombe |
 | DagsHub Free | Dépôt privé : 2 personnes au plus (propriétaire compris), 100 expériences suivies, usage non commercial. Dépôt public : collaborateurs et expériences sans limite | Dépôt passé en public le 2026-12-01 pour que M2 et M3 publient tous les deux ; le registre est lisible par tous |
 
-**Taille des vidéos :** la limite de 50 Mo venait de Supabase Free. La VM ne l'impose plus, mais le contrat **C1**
-garde 50 Mo tant qu'il n'est pas modifié par une pull request « contrat » (M1, validée par tous). La page C4
-annonce déjà « pas de limite de taille » : les deux pages sont à mettre en cohérence.
+**Taille des vidéos :** 50 Mo par vidéo (contrat **C1**, confirmé par M1.15 ; C4 aligné). La limite ne vient plus
+de Supabase Free mais du disque de 30 Go de la VM, partagé par la base, les images Docker et les vidéos, et du temps
+d'envoi depuis un téléphone. Le frontend la contrôle avant l'envoi, l'API répond `VIDEO_TOO_LARGE` au-delà, et Caddy
+coupe à 100 Mo.
 
 ## Calendrier
 

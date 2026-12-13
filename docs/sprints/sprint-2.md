@@ -18,7 +18,7 @@ Tâches du [Sprint 1](sprint-1.md) non terminées : elles gardent leur identifia
 | [x] | M1.7 | CI : un job de tests par bloc Python (backend, ai), en plus du job frontend | M1.1 | — |
 | [ ] | M1.9 | Noter le résultat du test de la VM dans la décision 0010 ; animer la démo interne | M1.8 | — |
 | [x] | M1.10 | README : démarrer le projet en une commande | M1.6 | — |
-| [ ] | M1.17 | Valider les décisions 0011 et 0012 (statut « Acceptée ») et les lignes CODEOWNERS ajoutées par M2.9 et M3.9 | M2.9, M3.9 | — |
+| [x] | M1.17 | Valider les décisions 0011 et 0012 (statut « Acceptée ») et les lignes CODEOWNERS ajoutées par M2.9 et M3.9 | M2.9, M3.9 | — |
 
 ## M1 — Projet & DevOps
 
@@ -29,8 +29,8 @@ Livrable : **VM prête, comptes créés, premier déploiement à J18**
 | [x] | M1.11 | VM prête : Docker, Caddy, `infra/docker-compose.prod.yml`, sauvegardes | M1.8, M1.13 | M1.14, M4.13 |
 | [x] | M1.12 | Comptes Vercel et DagsHub ; accès pour M2 et M3 ; secrets dans GitHub | — | M2.12, M3.11, M5.12 |
 | [x] | M1.13 | Ticket de quota Azure (Dasv7, 2 vCPU) ; port 22 limité aux adresses des membres | M1.8 | M1.11 |
-| [ ] | M1.14 | Job GitHub Actions de déploiement : mise à jour de la VM par SSH, clé de déploiement en lecture seule | M1.11 | M1.16 |
-| [ ] | M1.15 | PR « contrat » : mettre C1 et C4 d'accord sur la taille des vidéos (50 Mo ou pas de limite) | — | — |
+| [x] | M1.14 | Job GitHub Actions de déploiement : mise à jour de la VM par SSH, clé de déploiement en lecture seule (fait par un exécuteur GitHub sur la VM, sans SSH : décision 0013) | M1.11 | M1.16 |
+| [x] | M1.15 | PR « contrat » : mettre C1 et C4 d'accord sur la taille des vidéos (50 Mo ou pas de limite) | — | — |
 | [ ] | M1.16 | Premier déploiement en `AI_MODE=stub` à J17–J18 ; Vercel branché sur l'adresse HTTPS de la VM | M1.14, M4.13, M5.12 | M4 (S3) |
 | [x] | M1.18 | Serveur MLflow du Compose en 3.18, même version que le client (`log_model` refusé par le serveur 2.16.2) | M1.6 | M2.12, M3.11 |
 
@@ -60,9 +60,9 @@ Livrable : **API complète sur stubs, stockage et base sur la VM**
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M4.9 | Analyse en tâche de fond (`AI_MODE=stub`) : statuts `pending`, `processing`, `done`, `failed` | M4.6 | M4.10, M5.11 |
-| [ ] | M4.10 | `GET /videos/{id}` avec les messages du catalogue C5 | M4.9 | M5.9, M5.11 |
-| [ ] | M4.11 | Programmes du patient et commentaires du kiné (tables `programs` et `comments`) | M4.5 | M5.10 |
+| [x] | M4.9 | Analyse en tâche de fond (`AI_MODE=stub`) : statuts `pending`, `processing`, `done`, `failed` | M4.6 | M4.10, M5.11 |
+| [x] | M4.10 | `GET /videos/{id}` avec les messages du catalogue C5 | M4.9 | M5.9, M5.11 |
+| [x] | M4.11 | Programmes du patient et commentaires du kiné (tables `programs` et `comments`) | M4.5 | M5.10 |
 | [x] | M4.12 | Statistiques admin (table `usage_events`) | M4.8 | — |
 | [x] | M4.13 | Stockage des vidéos sur le volume de la VM (`STORAGE_BACKEND=local`) ; tables créées sur le PostgreSQL de la VM ; `ai/` ajouté à l'image du backend | M4.8, M1.11 | M1.16 |
 
@@ -72,9 +72,9 @@ Livrable : **espaces patient et kiné branchés sur l'API réelle, déployés su
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M5.9 | Espace kiné : liste des patients, leurs vidéos et leurs résultats | M5.8, M4.5, M4.10 | M5.10 |
-| [ ] | M5.10 | Espace kiné : commentaires et programme du patient | M5.9, M4.11 | — |
-| [ ] | M5.11 | Bascule du mode mock vers l'API réelle (le mock reste pour les tests) ; `npm run typecheck` au vert | M5.8, M4.9, M4.10 | M5.12 |
+| [x] | M5.9 | Espace kiné : liste des patients, leurs vidéos et leurs résultats | M5.8, M4.5, M4.10 | M5.10 |
+| [x] | M5.10 | Espace kiné : commentaires et programme du patient | M5.9, M4.11 | — |
+| [x] | M5.11 | Bascule du mode mock vers l'API réelle (le mock reste pour les tests) ; `npm run typecheck` au vert | M5.8, M4.9, M4.10 | M5.12 |
 | [ ] | M5.12 | Déploiement sur Vercel, branché sur l'adresse HTTPS de la VM | M5.11, M1.12 | M1.16 |
 
 ## Dépendances entre membres
