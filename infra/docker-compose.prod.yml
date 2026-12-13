@@ -1,12 +1,22 @@
 # Machine virtuelle Azure (propriétaire : M1). Depuis la racine du dépôt sur la VM (/opt/coach-kine) :
 #   docker compose -f infra/docker-compose.prod.yml --env-file .env up -d --build
 # Seul Caddy est exposé (80, 443) ; l'API et PostgreSQL ne sont joignables qu'à l'intérieur de Docker.
+# Préparation de la VM, sauvegardes et vérification : infra/vm/ (M1.11, infra/README.md).
 name: coach-kine
+
+# Journaux des conteneurs limités à 3 × 10 Mo par service : sans limite, ils finissent par remplir le disque de 30 Go
+# (M1.11). Lire : docker compose -f infra/docker-compose.prod.yml logs --tail 100 <service>
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   caddy:
     image: caddy:2
     restart: unless-stopped
+    logging: *logging
     ports:
       - "80:80"
       - "443:443"
@@ -26,6 +36,7 @@ services:
       context: ..
       dockerfile: infra/backend.Dockerfile
     restart: unless-stopped
+    logging: *logging
     env_file: ../.env
     environment:
       STORAGE_BACKEND: local
@@ -47,6 +58,7 @@ services:
   postgres:
     image: postgres:16
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER manque dans .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manque dans .env}

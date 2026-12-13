@@ -1,0 +1,12 @@
+# Sauvegarde quotidienne de la base de la VM (propriétaire : M1, M1.11). Installé par infra/vm/setup.sh.
+# Journal : journalctl -u coach-kine-backup.service
+[Unit]
+Description=Coach-Kine : sauvegarde de la base (pg_dump)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+# systemd ne définit pas HOME pour un service sans User= : le client Docker en a besoin pour sa configuration
+Environment=HOME=/root
+ExecStart=/opt/coach-kine/infra/vm/backup.sh

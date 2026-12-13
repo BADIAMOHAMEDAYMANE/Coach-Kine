@@ -1,0 +1,13 @@
+# Déclenche coach-kine-backup.service (propriétaire : M1, M1.11). Installé par infra/vm/setup.sh.
+# 22:45 UTC, juste avant l'arrêt automatique de 23:00 : la sauvegarde contient la journée. Persistent : si la VM
+# était arrêtée à cette heure (Spot, arrêt manuel), la sauvegarde manquée est faite au démarrage suivant.
+# Prochain passage : systemctl list-timers coach-kine-backup.timer
+[Unit]
+Description=Coach-Kine : sauvegarde quotidienne de la base
+
+[Timer]
+OnCalendar=*-*-* 22:45:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
