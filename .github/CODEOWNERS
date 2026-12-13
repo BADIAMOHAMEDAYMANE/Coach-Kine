@@ -1,5 +1,6 @@
-# Propriété des fichiers : GitHub demande la validation des personnes listées avant toute fusion.
-# Remplacer @m1-github … @m5-github par les identifiants GitHub réels au Sprint 0.
+# Propriété des fichiers : qui relit et approuve une pull request qui touche ces fichiers.
+# Dépôt privé d'un compte GitHub gratuit : GitHub n'applique pas ce fichier (aucune demande de relecture
+# automatique, aucune approbation obligatoire). L'auteur d'une PR ajoute lui-même ces relecteurs (M1.30).
 # Règle : la dernière ligne qui correspond l'emporte.
 
 # Par défaut : chef de projet

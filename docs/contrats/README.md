@@ -21,7 +21,9 @@ et chacun travaille ensuite seul en s'appuyant dessus. Chaque contrat existe sou
 ## Règles de modification
 
 - Version **1.0** figée à J2. Toute modification passe par une pull request marquée « contrat ».
-- La PR doit être **approuvée par tous les consommateurs** (imposé par `.github/CODEOWNERS`).
+- La PR doit être **approuvée par tous les consommateurs** (listés dans `.github/CODEOWNERS`). Sur ce dépôt privé
+  d'un compte GitHub gratuit, GitHub ne l'impose pas : l'auteur ajoute lui-même les consommateurs comme relecteurs
+  et attend leur accord avant de fusionner (règle d'équipe ; voir M1.30 dans `docs/sprints/README.md`).
 - **Ajouter un champ optionnel** : autorisé (version 1.1). **Supprimer ou renommer** : interdit après J10.
 - La PR met à jour, en même temps : le modèle Pydantic, l'exemple, les tests et la page du contrat (historique).
 - Les tests de `contracts/tests/` tournent dans la CI : un format qui dévie fait échouer la PR.
