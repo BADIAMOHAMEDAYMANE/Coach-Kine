@@ -4,9 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Bouton « Run workflow » de l'onglet Actions : relancer les tests puis le déploiement de main (M1.14)
+  workflow_dispatch:
 
 # Un nouveau commit sur une pull request annule l'exécution précédente de la même PR (minutes économisées) ;
-# sur main, chaque exécution va au bout (le déploiement de M1.14 s'appuiera dessus).
+# sur main, chaque exécution va au bout : un déploiement n'est jamais coupé au milieu (M1.14).
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -15,7 +17,7 @@ concurrency:
 #   1. Qualité          lint (Ruff) ; journal (PR seulement, en parallèle, ne bloque pas la suite)
 #   2. Contrats         contracts (les formats partagés par tous les blocs)
 #   3. Tests et build   frontend, backend, ai (en parallèle entre eux)
-#   4. Déploiement      à venir (M1.14) : seulement sur main, après l'étape 3
+#   4. Déploiement      deploy : seulement pour main, après l'étape 3, sur l'exécuteur de la VM (M1.14, décision 0013)
 jobs:
   # ---- Étape 1 : qualité
   lint:
@@ -127,3 +129,37 @@ jobs:
             echo "::error::Code modifié sans entrée dans docs/journal/Mx.md (voir docs/README.md)"
             exit 1
           fi
+
+  # ---- Étape 4 : déploiement sur la VM Azure (M1.14, décision 0013)
+  # Seulement pour main (fusion, ou bouton « Run workflow »), jamais pour une pull request. Le job tourne sur l'exécuteur
+  # GitHub installé sur la VM (infra/vm/install-runner.sh, utilisateur deploy) : c'est lui qui va chercher les jobs chez
+  # GitHub, aucun port à ouvrir. VM arrêtée : le job attend dans la file (24 h au plus) et part à son démarrage.
+  deploy:
+    name: Déploiement sur la VM
+    needs: [frontend, backend, ai]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: [self-hosted, coach-kine-vm]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      APP_DIR: /opt/coach-kine
+      COMPOSE: docker compose -f infra/docker-compose.prod.yml --env-file .env
+    steps:
+      - uses: actions/checkout@v4
+      # Le .env de la VM (secrets) n'est jamais touché : exclu de la copie, il est aussi épargné par --delete
+      - name: Copier le code dans /opt/coach-kine
+        run: rsync -a --delete --exclude=/.env --exclude=/.git/ ./ "${APP_DIR:?}/"
+      - name: Construire l'image et relancer les services
+        working-directory: ${{ env.APP_DIR }}
+        run: $COMPOSE up -d --build --wait --wait-timeout 300
+      - name: Vérifier l'API (base, stockage, HTTPS)
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          $COMPOSE exec -T backend python -m app.check_connections </dev/null
+          domain="$(grep -E '^API_DOMAIN=' .env | tail -n 1 | cut -d= -f2-)"
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "https://${domain:?API_DOMAIN vide dans .env}/health"
+      # L'image précédente du backend (2,8 Go) ne sert plus : sans ce nettoyage, le disque de 30 Go se remplit
+      - name: Supprimer les anciennes images
+        if: always()
+        run: docker image prune -f

@@ -22,7 +22,7 @@ REMOTE_REPO="${REMOTE_REPO:-/opt/coach-kine}"
 REMOTE_BACKUPS="${REMOTE_BACKUPS:-/var/backups/coach-kine}"
 VIDEOS_VOLUME="${VIDEOS_VOLUME:-coach-kine_videos}"
 
-[ -f "$SSH_KEY" ] || { echo "Clé SSH introuvable : $SSH_KEY (variable SSH_KEY)" >&2; exit 1; }
+[[ -f "$SSH_KEY" ]] || { echo "Clé SSH introuvable : $SSH_KEY (variable SSH_KEY)" >&2; exit 1; }
 
 ssh_opts=(-i "$SSH_KEY" -o IdentitiesOnly=yes -o ConnectTimeout=10)
 remote() { ssh -n "${ssh_opts[@]}" "$VM_USER@$VM_HOST" "$@"; }

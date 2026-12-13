@@ -24,7 +24,7 @@ check() {
 env_value() { grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//'; }
 compose() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
 
-[ "$(id -u)" -eq 0 ] || { echo "À lancer avec sudo" >&2; exit 1; }
+[[ "$(id -u)" -eq 0 ]] || { echo "À lancer avec sudo" >&2; exit 1; }
 
 echo "Système"
 check "Docker actif" systemctl is-active --quiet docker
@@ -32,25 +32,25 @@ check "Docker lancé au démarrage de la VM" systemctl is-enabled --quiet docker
 check "Mises à jour de sécurité automatiques (unattended-upgrades)" \
 	sh -c 'apt-config dump | grep -q "^APT::Periodic::Unattended-Upgrade \"1\";" && systemctl is-active --quiet unattended-upgrades'
 used="$(df --output=pcent / | tail -n 1 | tr -dc '0-9')"
-if [ "$used" -lt 80 ]; then
+if [[ "$used" -lt 80 ]]; then
 	ok "Disque : $used % utilisés"
 else
 	fail "Disque : $used % utilisés (80 % au plus : docker image prune -f ; docker builder prune -f)"
 fi
 
 echo "Fichier .env ($ENV_FILE)"
-if [ ! -f "$ENV_FILE" ]; then
+if [[ ! -f "$ENV_FILE" ]]; then
 	fail ".env absent : le créer à partir de .env.example (infra/README.md)"
 else
 	mode="$(stat -c %a "$ENV_FILE")"
-	if [ "$mode" = 600 ]; then ok "droits 600"; else fail "droits $mode : chmod 600 $ENV_FILE"; fi
+	if [[ "$mode" = 600 ]]; then ok "droits 600"; else fail "droits $mode : chmod 600 $ENV_FILE"; fi
 
 	empty=""
 	for var in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB DATABASE_URL JWT_SECRET API_DOMAIN ALLOWED_ORIGINS \
 		AI_MODE MLFLOW_TRACKING_URI; do
-		[ -n "$(env_value "$var")" ] || empty="$empty $var"
+		[[ -n "$(env_value "$var")" ]] || empty="$empty $var"
 	done
-	if [ -z "$empty" ]; then ok "variables obligatoires remplies"; else fail "variables vides :$empty"; fi
+	if [[ -z "$empty" ]]; then ok "variables obligatoires remplies"; else fail "variables vides :$empty"; fi
 
 	if grep -q 'change-me' "$ENV_FILE"; then
 		fail "mot de passe d'exemple « change-me » encore présent (POSTGRES_PASSWORD, DATABASE_URL)"
@@ -59,7 +59,7 @@ else
 	fi
 
 	jwt="$(env_value JWT_SECRET)"
-	if [ "${#jwt}" -ge 32 ]; then ok "JWT_SECRET : 32 caractères au moins"; else fail "JWT_SECRET trop court (32 caractères au moins)"; fi
+	if [[ "${#jwt}" -ge 32 ]]; then ok "JWT_SECRET : 32 caractères au moins"; else fail "JWT_SECRET trop court (32 caractères au moins)"; fi
 
 	pg_password="$(env_value POSTGRES_PASSWORD)"
 	case "$(env_value DATABASE_URL)" in
@@ -75,7 +75,7 @@ else
 		https://*) ok "ALLOWED_ORIGINS en HTTPS" ;;
 		*) warn "ALLOWED_ORIGINS n'est pas l'adresse HTTPS de Vercel (à régler à M1.16)" ;;
 	esac
-	if [ "$(env_value DEMO_MODE)" = 1 ]; then
+	if [[ "$(env_value DEMO_MODE)" = 1 ]]; then
 		warn "DEMO_MODE=1 : comptes de seed.json (mots de passe publics) créés au démarrage ; 0 avant la mise en ligne"
 	else
 		ok "DEMO_MODE désactivé"
@@ -89,7 +89,7 @@ fi
 echo "Services (infra/docker-compose.prod.yml)"
 for service in caddy backend postgres; do
 	id="$(compose ps -q "$service" 2>/dev/null)"
-	if [ -z "$id" ]; then
+	if [[ -z "$id" ]]; then
 		fail "$service : absent (docker compose ... up -d --build)"
 		continue
 	fi
@@ -99,9 +99,9 @@ for service in caddy backend postgres; do
 		*) fail "$service : $state" ;;
 	esac
 	restart="$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$id")"
-	[ "$restart" = unless-stopped ] || fail "$service : redémarrage « $restart » (unless-stopped attendu)"
+	[[ "$restart" = unless-stopped ]] || fail "$service : redémarrage « $restart » (unless-stopped attendu)"
 	logs="$(docker inspect -f '{{index .HostConfig.LogConfig.Config "max-size"}}' "$id")"
-	[ -n "$logs" ] || fail "$service : journaux sans limite de taille (recréer le conteneur : up -d)"
+	[[ -n "$logs" ]] || fail "$service : journaux sans limite de taille (recréer le conteneur : up -d)"
 done
 
 connections="$(compose exec -T backend python -m app.check_connections </dev/null 2>&1)"
@@ -111,10 +111,20 @@ else
 	fail "API : app.check_connections en échec (le lancer à la main pour voir le message)"
 fi
 domain="$(env_value API_DOMAIN)"
-if [ -n "$domain" ] && curl -fsS --max-time 10 "https://$domain/health" >/dev/null 2>&1; then
+if [[ -n "$domain" ]] && curl -fsS --max-time 10 "https://$domain/health" >/dev/null 2>&1; then
 	ok "HTTPS : https://$domain/health répond"
 else
 	fail "HTTPS : https://${domain:-<API_DOMAIN>}/health ne répond pas (docker compose logs caddy)"
+fi
+
+echo "Déploiement continu (M1.14)"
+runner_service_file="/home/deploy/actions-runner/.service"
+if [[ -f "$runner_service_file" ]]; then
+	check "exécuteur GitHub actif ($(cat "$runner_service_file"))" systemctl is-active --quiet "$(cat "$runner_service_file")"
+	owner="$(stat -c %U "$REPO_DIR")"
+	if [[ "$owner" = deploy ]]; then ok "$REPO_DIR appartient à deploy"; else fail "$REPO_DIR appartient à $owner (deploy attendu : install-runner.sh)"; fi
+else
+	warn "exécuteur GitHub pas installé : sudo GITHUB_REPO_URL=… bash $REPO_DIR/infra/vm/install-runner.sh"
 fi
 
 echo "Sauvegardes ($BACKUP_DIR)"
@@ -123,11 +133,11 @@ if systemctl is-failed --quiet coach-kine-backup.service; then
 	fail "dernière sauvegarde en échec : journalctl -u coach-kine-backup.service"
 fi
 latest="$(ls -1t "$BACKUP_DIR"/db/coach-*.dump 2>/dev/null | head -n 1)"
-if [ -z "$latest" ]; then
+if [[ -z "$latest" ]]; then
 	fail "aucune sauvegarde : sudo $REPO_DIR/infra/vm/backup.sh"
 else
 	age_h=$((($(date +%s) - $(stat -c %Y "$latest")) / 3600))
-	if [ "$age_h" -le 48 ]; then
+	if [[ "$age_h" -le 48 ]]; then
 		ok "dernière sauvegarde : $(basename "$latest") (il y a $age_h h)"
 	else
 		warn "dernière sauvegarde : $(basename "$latest"), il y a $age_h h (VM arrêtée ?)"
@@ -135,7 +145,7 @@ else
 fi
 
 echo
-if [ "$failures" -eq 0 ]; then
+if [[ "$failures" -eq 0 ]]; then
 	echo "VM prête : 0 échec, $warnings point(s) d'attention."
 	exit 0
 fi

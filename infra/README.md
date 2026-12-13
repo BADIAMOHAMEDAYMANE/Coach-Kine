@@ -26,7 +26,8 @@
 ┌──────────────────────────────────┐        ┌──────────────────────────────────┐
 │ ⑤ DagsHub : MLflow               │◄───────│ PC de M2 et M3 : entraînements   │
 └──────────────────────────────────┘        └──────────────────────────────────┘
-⑥ GitHub Actions : à chaque fusion sur main, tests puis mise à jour de la VM par SSH (Vercel se met à jour seul)
+⑥ GitHub Actions : à chaque fusion sur main, tests puis mise à jour de la VM par l'exécuteur GitHub installé dessus
+  (aucun port à ouvrir, décision 0013) ; Vercel se met à jour seul
 ```
 
 ## Les éléments et leurs responsables
@@ -38,7 +39,7 @@
 | ③ | Base de données | **PostgreSQL 16 sur la VM** (conteneur, jamais exposé) | Tables du contrat C3 | M1 : volume `pgdata`, sauvegardes | **M4** | Sprint 2 |
 | ④ | Stockage des vidéos | **Disque de la VM** (volume `videos`) | Vidéos ≤ 50 Mo (contrat C1) | M1 : volume, sauvegardes | **M4** : `storage.py` (implémentation locale, `STORAGE_BACKEND=local`) | Sprint 2 |
 | ⑤ | Suivi des modèles | **DagsHub** (MLflow hébergé) | Expériences, registre des modèles | M1 : dépôt DagsHub, accès M2 / M3 (fait, M1.12) | **M2** (squat), **M3** (bras) | Sprint 2 |
-| ⑥ | Déploiement continu | **GitHub Actions** | Tests puis mise à jour de la VM par SSH | **M1** | M1 | J18 |
+| ⑥ | Déploiement continu | **GitHub Actions** | Tests puis mise à jour de la VM par l'exécuteur GitHub installé dessus (job `deploy`, décision 0013) | **M1** | M1 | J18 |
 
 **Règle :** M1 crée les comptes et branche les plateformes ; chaque membre reste responsable de ce qu'il y met.
 Les secrets ne circulent jamais par message ni dans le code.
@@ -49,7 +50,7 @@ Les secrets ne circulent jamais par message ni dans le code.
 |---|---|---|
 | Vercel | `NEXT_PUBLIC_API_URL` = adresse HTTPS de la VM (`https://coach-kine.francecentral.cloudapp.azure.com`), `NEXT_PUBLIC_MOCK` (`1` jusqu'au premier déploiement M1.16, puis `0`) | Vercel → Settings → Environment Variables (voir « Vercel » ci-dessous) |
 | Machine virtuelle Azure | `POSTGRES_USER`, **`POSTGRES_PASSWORD`**, `POSTGRES_DB`, **`DATABASE_URL`** (vers le conteneur `postgres`), **`JWT_SECRET`**, `ALLOWED_ORIGINS` = adresse Vercel, `AI_MODE`, `STORAGE_BACKEND=local`, `STORAGE_DIR=/storage`, `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** | Fichier `/opt/coach-kine/.env` sur la VM, lisible par l'administrateur seul, jamais versionné |
-| GitHub Actions | `AZURE_VM_HOST` (nom DNS de la VM), `AZURE_VM_USER`, **`AZURE_VM_SSH_KEY`** (clé SSH réservée au déploiement) ; `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** (jeton DagsHub de la VM, saisis à M1.12) | Dépôt → Settings → Secrets and variables → Actions |
+| GitHub Actions | Déploiement : **aucun secret** (l'exécuteur de la VM lit `/opt/coach-kine/.env` ; ni SSH ni clé de déploiement, décision 0013). `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** (jeton DagsHub de la VM, saisis à M1.12, inutilisés pour l'instant) | Dépôt → Settings → Secrets and variables → Actions |
 | PC de M2 / M3 | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** (jeton DagsHub personnel) | Variables du terminal (voir « DagsHub » ci-dessous) : les scripts d'entraînement lisent l'environnement, pas le fichier `.env` |
 
 `SUPABASE_URL` et `SUPABASE_SERVICE_KEY` ne servent plus.
@@ -150,14 +151,17 @@ changement de variable (`frontend/docs/bascule-api-reelle.md`).
 
 Tout se fait depuis le dossier du dépôt sur la VM, `/opt/coach-kine`, avec le `.env` de la VM à sa racine.
 
-1. **Code à jour sur la VM.** En attendant la clé de déploiement (M1.14), depuis le poste de M1, à la racine du
-   dépôt, sur la branche à déployer (seuls les fichiers suivis par Git partent : jamais le `.env` du poste) :
+1. **Code à jour sur la VM.** Depuis M1.14, le job `deploy` copie `main` à chaque fusion (« Déploiement continu »
+   ci-dessous). À la main (première installation, dépannage), depuis le poste de M1, à la racine du dépôt, sur la
+   branche à déployer (seuls les fichiers suivis par Git partent : jamais le `.env` du poste) :
 
    ```bash
    export VM_HOST=coach-kine.francecentral.cloudapp.azure.com
    git archive --format=tar HEAD | ssh -i ~/.ssh/coach-kine-vm_key.pem azureuser@$VM_HOST \
-     'tar -x --no-same-owner -C /opt/coach-kine'
+     'sudo -u deploy tar -x --no-same-owner -C /opt/coach-kine'
    ```
+
+   Avant l'installation de l'exécuteur, `/opt/coach-kine` appartient encore à `azureuser` : retirer `sudo -u deploy`.
 
 2. **`.env` de la VM** (`/opt/coach-kine/.env`, droits 600), à partir de `.env.example` : `API_DOMAIN` = nom DNS de
    la VM ; `POSTGRES_PASSWORD` et `JWT_SECRET` générés **sur la VM**, jamais recopiés ailleurs
@@ -205,18 +209,36 @@ une copie locale de la VM (projet Compose à part) : tables vidées et vidéos e
 
 ### Déploiement continu
 
-La VM récupère le dépôt avec une **clé de déploiement GitHub en lecture seule**. À chaque fusion sur `main`,
-après les tests, GitHub Actions se connecte en SSH et lance :
+Le port 22 n'accepte que les adresses de M1 (M1.13) : GitHub Actions ne peut pas se connecter à la VM en SSH. Un
+**exécuteur GitHub** (*self-hosted runner*) installé sur la VM va donc chercher les jobs chez GitHub, par une
+connexion sortante : **aucun port à ouvrir** (décision [0013](../docs/decisions/0013-deploiement-par-executeur-github-sur-la-vm.md), M1.14).
 
-```bash
-cd /opt/coach-kine && git pull && docker compose -f infra/docker-compose.prod.yml up -d --build
-```
+| | |
+|---|---|
+| Quand | à chaque fusion sur `main`, après les étapes 1 à 3 de la CI (qualité, contrats, tests et build) ; ou bouton **Run workflow** (onglet Actions → CI → branche `main`) |
+| Où | job `deploy` de `.github/workflows/ci.yml`, étiquette `coach-kine-vm` : seul ce job tourne sur la VM, jamais une pull request |
+| Ce qu'il fait | copie le code dans `/opt/coach-kine` (le `.env` n'est ni copié ni effacé) ; `docker compose ... up -d --build --wait` ; `app.check_connections` et `https://<API_DOMAIN>/health` ; supprime l'image précédente |
+| Qui | utilisateur `deploy` de la VM (sans `sudo`, groupe `docker`), propriétaire de `/opt/coach-kine` ; ni secret GitHub, ni clé de déploiement |
+| VM arrêtée | le job attend dans la file (24 h au plus) et part au démarrage de la VM ; au-delà, il échoue : le relancer avec **Run workflow** |
+| Règle | ne jamais viser `self-hosted` ou `coach-kine-vm` ailleurs que dans le job `deploy` : depuis une pull request, ce serait exécuter du code sur la VM |
 
-**À régler dans M1.14 :** depuis M1.13, le port 22 n'accepte que les adresses de M1. Les machines de GitHub
-Actions, dont les adresses changent sans cesse, ne pourront donc pas se connecter en SSH. Piste à
-étudier : un exécuteur GitHub (*self-hosted runner*) installé sur la VM, qui va chercher les jobs chez GitHub
-(connexion sortante seulement, aucun port à ouvrir) ; il ne tourne que quand la VM est allumée, ce qui convient à
-une VM Spot arrêtée le soir.
+**Installer l'exécuteur** (une fois, M1) :
+
+1. GitHub → dépôt → **Settings → Actions → Runners → New self-hosted runner** : noter le jeton d'enregistrement
+   (ligne `--token`, valable 1 h). Ne rien lancer d'autre de cette page : le script s'en charge.
+2. Sur la VM :
+
+   ```bash
+   sudo GITHUB_REPO_URL=https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine bash /opt/coach-kine/infra/vm/install-runner.sh
+   ```
+
+   Le script crée l'utilisateur `deploy`, lui donne `/opt/coach-kine`, télécharge l'exécuteur (version et empreinte
+   SHA-256 fixées), demande le jeton sans l'afficher, l'enregistre (nom et étiquette `coach-kine-vm`) et l'installe
+   comme service systemd. Relançable sans risque.
+3. Vérifier : la page **Runners** affiche `coach-kine-vm` « Idle » ; `sudo infra/vm/check.sh` → « exécuteur GitHub actif ».
+
+Le `.env` appartient alors à `deploy` (droits 600) : le modifier avec `sudo nano /opt/coach-kine/.env`, puis
+relancer les services. Journal de l'exécuteur : `journalctl -u 'actions.runner.*' -n 50`.
 
 ### Test de faisabilité (M1, Sprint 1, avant J10)
 
@@ -281,6 +303,7 @@ infra/
 ├── loadtest/                 test de charge JMeter de l'API, en local uniquement : plan coach-kine.jmx et mode d'emploi (README.md)
 └── vm/                       préparation et exploitation de la VM (M1.11) :
     ├── setup.sh              réglages du système (sudo, sans effet si déjà faits) : Docker au démarrage, unattended-upgrades, minuteur de sauvegarde
+    ├── install-runner.sh     exécuteur GitHub du déploiement continu (M1.14, décision 0013) : utilisateur deploy, version et empreinte fixées, service systemd
     ├── check.sh              liste de contrôle « VM prête » (sudo) : système, .env (sans afficher les secrets), services, HTTPS, sauvegardes
     ├── backup.sh             sauvegarde de la base (pg_dump vérifié, 7 gardées), lancée chaque jour par le minuteur
     ├── coach-kine-backup.*   service et minuteur systemd de la sauvegarde (22:45 UTC, rattrapée au démarrage)

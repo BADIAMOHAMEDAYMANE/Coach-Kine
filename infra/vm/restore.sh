@@ -13,7 +13,7 @@
 set -euo pipefail
 
 assume_yes=0
-if [ "${1:-}" = "--yes" ]; then
+if [[ "${1:-}" = "--yes" ]]; then
 	assume_yes=1
 	shift
 fi
@@ -26,24 +26,24 @@ ENV_FILE="${ENV_FILE:-$REPO_DIR/.env}"
 
 compose() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
 
-[ -f "$dump" ] || { echo "Sauvegarde introuvable : $dump" >&2; exit 1; }
-if [ -n "$videos" ] && [ ! -d "$videos" ]; then
+[[ -f "$dump" ]] || { echo "Sauvegarde introuvable : $dump" >&2; exit 1; }
+if [[ -n "$videos" ]] && [[ ! -d "$videos" ]]; then
 	echo "Dossier des vidéos introuvable : $videos" >&2
 	exit 1
 fi
 
 # Lire la sauvegarde avant de toucher à quoi que ce soit.
 tables="$(compose exec -T postgres pg_restore --list < "$dump" | grep -c ' TABLE DATA ' || true)"
-if [ "${tables:-0}" -eq 0 ]; then
+if [[ "${tables:-0}" -eq 0 ]]; then
 	echo "Échec : $dump n'est pas une sauvegarde lisible (aucune table)" >&2
 	exit 1
 fi
 
 echo "Sauvegarde : $dump ($tables tables)"
-if [ -n "$videos" ]; then
+if [[ -n "$videos" ]]; then
 	echo "Vidéos     : $videos ($(find "$videos" -type f | wc -l | tr -d ' ') fichiers)"
 fi
-if [ "$assume_yes" -ne 1 ]; then
+if [[ "$assume_yes" -ne 1 ]]; then
 	printf "Les tables actuelles de la base seront remplacées. Continuer ? [o/N] "
 	read -r answer
 	case "$answer" in
@@ -61,7 +61,7 @@ trap 'compose start backend >/dev/null' EXIT
 compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --no-privileges --single-transaction' < "$dump"
 echo "Base restaurée."
 
-if [ -n "$videos" ]; then
+if [[ -n "$videos" ]]; then
 	# Copie par un conteneur jetable de l'image du backend (utilisateur coach, propriétaire des vidéos), monté sur
 	# le volume « videos » (API arrêtée). Archive sans attributs étendus ni fichiers ._* quand elle part d'un Mac.
 	COPYFILE_DISABLE=1 tar --no-xattrs -C "$videos" -cf - . |
