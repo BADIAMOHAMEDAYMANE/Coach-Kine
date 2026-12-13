@@ -15,7 +15,7 @@ SCHEMA_VERSION = "1.0"
 
 FPS = 30
 MAX_VIDEO_SECONDS = 60
-MAX_VIDEO_MB = 50  # limite par fichier de Supabase Free (stockage en ligne)
+MAX_VIDEO_MB = 50  # disque de 30 Go de la VM (décision 0010) ; contrôlé par le frontend et l'API (VIDEO_TOO_LARGE)
 ACCEPTED_VIDEO_EXTENSIONS = (".mp4", ".mov")
 
 CODE_PATTERN = r"^[A-Z][A-Z0-9_]*$"

@@ -1,6 +1,6 @@
 # 0012 — Vidéos réelles du squat : vidéos libres de droits en attendant celles de l'équipe
 
-**Statut :** Proposée
+**Statut :** Acceptée
 **Date :** 2026-11-17 · **Auteur :** M2 · **Blocs concernés :** ai
 
 ## Contexte
@@ -42,4 +42,5 @@ propose que le squat fasse de même.
   moins qu'au départ et la profondeur ne repasse pas sous le seuil « debout » (DEPTH_LOW).
 - Premier constat de calibration (p1) : 5 squats comptés sur 5, mais la règle `LIFTED_HEELS` se déclenche sur les 5
   alors que les talons restent au sol. À reprendre au Sprint 3 (réglage sur la calibration).
-- M1 : décision à valider (statut « Acceptée »).
+- Acceptée par M1 le 2026-12-13 (M1.17), avec les lignes de `.github/CODEOWNERS` ajoutées par M2.9
+  (`ai/core/real_videos.py` pour M2 et M3, `data/ground_truth/squat.csv` pour M2).

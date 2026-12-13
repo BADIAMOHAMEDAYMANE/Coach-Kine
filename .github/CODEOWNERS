@@ -39,6 +39,7 @@
 /data/catalogs/squat.csv                                @Adil-Bouhoum @younesmach04v2
 /data/catalogs/arm_abduction.csv                        @AchrafAbderrazik @younesmach04v2
 /data/ground_truth/squat.csv                            @Adil-Bouhoum
+/data/ground_truth/arm_abduction.csv                    @AchrafAbderrazik
 
 # Documentation : chacun son journal, le reste est commun
 /docs/                              @BADIAMOHAMEDAYMANE
