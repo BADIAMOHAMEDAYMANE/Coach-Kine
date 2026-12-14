@@ -16,7 +16,7 @@ Tâches du [Sprint 2](sprint-2.md) non terminées : elles gardent leur identifia
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M4.14 | Commande de création de comptes (`python -m app.create_user`) | M4.13 | M1.16 |
+| [x] | M4.14 | Commande de création de comptes (`python -m app.create_user`) | M4.13 | M1.16 |
 | [ ] | M1.16 | Premier déploiement en `AI_MODE=stub` ; Vercel branché sur l'adresse HTTPS de la VM | M1.14, M4.13, M4.14, M5.12 | M1.19 |
 | [ ] | M5.12 | Déploiement sur Vercel, branché sur l'adresse HTTPS de la VM (vérifications en ligne) | M5.11, M1.12 | M1.16 |
 | [ ] | M1.9 | Animer la démo interne de J18 | M1.8 | — |
