@@ -101,6 +101,10 @@ Publier : `python -m ai.training.arm_abduction.model --publish` (M3.11) ; squat 
 2. `ALLOWED_ORIGINS=https://coach-kine.vercel.app` dans `/opt/coach-kine/.env` sur la VM.
 3. **`DEMO_MODE=0` sur la VM**, ou d'autres mots de passe que ceux de `seed.json` : en mode démo, la page de
    connexion publique de Vercel affiche les comptes de démo avec leurs mots de passe.
+4. **Comptes en ligne** (M4.14), depuis `/opt/coach-kine` : admin et kinés avec
+   `docker compose -f infra/docker-compose.prod.yml exec backend python -m app.create_user <e-mail> --role kine --name "Prénom Nom"` ;
+   chaque kiné ajoute ensuite ses patients dans l'application, puis
+   `… python -m app.create_user <e-mail du patient>` leur donne un mot de passe (détails : [backend/README.md](../backend/README.md)).
 
 Plan Hobby : M1 est le seul membre du projet Vercel ; M5 suit les déploiements depuis GitHub et demande à M1 tout
 changement de variable (`frontend/docs/bascule-api-reelle.md`).
