@@ -48,7 +48,7 @@ Les secrets ne circulent jamais par message ni dans le code.
 
 | Plateforme | Variables (secrets en gras) | Où les saisir |
 |---|---|---|
-| Vercel | `NEXT_PUBLIC_API_URL` = adresse HTTPS de la VM (`https://coach-kine.francecentral.cloudapp.azure.com`), `NEXT_PUBLIC_MOCK` (`1` jusqu'au premier déploiement M1.16, puis `0`) | Vercel → Settings → Environment Variables (voir « Vercel » ci-dessous) |
+| Vercel | `NEXT_PUBLIC_API_URL` = adresse HTTPS de la VM (`https://coach-kine.francecentral.cloudapp.azure.com`), `NEXT_PUBLIC_MOCK` (`0` en Production depuis M1.16, `1` en Preview) | Vercel → Settings → Environment Variables (voir « Vercel » ci-dessous) |
 | Machine virtuelle Azure | `POSTGRES_USER`, **`POSTGRES_PASSWORD`**, `POSTGRES_DB`, **`DATABASE_URL`** (vers le conteneur `postgres`), **`JWT_SECRET`**, `ALLOWED_ORIGINS` = adresse Vercel, `AI_MODE`, `STORAGE_BACKEND=local`, `STORAGE_DIR=/storage`, `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** | Fichier `/opt/coach-kine/.env` sur la VM, lisible par l'administrateur seul, jamais versionné |
 | GitHub Actions | Déploiement : **aucun secret** (l'exécuteur de la VM lit `/opt/coach-kine/.env` ; ni SSH ni clé de déploiement, décision 0013). `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** (jeton DagsHub de la VM, saisis à M1.12, inutilisés pour l'instant) | Dépôt → Settings → Secrets and variables → Actions |
 | PC de M2 / M3 | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** (jeton DagsHub personnel) | Variables du terminal (voir « DagsHub » ci-dessous) : les scripts d'entraînement lisent l'environnement, pas le fichier `.env` |
@@ -93,18 +93,12 @@ Publier : `python -m ai.training.arm_abduction.model --publish` (M3.11) ; squat 
 | Adresse | `https://coach-kine.vercel.app` (premier déploiement le 2026-11-28, en mode démo) |
 | Import | **un seul projet**, dossier racine **`frontend`**, préréglage **Next.js** : ne pas importer en « Services » (le backend et l'IA sont sur la VM), pas de `vercel.json` |
 | Build | réglages par défaut (`npm run build`, qui lance `npm run sync`). L'option « Include files outside the root directory in the Build Step » doit rester **activée** : `sync` lit `contracts/` et `data/catalogs/` |
-| Variables | `NEXT_PUBLIC_MOCK=1` et `NEXT_PUBLIC_API_URL=https://coach-kine.francecentral.cloudapp.azure.com`, pour Production et Preview, **non « Sensitive »** : toute variable `NEXT_PUBLIC_*` est lisible dans le navigateur |
+| Variables | `NEXT_PUBLIC_MOCK` : `0` en Production (API de la VM, depuis M1.16), `1` en Preview (mode démo) ; `NEXT_PUBLIC_API_URL=https://coach-kine.francecentral.cloudapp.azure.com`. Type **Config**, jamais « Secret » : toute variable `NEXT_PUBLIC_*` est lisible dans le navigateur (Vercel le signale), et une variable « Secret » ne peut ni être relue ni redevenir « Config » (la supprimer, puis la recréer) |
 | Mises à jour | Vercel reconstruit seul à chaque fusion sur `main` ; aucun secret GitHub n'est nécessaire pour lui |
 
-**Bascule sur l'API de la VM (M5.12, M1.16)** :
-1. `NEXT_PUBLIC_MOCK=0` dans Vercel, puis **Redeploy** (les variables `NEXT_PUBLIC_*` sont figées au build).
-2. `ALLOWED_ORIGINS=https://coach-kine.vercel.app` dans `/opt/coach-kine/.env` sur la VM.
-3. **`DEMO_MODE=0` sur la VM**, ou d'autres mots de passe que ceux de `seed.json` : en mode démo, la page de
-   connexion publique de Vercel affiche les comptes de démo avec leurs mots de passe.
-4. **Comptes en ligne** (M4.14), depuis `/opt/coach-kine` : admin et kinés avec
-   `docker compose -f infra/docker-compose.prod.yml exec backend python -m app.create_user <e-mail> --role kine --name "Prénom Nom"` ;
-   chaque kiné ajoute ensuite ses patients dans l'application, puis
-   `… python -m app.create_user <e-mail du patient>` leur donne un mot de passe (détails : [backend/README.md](../backend/README.md)).
+**Bascule sur l'API de la VM (M5.12, M1.16)** : voir « Mise en ligne » dans la partie sur la VM ci-dessous ; côté
+Vercel, `NEXT_PUBLIC_MOCK=0` en Production (Preview reste en mode démo), puis **Redeploy** sans cache (les variables
+`NEXT_PUBLIC_*` sont figées au build).
 
 Plan Hobby : M1 est le seul membre du projet Vercel ; M5 suit les déploiements depuis GitHub et demande à M1 tout
 changement de variable (`frontend/docs/bascule-api-reelle.md`).
@@ -243,6 +237,55 @@ connexion sortante : **aucun port à ouvrir** (décision [0013](../docs/decision
 
 Le `.env` appartient alors à `deploy` (droits 600) : le modifier avec `sudo nano /opt/coach-kine/.env`, puis
 relancer les services. Journal de l'exécuteur : `journalctl -u 'actions.runner.*' -n 50`.
+
+### Mise en ligne (M1.16)
+
+Une fois, après la fusion de M4.14 (commande `app.create_user`) et son déploiement par le job `deploy`. Sur la VM,
+depuis `/opt/coach-kine` ; `dc` abrège la commande Compose de l'utilisateur `deploy`, propriétaire du `.env` :
+
+```bash
+alias dc='sudo -u deploy docker compose -f infra/docker-compose.prod.yml --env-file .env'
+```
+
+1. **CORS** : `ALLOWED_ORIGINS=https://coach-kine.vercel.app` dans le `.env` (`sudo nano .env`), puis
+   `dc up -d --wait --force-recreate backend`. Depuis le poste, encore en `DEMO_MODE=1` (le script se connecte avec
+   les comptes de démo) : `cd frontend && SMOKE_ORIGIN=https://coach-kine.vercel.app node scripts/smoke-api.mjs https://coach-kine.francecentral.cloudapp.azure.com`.
+2. **Sauvegarde** : `sudo infra/vm/backup.sh`, puis `infra/vm/pull-backup.sh` depuis le poste de M1.
+3. **Base et vidéos de test vidées, mode démo coupé** : `DEMO_MODE=0` dans le `.env`, puis :
+
+   ```bash
+   dc stop backend postgres && dc rm -f backend postgres
+   sudo docker volume rm coach-kine_pgdata coach-kine_videos     # comptes @demo.local et vidéos de test
+   dc up -d --wait                                                # tables recréées vides par l'API
+   ```
+
+   Caddy et son certificat ne sont pas touchés. PostgreSQL relit `POSTGRES_PASSWORD` à la création du volume. En cas
+   de problème, `infra/vm/restore.sh` remet la sauvegarde de l'étape 2 (voir « Sauvegardes »).
+4. **Comptes** (M4.14) : admin et kinés avec `dc exec backend python -m app.create_user <e-mail> --role kine --name "Prénom Nom"`
+   (mot de passe demandé deux fois, sans affichage). Les e-mails ne servent que d'identifiants : aucun message n'est
+   envoyé. Chaque kiné ajoute ensuite ses patients dans l'application et leur prescrit un programme ;
+   `dc exec backend python -m app.create_user <e-mail du patient>` leur donne un mot de passe, transmis hors de
+   l'application ([backend/README.md](../backend/README.md)). **En attendant M5.15**, l'espace kiné ne sait pas
+   ajouter un patient : créer le patient avec `… app.create_user <e-mail> --role patient --name "…"`, puis le
+   rattacher au kiné depuis `https://<API_DOMAIN>/docs` (`POST /auth/login` avec le compte du kiné, **Authorize**
+   avec le jeton reçu, puis `POST /kine/patients` → 201).
+5. **Contrôle** : `sudo infra/vm/check.sh` → aucun `ÉCHEC`, plus d'`ATTENTION` sur CORS ni `DEMO_MODE`, comptes admin
+   et kiné présents, aucun compte `@demo.local`.
+6. **Vercel** : `NEXT_PUBLIC_MOCK=0` en Production, Redeploy sans cache, puis les vérifications en ligne de M5.12
+   ([frontend/docs/deploiement-vercel.md](../frontend/docs/deploiement-vercel.md)) avec les comptes de l'étape 4.
+
+**Retour arrière** : Vercel → Deployments → déploiement précédent → « Promote to Production » (mode démo, instantané) ;
+la VM garde ses comptes.
+
+**Fait le 2026-12-14** (journal de M1). À savoir pour la suite :
+
+- **Une seule adresse pour le site : `https://coach-kine.vercel.app`.** Le bouton **Visit** de Vercel ouvre souvent
+  l'adresse propre au déploiement (`coach-kine-<hash>-…vercel.app`) : l'API la refuse (CORS), et le site affiche
+  « Le serveur ne répond pas ». Ces adresses changent à chaque déploiement : elles ne vont pas dans `ALLOWED_ORIGINS`.
+- **Arrêt automatique à 23:00 UTC** : il coupe l'API au milieu d'une opération. Commencer avant 21:00 UTC, ou repousser
+  l'arrêt (VM → Arrêt automatique). Après un arrêt, tout repart au démarrage de la VM (comptes, base, `.env`).
+- **Adresse de M1 changée** en cours de route : SSH en `Operation timed out` alors que l'API répond. Mettre la nouvelle
+  adresse dans la règle `SSH` (voir « Règles »).
 
 ### Test de faisabilité (M1, Sprint 1, avant J10)
 
