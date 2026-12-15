@@ -13,6 +13,8 @@ Autres modèles : --model choisit un candidat de candidates.py (Random Forest pa
 un essai « training » avec son modèle, que compare_models.py compare ensuite. Publication : avec --publish, le modèle
 final devient une nouvelle version de squat-classifier, le challenger ; il ne prend l'alias production, celui que
 charge analyze() (M3.12), que s'il passe les quatre contrôles de la porte champion / challenger (promotion.py).
+Chaque essai garde les probabilités « une personne de côté » (probabilities.csv) : la porte rejuge ainsi le
+champion avec la règle de décision et le seuil actuels du module (squat.classify).
 
 Le notebook notebooks/M2.11_random_forest_squat.ipynb lit ce code. Lancement, depuis la racine du dépôt :
     python -m ai.training.squat.train                            # Random Forest, ≈ 3 min ; jeu en argument, sinon
@@ -40,6 +42,7 @@ from ai.exercises.squat import (
     CLASSES,  # CORRECT + codes C5, ordre du catalogue squat.csv
     CONFIDENCE_THRESHOLD,
     CORRECT,
+    DECISION_RULE,
     MODEL_FEATURES,
     classify,
     model_probabilities,
@@ -63,6 +66,7 @@ from coach_contracts.mlflow_conventions import PRODUCTION_ALIAS, REGISTERED_MODE
 SEED = 0
 N_TREES = 300
 PARAM_GRID = {"min_samples_leaf": (1, 5), "max_features": ("sqrt", 0.5)}  # petit réglage, validation imbriquée
+PROBABILITY_KEYS = ("seq", "person", "cam")  # clés d'une répétition dans dataset.feature_table
 TRUSTED_TYPES = ["sklearn.tree._tree.Tree"]  # arbres de notre propre entraînement (format skops de MLflow 3)
 
 
@@ -140,11 +144,15 @@ def cross_validate(table: pd.DataFrame, features: Sequence[str] = MODEL_FEATURES
 
 
 def with_threshold(probabilities: pd.DataFrame, threshold: float) -> pd.Series:
-    """Classe annoncée quand une erreur n'est dite que si le modèle en est assez sûr : l'erreur la plus probable si
-    sa probabilité dépasse `threshold` et celle de CORRECT, sinon CORRECT. threshold = 0 : classe la plus probable.
-    Un seuil plus haut donne moins de fausses alertes, mais laisse passer plus d'erreurs. Même règle que le module
-    squat (squat.classify)."""
+    """Classe annoncée avec la règle du module squat (squat.classify, DECISION_RULE) au seuil `threshold` : l'erreur
+    la plus probable dès que la probabilité de CORRECT passe sous le seuil, sinon CORRECT."""
     return classify(probabilities, threshold)
+
+
+def probability_table(table: pd.DataFrame, probabilities: pd.DataFrame) -> pd.DataFrame:
+    """Probabilités « une personne de côté » de chaque répétition, avec ses clés (séquence, personne, caméra) :
+    enregistrées dans l'essai pour que la porte rejuge ce modèle avec une autre règle ou un autre seuil."""
+    return pd.concat([table[list(PROBABILITY_KEYS)], probabilities[list(CLASSES)]], axis=1)
 
 
 def summary(table: pd.DataFrame, predicted: pd.Series) -> dict[str, float]:
@@ -189,10 +197,11 @@ def importances(model) -> pd.Series:
     return pd.Series(model.feature_importances_, index=model.feature_names_in_).sort_values(ascending=False)
 
 
-def video_repetitions(model: RandomForestClassifier, video_path: str | Path) -> pd.DataFrame:
-    """Répétitions comptées sur une vraie vidéo et classe annoncée pour chacune (avec sa probabilité), exactement
-    comme dans le module squat (repetition_summaries, model_probabilities, classify au seuil CONFIDENCE_THRESHOLD).
-    Pour les vidéos de calibration seulement : une vidéo de test ne sert qu'à l'évaluation finale."""
+def video_probabilities(model, video_path: str | Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Répétitions comptées sur une vraie vidéo (temps et résumé, une ligne par répétition) et probabilité de
+    chaque classe selon le modèle, exactement comme dans le module squat (repetition_summaries,
+    model_probabilities). Pour les vidéos de calibration seulement : une vidéo de test ne sert qu'à l'évaluation
+    finale."""
     points = analysis.pose_extractor()(str(video_path))
     fps = float(points["fps"])
     bounds, summaries, profile = repetition_summaries(points["world"], points["image"], fps)
@@ -200,9 +209,17 @@ def video_repetitions(model: RandomForestClassifier, video_path: str | Path) -> 
                           for start, end in bounds], columns=["start_s", "end_s"])
     reps = pd.concat([times, summaries], axis=1)
     if reps.empty:
+        return reps, pd.DataFrame(columns=list(CLASSES), dtype=float)
+    return reps, model_probabilities(model, summaries, profile)
+
+
+def video_repetitions(model, video_path: str | Path) -> pd.DataFrame:
+    """Répétitions comptées sur une vraie vidéo et classe annoncée pour chacune (avec sa probabilité), comme le
+    module squat : classify au seuil CONFIDENCE_THRESHOLD, lu au moment de l'appel."""
+    reps, probabilities = video_probabilities(model, video_path)
+    if reps.empty:
         return reps.assign(predicted=pd.Series(dtype=object), probability=pd.Series(dtype=float))
-    probabilities = model_probabilities(model, summaries, profile)
-    predicted = classify(probabilities)  # seuil du module (CONFIDENCE_THRESHOLD), lu au moment de l'appel
+    predicted = classify(probabilities)
     chosen = [probabilities.at[row, label] for row, label in predicted.items()]
     return reps.assign(predicted=predicted.to_numpy(), probability=np.round(chosen, 2))
 
@@ -241,7 +258,7 @@ def log_run(model, params: dict, metrics: dict[str, float], tables: dict[str, pd
                         tags={"model_type": candidate.model_type, "candidate": candidate.name,
                               "publishable": str(candidate.publishable).lower()}):
         mlflow.log_params({"model": candidate.model_type, "features": len(model.feature_names_in_),
-                           "threshold": CONFIDENCE_THRESHOLD, **params,
+                           "decision_rule": DECISION_RULE, "threshold": CONFIDENCE_THRESHOLD, **params,
                            **({"n_estimators": N_TREES, "class_weight": "balanced"}
                               if candidate.name == DEFAULT_CANDIDATE else {})})
         mlflow.log_metrics({key: float(value) for key, value in metrics.items()})
@@ -297,7 +314,8 @@ def main(argv: list[str] | None = None) -> str:
     metrics = {**scores, "rep_count_mae": counting["rep_count_mae"], **{f"rules_{k}": v for k, v in rules.items()}}
     people = per_person(table, predicted)
     tables = {"confusion": confusion(table, predicted), "per_person": people, "per_view": per_view(table, predicted),
-              "reglages_par_personne": pd.DataFrame(result.params).T.rename_axis("personne_jugee")}
+              "reglages_par_personne": pd.DataFrame(result.params).T.rename_axis("personne_jugee"),
+              "probabilities": probability_table(table, result.probabilities)}
     if hasattr(model, "feature_importances_"):
         tables["importances"] = importances(model).to_frame("importance")
     logged = log_run(model, params, metrics, tables, publish=args.publish, candidate=candidate)
@@ -305,7 +323,7 @@ def main(argv: list[str] | None = None) -> str:
     print(f"Comptage : {counting} ; paramètres : {params} ; essai MLflow {logged.run_id} ({default_tracking_uri()})")
     if args.publish:
         version = model_version_string(Exercise.SQUAT, int(logged.registered_model_version))
-        accepted, decision, checks = promote(logged, metrics, people, candidate.publishable, force=args.force)
+        accepted, decision, checks = promote(logged, metrics, people, candidate.publishable, table, force=args.force)
         for check in checks:
             print(f"  contrôle {check.name} : {check.status} — {check.detail}")
         if accepted:

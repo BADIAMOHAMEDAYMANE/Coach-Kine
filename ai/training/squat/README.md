@@ -140,8 +140,9 @@ Relancer : `python -m ai.training.squat.train` (≈ 3 min).
    variables `MODEL_FEATURES`), comme celui de M2.11. Les variables sont passées dans l'ordre que le modèle a appris
    (`feature_names_in_`). Le chargement depuis le registre (`squat-classifier@production`) est fait par `analyze()`
    (M3.12) ; aucun accès à MLflow ou DagsHub dans le module.
-3. Seuil de confiance : constante `CONFIDENCE_THRESHOLD = 0.0` (classe la plus probable, comme évalué en M2.11), lue au
-   moment de l'appel : le choix final, au Sprint 3 sur la vidéo de calibration, ne change qu'une valeur.
+3. Seuil de confiance (remplacé en M2.15, plus bas) : constante `CONFIDENCE_THRESHOLD = 0.0` (classe la plus
+   probable, comme évalué en M2.11), lue au moment de l'appel : le choix final, au Sprint 3 sur la vidéo de
+   calibration, ne change qu'une valeur.
 4. De profil (au-delà de 60°), les erreurs latérales (`KNEES_INSIDE`, `TORSO_TO_SIDE`) ne sont jamais annoncées,
    comme pour les règles.
 5. Code partagé entre l'entraînement et le module : `repetition_summaries` (comptage et résumé des répétitions),
@@ -177,14 +178,15 @@ les résultats. Le point d'entrée commun est `tracking.py` (`experiment_run`).
    |---|---|---|
    | `training` | `python -m ai.training.squat.train [--model …] [--publish] [--force]` | un modèle : mesures C8, tableaux, modèle final ; seul essai qui enregistre (et peut publier) un modèle |
    | `model_comparison` | `python -m ai.training.squat.compare_models [--candidates …] [--threshold …]` | aucun entraînement : relit le dernier essai `training` de chaque modèle et en fait la synthèse (tableau, graphique, meilleur modèle, ids des essais cités) |
-   | `rule_comparison` | `python -m ai.training.squat.compare_rules` | courbes des deux règles de décision (M3.14), graphique, mesures à chaque seuil |
+   | `rule_comparison` | `python -m ai.training.squat.compare_rules [--model …] [--cap …] [--video …]` | courbes des deux règles de décision (M3.14), seuil choisi sous le plafond de fausses alertes, vérification sur la calibration p1 (M2.15) |
 
    Dans l'interface MLflow de DagsHub, filtrer avec `tags.run_kind = "training"` (par exemple) : chaque modèle a ses
    essais d'entraînement, qui se comparent aussi côte à côte (bouton « Compare »).
 2. **Chaque essai** porte les tags C8 (`owner`, `dataset`, `split`), `run_kind`, la tâche, les versions de Python,
    numpy, pandas et scikit-learn, et l'état du code : `git_commit`, et `git_dirty` = `true` s'il y avait des
    changements non commités (le commit seul ne suffit alors pas à refaire l'essai). Un essai `training` porte aussi
-   `candidate`, `model_type`, `publishable` et la mesure `model_size_mb`.
+   `candidate`, `model_type`, `publishable`, la règle de décision et le seuil (paramètres `decision_rule`,
+   `threshold`), la mesure `model_size_mb` et les probabilités « une personne de côté » (`probabilities.csv`).
 3. **Un essai d'entraînement par modèle** (`candidates.py`, `--model`) : `random_forest` (par défaut),
    `gradient_boosting` (`HistGradientBoostingClassifier`), `logistic_regression` et `xgboost` (s'il est installé :
    `pip install xgboost`, pour l'essai seulement, pas dans `ai/requirements.txt`). Même procédure pour tous : grille de
@@ -192,14 +194,14 @@ les résultats. Le point d'entrée commun est `tracking.py` (`experiment_run`).
    (`squat.classify` au seuil `CONFIDENCE_THRESHOLD`), donc les modèles sont comparés tels qu'ils serviraient.
 4. **La comparaison se construit à partir de ces essais** : `compare_models` prend, pour chaque modèle, son dernier
    essai `training` et met de côté (tag `set_aside`) ceux qui ne sont pas comparables (autre jeu de données, autre
-   seuil, autres variables). Le tag `same_commit` dit si tous les essais cités viennent du même code.
+   règle de décision, autre seuil, autres variables). Le tag `same_commit` dit si tous les essais cités viennent du même code.
 5. **Porte champion / challenger** (`promotion.py`) : le **champion** est la version qui porte l'alias `production`
    (celle que charge `analyze()`). Avec `--publish`, la nouvelle version devient le **challenger** (alias
    `challenger`) et ne prend la place du champion que si elle réussit quatre contrôles :
 
    | Contrôle | Réussi si |
    |---|---|
-   | `metrics` (REHAB26, une personne de côté) | F1 macro **au moins +0,02**, fausses alertes **au plus +0,02** |
+   | `metrics` (REHAB26, une personne de côté ; champion rejugé avec la règle actuelle) | F1 macro **au moins +0,02**, fausses alertes **au plus +0,02** |
    | `people` (F1 macro de chaque personne) | au plus **une** personne où le F1 recule de plus de 0,05 |
    | `calibration` (vidéo p1, squats corrects) | pas plus de fausses alertes que le champion |
    | `compatibility` | modèle publiable, relu comme `analyze()` le relit, classes et variables du module, au plus 100 Mo |
@@ -210,9 +212,46 @@ les résultats. Le point d'entrée commun est `tracking.py` (`experiment_run`).
    `forced` ; `gate_reason` ; `check_<nom>`). `--force` passe outre les trois premiers, **jamais la compatibilité**.
    Après une promotion, l'ancien champion prend l'alias `previous` (retour en arrière : remettre `production` sur
    lui, puis redémarrer le backend) et l'alias `challenger` est retiré.
+   **Champion rejugé (M2.15)** : la règle et le seuil sont dans le code du module, pas dans le modèle. Les contrôles
+   `metrics` et `people` relisent donc les probabilités « une personne de côté » de l'essai du champion et le
+   rejugent avec la règle et le seuil actuels (`promotion.champion_judged`) : les deux modèles sont comparés tels
+   qu'ils serviraient. Un champion publié avant M2.15 n'a pas ces probabilités : ces deux contrôles sont alors
+   impossibles, et il faut **une fois** republier le modèle en production avec `train --publish --force` (décision
+   notée `forced`) pour en faire la référence.
 6. **XGBoost ne se publie pas** (`--publish` refusé) : il faudrait sa bibliothèque dans l'image du backend (M4, M1),
    et ses classes sont numérotées (`candidates.EncodedXGBoost` les traduit pour l'essai seulement). Les autres modèles
    sont des modèles scikit-learn que le module lit tels quels ; en publier un autre que le Random Forest reste une
    décision de l'équipe.
 7. Les autres membres ne voient que l'alias `production` : ni les essais, ni le challenger ne changent ce que charge
    `analyze()`.
+
+## Décisions de M2.15 (règle de décision et seuil de confiance du squat)
+
+Choix fait par `python -m ai.training.squat.compare_rules` (essai `rule_comparison`, tâche `M2.15`) ; notebook de
+lecture : `notebooks/M2.15_seuil_squat.ipynb`.
+
+1. **Règle `p_correct`** (M3.14, avec M3 : chaque exercice garde sa propre règle) : une répétition est annoncée
+   incorrecte, avec l'erreur la plus probable, dès que P(`CORRECT`) passe sous le seuil ; sinon `CORRECT`
+   (`squat.classify`, `DECISION_RULE = "p_correct"`). L'ancienne règle (la classe la plus probable) reste mesurée sous
+   le nom `plus_probable` pour la comparaison. À fausses alertes égales, `p_correct` repère au moins autant d'erreurs
+   (tableau `a_fausses_alertes_egales.csv`).
+2. **Critère : au plus 15 % de fausses alertes** (`FALSE_ALARM_CAP`, `--cap`), et le plus d'erreurs repérées sous
+   ce plafond. Plafond de départ, à ajuster selon les retours (calibration, tests réels).
+3. **Seuil retenu : `CONFIDENCE_THRESHOLD = 0.10`** pour le Random Forest en production. Sur une personne jamais vue
+   (REHAB26) : **13,4 % de fausses alertes** (37 % avant), **61,9 % des erreurs repérées** (86 % avant), F1 macro
+   0,379 (0,429 avant). On repère moins d'erreurs, mais un squat correct n'est presque plus jamais signalé à tort.
+4. **Calibration p1** (squats corrects) : 5 squats comptés, **aucune fausse alerte** avec la nouvelle règle (aucune
+   non plus avec l'ancienne). Vidéos de test jamais utilisées.
+5. **Le seuil dépend du modèle** : chacun place P(`CORRECT`) à sa façon. Au seuil 0,10, le gradient boosting donne
+   22,6 % de fausses alertes. À son propre seuil sous le plafond (**0,01**, bas de la grille) : 13,4 % de fausses
+   alertes, 54,7 % des erreurs repérées, F1 macro 0,375, aucune fausse alerte sur p1 : **moins bon que le Random
+   Forest à fausses alertes égales**. Le Random Forest reste le champion.
+6. **Règle pour la suite** : un modèle candidat à la production est comparé à **son propre seuil** sous le plafond
+   (`compare_rules --model …`) ; s'il est promu, son seuil est recopié dans `CONFIDENCE_THRESHOLD` dans la même PR. Si
+   aucun seuil ne tient sous le plafond, l'essai est enregistré quand même (tag `chosen_threshold` = `aucun`).
+7. **Champion rejugé** (voir « Suivi des expériences », point 5) : la porte relit les probabilités de l'essai du
+   champion et le rejuge avec la règle et le seuil actuels. Le modèle en production (v1) a été publié avant M2.15,
+   sans ces probabilités : **une republication unique** du Random Forest (`train --publish --force`, notée
+   `forced`) en fait la référence.
+8. Rien ne change pour les autres membres : `analyze()` charge toujours `squat-classifier@production` et appelle
+   `analyze_squat` ; la règle et le seuil sont dans le module squat (M2).
