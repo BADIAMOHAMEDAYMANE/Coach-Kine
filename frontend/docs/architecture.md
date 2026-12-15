@@ -9,25 +9,26 @@ Aucune route API Next.js, aucun Route Handler, aucune Server Action : le serveur
 ```
 src/
 ├── app/                         routes (App Router)
-│   ├── layout.tsx               mise en page commune : bandeau démo, en-tête, zone de contenu, lang="fr"
+│   ├── layout.tsx               lang="fr", lien « Aller au contenu », bandeau de configuration ; icon.svg (logo)
 │   ├── page.tsx                 « / » → redirection vers /login
-│   ├── login/page.tsx           connexion
-│   ├── patient/                 espace patient (layout.tsx = garde du rôle, comme kine/ et admin/)
+│   ├── login/page.tsx           connexion (panneau illustré, comptes de démo en un clic en mock)
+│   ├── patient/                 espace patient : page.tsx (Mes séances), programme/, upload/, videos/[id] (redirection) ;
+│   │                            layout.tsx = garde du rôle + AppShell, comme kine/ et admin/
 │   ├── kine/                    espace kiné : page.tsx (vue d'ensemble), patients/[patientId]/page.tsx,
-│   │                            patients/[patientId]/videos/[videoId]/page.tsx ; layout.tsx = garde + KineShell
-│   └── admin/                   espace admin (statistiques agrégées, Sprint 2)
+│   │                            patients/[patientId]/videos/[videoId]/page.tsx ; layout.tsx = garde + AppShell + KineShell
+│   └── admin/                   espace admin : page.tsx (statistiques agrégées), comptes/ (en attente de M4.17)
 ├── components/
 │   ├── auth/                    AuthProvider (useAuth), RoleGuard
 │   ├── kine/                    KineShell, KineDataProvider, PatientSidebar, PatientVideosPanel, KineVideoTable,
-│   │                            KineVideoPage, NotFound, SessionCommentCard, ProgramEditor (M5.10)
-│   ├── patient/                 MyProgram (carte « Mon programme », M5.10)
-│   ├── layout/                  AppHeader (onglet, rôle, initiales), DemoBanner, ConfigBanner (M5.11)
+│   │                            KineVideoPage, NotFound, SessionReview, ErrorMatrix, ProgramEditor
+│   ├── patient/                 SessionPicker, WeekBlock, MyProgram (page « Mon programme »)
+│   ├── layout/                  AppShell (barre latérale, onglets en bas sur téléphone), ConfigBanner
 │   ├── upload/                  envoi de vidéo (UploadForm, ExercisePicker, FramingTips, VideoPicker)
-│   ├── video/                   liste et résultat, partagés patient / kiné (StatusBadge, VideoList, VideoDetailView,
-│   │                            AnalysisStats, RepDots, ErrorSummary, RepetitionList, FailureNotice, CommentList,
-│   │                            CommentForm…)
-│   └── ui/                      petits composants communs (LoadingState, ProgressBar, Avatar, Skeleton, ErrorMessage,
-│                                LeaveGuard)
+│   ├── video/                   résultat, partagé patient / kiné : VideoDetailView, SessionTimeline (chronophotographie),
+│   │                            RepDetail, PoseFigure, RepBarcode, AnnotatedVideo, FailureNotice, CommentList,
+│   │                            CommentForm, StatusBadge
+│   └── ui/                      communs : Icon, Wordmark, button.ts, TapeProgress, LoadingState, ProgressBar, Avatar,
+│                                Skeleton, ErrorMessage, LeaveGuard
 ├── lib/
 │   ├── config.ts                NEXT_PUBLIC_API_URL, NEXT_PUBLIC_MOCK
 │   ├── api.ts                   client unique de l'API (contrat C2) : seul point d'entrée des pages
@@ -42,6 +43,8 @@ src/
 │   ├── kine.ts, seen-videos.ts, video-details.ts              espace kiné : regroupement, nouvelles vidéos, résumés
 │   ├── comments.ts, program.ts, contract-limits.ts            commentaires et programme : règles, bornes du contrat
 │   ├── my-program.ts            programme du patient et exercices autorisés à l'envoi (M5.11)
+│   ├── sessions.ts, pose.ts, useReplay.ts   refonte : séances, semaine, matrice, silhouette, animation
+│   ├── admin.ts, navigation.ts  refonte : calculs de l'admin (UsageStats), navigation de chaque espace
 │   └── labels.ts                libellés français des valeurs des contrats
 ├── mocks/                       copie de contracts/examples, catalogs.json (data/catalogs, C5) et contract-limits.json
 │                                (bornes du schéma C2), générés par npm run sync, hors Git
@@ -54,13 +57,15 @@ src/
 |---|---|---|
 | `/` | tous | redirige vers `/login` |
 | `/login` | non connecté | formulaire de connexion |
-| `/patient` | patient | « Mon programme », puis ses vidéos (statut, rafraîchissement) |
-| `/patient/upload` | patient | envoi d'une vidéo (`?exercise=` présélectionne l'exercice) |
-| `/patient/videos/[id]` | patient | résultat d'une vidéo |
+| `/patient` | patient | « Mes séances » : sélecteur, séance choisie (`?seance=`), mot du kiné, « Cette semaine » |
+| `/patient/programme` | patient | « Mon programme » (GET /me/program) |
+| `/patient/upload` | patient | « Nouvelle vidéo » (`?exercise=` présélectionne l'exercice) |
+| `/patient/videos/[id]` | patient | ancienne adresse : redirige vers `/patient?seance=<id>` |
 | `/kine` | kiné | vue d'ensemble, liste de ses patients, aperçu du patient qui a des nouvelles vidéos |
 | `/kine/patients/[patientId]` | kiné | vidéos d'un patient (tableau ou cartes) avec résumés, commentaire d'une séance, programme |
 | `/kine/patients/[patientId]/videos/[videoId]` | kiné | résultat complet d'une vidéo, commentaires et formulaire d'ajout |
 | `/admin` | admin | statistiques d'usage agrégées, jamais de vidéo ni de résultat |
+| `/admin/comptes` | admin | gestion des comptes : en attente du contrat (M4.17, M5.13) |
 
 ## Flux de données
 

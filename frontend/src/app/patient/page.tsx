@@ -1,87 +1,105 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { MyProgram } from "@/components/patient/MyProgram";
-import { LoadingState } from "@/components/ui/LoadingState";
-import { VideoList } from "@/components/video/VideoList";
+import { SessionPicker } from "@/components/patient/SessionPicker";
+import { WeekBlock } from "@/components/patient/WeekBlock";
+import { buttonClass } from "@/components/ui/button";
+import { ErrorMessage } from "@/components/ui/ErrorMessage";
+import { Icon } from "@/components/ui/Icon";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { VideoDetailView } from "@/components/video/VideoDetailView";
 import { api } from "@/lib/api";
+import { loadMyProgram } from "@/lib/my-program";
 import { needsPolling, sortByMostRecent } from "@/lib/results";
 import { usePolledData } from "@/lib/usePolledData";
-import type { VideoOut } from "@/types/contracts";
+import { useVideoDetails } from "@/lib/video-details";
 
 const loadVideos = () => api.listVideos().then(sortByMostRecent);
-const detailHref = (video: VideoOut) => `/patient/videos/${video.id}`;
+const never = () => false;
 
-function UploadLink() {
+function Loading() {
   return (
-    <Link
-      href="/patient/upload"
-      className="inline-flex min-h-12 items-center justify-center rounded-lg bg-brand px-4 font-semibold text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-    >
-      Envoyer une vidéo
-    </Link>
+    <div className="space-y-6" aria-busy="true">
+      <span className="sr-only">Chargement de vos séances…</span>
+      <div className="flex gap-2">
+        <Skeleton className="h-14 w-48" />
+        <Skeleton className="h-14 w-40" />
+      </div>
+      <Skeleton className="h-12 w-2/3" />
+      <Skeleton className="h-64 w-full" />
+    </div>
   );
 }
 
-// Espace patient : mon programme (M5.10), puis mes vidéos, de la plus récente à la plus ancienne, rafraîchies tant
-// qu'une analyse est en cours.
-function PatientVideos() {
-  const sent = useSearchParams().get("sent");
-  const { data: videos, error, polling, reload } = usePolledData(loadVideos, needsPolling);
+function Empty() {
+  return (
+    <div className="mx-auto max-w-xl py-16 text-center">
+      <h1 className="stretch text-2xl font-[740]">Votre première séance vous attend</h1>
+      <p className="mt-3 text-ink-soft">
+        Filmez-vous pendant un exercice de votre programme : chaque répétition sera analysée et vous verrez quoi
+        corriger.
+      </p>
+      <Link href="/patient/upload" className={buttonClass("primary", "mt-6")}>
+        <Icon name="camera" />
+        Filmer ma séance
+      </Link>
+    </div>
+  );
+}
+
+/**
+ * Espace patient · Mes séances : sélecteur des vidéos (plus récentes d'abord, rafraîchies tant qu'une analyse est
+ * en cours), puis la séance choisie (`?seance=<id>`, sinon la dernière) avec chronophotographie, mot du kiné et
+ * « Cette semaine ».
+ */
+function Sessions() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const { data: videos, error, reload } = usePolledData(loadVideos, needsPolling);
+  const { data: program } = usePolledData(loadMyProgram, never);
+  const details = useVideoDetails(videos ?? []);
+
+  if (!videos) return error ? <ErrorMessage message={error} onRetry={reload} /> : <Loading />;
+  if (videos.length === 0) return <Empty />;
+
+  const sent = params.get("sent");
+  const wanted = params.get("seance");
+  // Séance demandée absente de la liste (autre patient, identifiant inconnu) : rien n'est révélé, la dernière s'affiche
+  const missing = wanted !== null && !videos.some((v) => v.id === wanted);
+  const current = videos.find((v) => v.id === wanted) ?? videos[0];
+  const pick = (id: string) => router.replace(`/patient?seance=${encodeURIComponent(id)}`, { scroll: false });
 
   return (
-    <section className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-brand-dark">Mes vidéos</h1>
-        <UploadLink />
-      </div>
-
+    <div className="mx-auto max-w-[76rem]">
       {sent && (
-        <output className="block rounded-md bg-green-50 p-3 text-sm font-medium text-green-900">
-          Vidéo envoyée. L&apos;analyse va démarrer : son statut se met à jour tout seul ci-dessous.
+        <output className="mb-6 flex items-center gap-2 rounded-2xl bg-tape-wash p-4 text-sm font-[600] text-tape-deep">
+          <Icon name="check" />
+          Vidéo envoyée. L&apos;analyse démarre : son statut se met à jour tout seul.
         </output>
       )}
-
-      <MyProgram />
-
-      {error && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md bg-orange-50 p-3 text-sm text-warn-dark">
-          <span>{error}</span>
-          <button type="button" onClick={reload} className="min-h-11 rounded-md border border-warn px-3 font-medium">
-            Réessayer
-          </button>
-        </div>
+      {missing && (
+        <p role="alert" className="mb-6 rounded-2xl bg-rose-wash p-4 text-sm text-rose-deep">
+          Cette vidéo est introuvable, ou vous n&apos;y avez pas accès. Voici votre dernière séance.
+        </p>
       )}
-
-      {!videos && !error && <LoadingState label="Chargement de vos vidéos…" />}
-
-      {videos?.length === 0 && (
-        <div className="rounded-lg border border-dashed border-slate-300 p-6 text-center">
-          <p className="mb-4">Vous n&apos;avez pas encore envoyé de vidéo.</p>
-          <UploadLink />
-        </div>
-      )}
-
-      {videos && videos.length > 0 && (
-        <>
-          <VideoList videos={videos} hrefFor={detailHref} highlight={sent} />
-          {polling && (
-            <p className="text-sm text-slate-600" aria-live="polite">
-              Une analyse est en cours : la liste se met à jour toutes les 5 secondes.
-            </p>
-          )}
-        </>
-      )}
-    </section>
+      {error && <ErrorMessage message={error} onRetry={reload} />}
+      <SessionPicker videos={videos} details={details} currentId={current.id} onPick={pick} />
+      <VideoDetailView
+        key={current.id}
+        id={current.id}
+        uploadHref={`/patient/upload?exercise=${current.exercise}`}
+        aside={<WeekBlock program={program?.program ?? null} videos={videos} exercise={current.exercise} />}
+      />
+    </div>
   );
 }
 
 export default function PatientPage() {
   return (
     <Suspense>
-      <PatientVideos />
+      <Sessions />
     </Suspense>
   );
 }

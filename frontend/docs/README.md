@@ -20,6 +20,8 @@ Présentation générale et règles : [../README.md](../README.md). Contexte du 
 | [taches-M5.11.md](taches-M5.11.md) | Suivi de la tâche M5.11 : bascule du mode mock vers l'API réelle |
 | [deploiement-vercel.md](deploiement-vercel.md) | Déploiement sur Vercel : réglages, variables, respect des contrats en production, vérifications, dépannage |
 | [taches-M5.12.md](taches-M5.12.md) | Suivi de la tâche M5.12 : déploiement sur Vercel branché sur l'API HTTPS de la VM |
+| [refonte-interface.md](refonte-interface.md) | Refonte v0.2 : direction visuelle, composants, pages, respect des contrats, éléments non repris |
+| [taches-refonte.md](taches-refonte.md) | Suivi de la refonte de l'interface |
 | [captures/](captures/) | Captures de l'espace kiné et de « Mon programme » (ordinateur, tablette, téléphone) |
 | [obstacles-et-decisions.md](obstacles-et-decisions.md) | Obstacles rencontrés, solutions, points à trancher en équipe |
 | [comptes-demo.md](comptes-demo.md) | Comptes et données de démonstration (C7, M5.2) |

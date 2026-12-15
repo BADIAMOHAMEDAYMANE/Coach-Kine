@@ -22,17 +22,17 @@ export default function KinePage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-10">
       <section aria-labelledby="overview-title" className="space-y-3">
-        <h1 id="overview-title" className="text-2xl font-bold text-brand-dark">
-          Mes patients
+        <h1 id="overview-title" className="stretch text-2xl font-[760] sm:text-3xl">
+          Vue d&apos;ensemble
         </h1>
         {tiles ? (
-          <dl className="grid grid-cols-3 gap-2 sm:gap-3">
+          <dl className="grid grid-cols-3 border-y border-line py-5 sm:divide-x sm:divide-line">
             {tiles.map((tile) => (
-              <div key={tile.label} className="flex flex-col-reverse justify-end rounded-lg bg-brand-mint p-3">
-                <dt className="text-xs text-slate-700 sm:text-sm">{tile.label}</dt>
-                <dd className="text-2xl font-bold text-brand-dark sm:text-3xl">{tile.value}</dd>
+              <div key={tile.label} className="flex flex-col-reverse justify-end px-1 sm:px-5 sm:first:pl-0">
+                <dt className="text-xs text-ink-soft sm:text-sm">{tile.label}</dt>
+                <dd className="stretch tnum text-2xl font-[740] sm:text-3xl">{tile.value}</dd>
               </div>
             ))}
           </dl>

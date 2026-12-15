@@ -1,165 +1,122 @@
 "use client";
 
 import Link from "next/link";
-import { formatDate, formatDateTime } from "@/lib/format";
-import { EXERCISE_LABEL } from "@/lib/labels";
-import { FAILURE_SHORT, isRunning } from "@/lib/results";
-import { type DetailState, useVideoDetails } from "@/lib/video-details";
+import { formatDate } from "@/lib/format";
+import { EXERCISE_LABEL, STATUS_LABEL } from "@/lib/labels";
+import { errorSummary, FAILURE_SHORT } from "@/lib/results";
+import { shortLabel } from "@/lib/sessions";
+import type { DetailState } from "@/lib/video-details";
 import type { VideoOut } from "@/types/contracts";
 import { Skeleton } from "../ui/Skeleton";
-import { ErrorSummary } from "../video/ErrorSummary";
-import { RepDots } from "../video/RepDots";
-import { StatusBadge } from "../video/StatusBadge";
+import { RepBarcode } from "../video/RepBarcode";
 
 function NewTag() {
-  return <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-warn-dark">Nouvelle</span>;
+  return <span className="rounded-full bg-rose-deep px-2 py-0.5 text-[0.72rem] font-[700] text-white">Nouvelle</span>;
 }
 
-/** Contenu des colonnes Répétitions, Résultat et Erreurs détectées, selon le statut et le détail chargé. */
-function resultCells(video: VideoOut, detail: DetailState | undefined) {
+/** Résultat d'une vidéo : mini-histogramme et « x sur n », puces d'erreurs (feedback C5), ou statut / raison d'échec. */
+function Result({ video, detail }: Readonly<{ video: VideoOut; detail: DetailState | undefined }>) {
   if (video.status === "pending" || video.status === "processing") {
-    const waiting = <span className="text-sm text-slate-600">—</span>;
-    return {
-      reps: waiting,
-      result: <span className="text-sm text-slate-600">Analyse à venir</span>,
-      errors: waiting,
-    };
+    return <span className="text-sm text-ink-soft">{STATUS_LABEL[video.status]} : analyse à venir</span>;
   }
-  if (detail === undefined || detail === "loading") {
-    const loading = <Skeleton className="h-5 w-20" />;
-    return { reps: loading, result: loading, errors: loading };
-  }
-  if (detail === "error" || !detail.analysis) {
-    const missing = <span className="text-sm text-slate-600">Résultat indisponible</span>;
-    return { reps: missing, result: null, errors: null };
-  }
+  if (detail === undefined || detail === "loading") return <Skeleton className="h-6 w-40" />;
+  if (detail === "error" || !detail.analysis)
+    return <span className="text-sm text-ink-soft">Résultat indisponible</span>;
   const analysis = detail.analysis;
   if (analysis.status === "failed") {
     const reason = analysis.failure ? FAILURE_SHORT[analysis.failure.code] : FAILURE_SHORT.INTERNAL_ERROR;
-    return {
-      reps: <span className="text-sm text-slate-600">0</span>,
-      result: <span className="text-sm">Non analysable</span>,
-      errors: <span className="text-sm text-warn-dark">{reason}</span>,
-    };
+    return <span className="text-sm font-[560] text-rose-deep">Non analysable : {reason.toLowerCase()}</span>;
   }
-  return {
-    reps:
-      analysis.repetitions > 0 ? <RepDots reps={analysis.reps ?? []} size="sm" /> : <span className="text-sm">0</span>,
-    result: (
-      <span className="whitespace-nowrap text-sm font-semibold">
-        {analysis.correct} / {analysis.repetitions} correctes
+  const errors = errorSummary(analysis.reps ?? [], detail.feedback ?? []);
+  return (
+    <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <span className="flex items-center gap-3">
+        {analysis.repetitions > 0 && <RepBarcode exercise={analysis.exercise} reps={analysis.reps ?? []} />}
+        <span className="tnum text-sm whitespace-nowrap">
+          <strong className="font-[700]">{analysis.correct}</strong>
+          <span className="text-ink-soft"> sur {analysis.repetitions}</span>
+        </span>
       </span>
-    ),
-    errors: <ErrorSummary reps={analysis.reps ?? []} feedback={detail.feedback ?? []} compact />,
-  };
+      <span className="flex flex-wrap gap-1.5">
+        {errors.length === 0 ? (
+          <span className="text-sm text-tape-deep">Aucune erreur</span>
+        ) : (
+          errors.map((e) => (
+            <span
+              key={e.code}
+              className="tnum rounded-full bg-rose-wash px-2.5 py-0.5 text-xs font-[560] text-rose-deep"
+            >
+              {shortLabel(e.label)}
+              {e.count > 1 && ` ×${e.count}`}
+            </span>
+          ))
+        )}
+      </span>
+    </span>
+  );
 }
 
 /**
- * Vidéos d'un patient pour le kiné : tableau sur grand écran (Date · Exercice · Statut · Répétitions · Résultat ·
- * Erreurs détectées), cartes sur téléphone et tablette. Les résumés viennent de GET /videos/{id} (vidéos terminées seulement).
+ * Vidéos d'un patient pour le kiné (plus récentes d'abord) : date, exercice, résultat. Sur la fiche, une ligne choisit
+ * la séance détaillée plus bas (`onSelect`) ; dans l'aperçu de /kine, elle ouvre le résultat complet.
  */
 export function KineVideoTable({
   patientId,
   videos,
   newIds,
+  details,
+  selectedId,
+  onSelect,
 }: Readonly<{
   patientId: string;
   videos: readonly VideoOut[];
   newIds: ReadonlySet<string>;
+  details: Readonly<Record<string, DetailState>>;
+  selectedId?: string;
+  onSelect?: (id: string) => void;
 }>) {
-  const details = useVideoDetails(videos);
-  const href = (video: VideoOut) => `/kine/patients/${patientId}/videos/${video.id}`;
-
   return (
-    <>
-      {/* Tableau à partir de 1024 px ; en dessous, cartes. Le défilement éventuel reste dans la carte. */}
-      <div className="hidden overflow-x-auto lg:block">
-        <table className="w-full border-collapse text-left">
-          <caption className="sr-only">Vidéos du patient, de la plus récente à la plus ancienne</caption>
-          <thead>
-            <tr className="border-b border-slate-200 text-sm text-slate-600">
-              <th scope="col" className="py-2 pr-3 font-medium">
-                Date
-              </th>
-              <th scope="col" className="py-2 pr-3 font-medium">
-                Exercice
-              </th>
-              <th scope="col" className="py-2 pr-3 font-medium">
-                Statut
-              </th>
-              <th scope="col" className="py-2 pr-3 font-medium">
-                Répétitions
-              </th>
-              <th scope="col" className="py-2 pr-3 font-medium">
-                Résultat
-              </th>
-              <th scope="col" className="py-2 font-medium">
-                Erreurs détectées
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {videos.map((video) => {
-              const cells = resultCells(video, details[video.id]);
-              const fresh = newIds.has(video.id);
-              return (
-                <tr key={video.id} className={`border-b border-slate-100 align-top ${fresh ? "bg-orange-50/60" : ""}`}>
-                  <td className="py-2 pr-3">
-                    <Link
-                      href={href(video)}
-                      title={`Voir le résultat du ${formatDateTime(video.uploaded_at)}`}
-                      className="inline-flex min-h-11 items-center whitespace-nowrap font-medium text-brand-dark underline underline-offset-4"
-                    >
-                      {formatDate(video.uploaded_at)}
-                    </Link>
-                    {fresh && (
-                      <div>
-                        <NewTag />
-                      </div>
-                    )}
-                  </td>
-                  <td className="py-4 pr-3">{EXERCISE_LABEL[video.exercise]}</td>
-                  <td className="py-3.5 pr-3">
-                    <StatusBadge status={video.status} />
-                  </td>
-                  <td className="py-3.5 pr-3">{cells.reps}</td>
-                  <td className="py-4 pr-3">{cells.result}</td>
-                  <td className="py-4">{cells.errors}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      <ul className="space-y-3 lg:hidden">
-        {videos.map((video) => {
-          const cells = resultCells(video, details[video.id]);
-          const running = isRunning(video.status); // en attente ou en cours : seul « Analyse à venir » est utile
-          return (
-            <li key={video.id}>
-              <Link
-                href={href(video)}
-                className="block space-y-2 rounded-lg border border-slate-200 p-3 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-brand"
+    <ul className="divide-y divide-line border-y border-line">
+      {videos.map((video) => {
+        const active = video.id === selectedId;
+        const content = (
+          <>
+            <span className="flex items-start gap-2 sm:block">
+              <span className={`block text-sm ${active ? "font-[700]" : "font-[560]"}`}>
+                {formatDate(video.uploaded_at)}
+              </span>
+              <span className="block text-xs text-ink-soft">{EXERCISE_LABEL[video.exercise]}</span>
+              {newIds.has(video.id) && (
+                <span className="mt-1 inline-block sm:block">
+                  <NewTag />
+                </span>
+              )}
+            </span>
+            <Result video={video} detail={details[video.id]} />
+          </>
+        );
+        const rowClass = `grid w-full gap-3 px-3 py-4 text-left transition-colors sm:grid-cols-[8.5rem_1fr] sm:items-center sm:gap-6 ${
+          active ? "bg-surface" : "hover:bg-surface/70"
+        }`;
+        return (
+          <li key={video.id}>
+            {onSelect ? (
+              <button
+                type="button"
+                onClick={() => onSelect(video.id)}
+                aria-current={active ? "true" : undefined}
+                className={rowClass}
               >
-                <span className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium">
-                    {EXERCISE_LABEL[video.exercise]}{" "}
-                    <span className="font-normal text-slate-600">· {formatDate(video.uploaded_at)}</span>
-                  </span>
-                  <StatusBadge status={video.status} />
-                </span>
-                {newIds.has(video.id) && <NewTag />}
-                <span className="flex flex-wrap items-center gap-3">
-                  {!running && cells.reps}
-                  {cells.result}
-                </span>
-                {!running && cells.errors && <span className="block">{cells.errors}</span>}
+                {content}
+              </button>
+            ) : (
+              <Link href={`/kine/patients/${patientId}/videos/${video.id}`} className={rowClass}>
+                {content}
               </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

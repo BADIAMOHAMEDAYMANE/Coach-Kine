@@ -1,18 +1,114 @@
 @import "tailwindcss";
+/* Police Archivo à largeur variable, embarquée (paquet @fontsource-variable/archivo) : aucun appel à Google Fonts */
+@import "@fontsource-variable/archivo/wdth.css";
 
+/*
+  Direction visuelle v0.2 « bande de kinésio » (docs/refonte-interface.md) :
+  - papier clinique froid, encre bleu nuit ;
+  - bleu bande = répétition correcte, rose bande = à corriger (jamais seul : icône ou libellé l'accompagne) ;
+  - une seule famille, Archivo, dont on fait varier la largeur : titres étirés, texte courant normal.
+*/
 @theme {
-  --color-brand-dark: #0b3c49;
-  --color-brand: #1b7f79;
-  --color-brand-mint: #d8efea;
-  --color-warn: #eb6834;
-  /* Variante foncée de warn pour le texte : contraste ≥ 4,5:1 sur fond blanc (WCAG AA) */
-  --color-warn-dark: #a8400f;
+  --color-paper: #eef2f5;
+  --color-surface: #ffffff;
+  --color-ink: #14233a;
+  --color-ink-soft: #4f5f76;
+  --color-ink-faint: #8593a6;
+  --color-line: #d5dde5;
+  --color-line-soft: #e5ebf0;
+
+  --color-tape: #1769d1;
+  --color-tape-deep: #0f4f9f;
+  --color-tape-wash: #e2edfb;
+  --color-rose: #d63a6e;
+  --color-rose-deep: #b02457;
+  --color-rose-wash: #fbe6ee;
+  --color-night: #13203a;
+
+  /* Anciens noms (M5.3 à M5.12), rattachés à la nouvelle palette : contrastes ≥ 4,5:1 sur blanc pour le texte */
+  --color-brand-dark: var(--color-ink);
+  --color-brand: var(--color-tape);
+  --color-brand-mint: var(--color-tape-wash);
+  --color-warn: var(--color-rose);
+  --color-warn-dark: var(--color-rose-deep);
+
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.15rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.4rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.55rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.5625rem;
+  --text-xl--line-height: 2rem;
+  --text-2xl: 2rem;
+  --text-2xl--line-height: 2.4rem;
+  --text-3xl: 2.75rem;
+  --text-3xl--line-height: 3rem;
+
+  --radius-tape: 999px;
 }
 
-/* Accessibilité : focus clavier toujours visible, même sur les éléments sans style de focus propre. */
 @layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    min-height: 100dvh;
+  }
+  /* Accessibilité : focus clavier toujours visible, même sur les éléments sans style de focus propre */
   :focus-visible {
-    outline: 2px solid var(--color-brand);
+    outline: 3px solid var(--color-tape);
     outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-tape-wash);
+  }
+}
+
+/* Titres étirés : la signature typographique */
+@utility stretch {
+  font-stretch: 125%;
+  letter-spacing: -0.015em;
+}
+@utility stretch-mid {
+  font-stretch: 112%;
+}
+@utility tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bande adhésive : extrémités arrondies, léger grain de tissu */
+@utility tape {
+  border-radius: var(--radius-tape);
+  background-image: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.07) 0 1px, transparent 1px 4px);
+}
+
+/* Entrée de la chronophotographie de la page de connexion (une seule fois) */
+@keyframes trail-in {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+}
+@utility trail {
+  animation: trail-in 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Mouvement réduit : animations et transitions coupées */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
