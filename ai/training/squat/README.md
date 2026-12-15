@@ -153,7 +153,8 @@ Relancer : `python -m ai.training.squat.train` (≈ 3 min).
 ## Décisions de M2.12 (modèle publié dans le registre)
 
 1. `python -m ai.training.squat.train --publish` : même entraînement et même essai que M2.11, puis le modèle final
-   devient une **nouvelle version** du modèle enregistré `squat-classifier`, qui prend l'alias **`production`**.
+   devient une **nouvelle version** du modèle enregistré `squat-classifier`, qui prend l'alias **`production`**
+   (depuis le suivi des expériences, seulement si elle bat le modèle en production : voir plus bas).
    C'est cette version que charge `analyze()` (M3.12) et qu'il écrit dans `model_version` (`squat-classifier@<n>`).
    Sans `--publish`, rien n'entre dans le registre.
 2. Serveur : `MLFLOW_TRACKING_URI` (DagsHub, avec `MLFLOW_TRACKING_USERNAME` et `MLFLOW_TRACKING_PASSWORD` dans les
@@ -163,3 +164,55 @@ Relancer : `python -m ai.training.squat.train` (≈ 3 min).
    tâche (`M2.11` ou `M2.12`) et les réglages retenus pour chaque personne jugée (`reglages_par_personne.csv`).
 4. Revenir à une version précédente : déplacer l'alias `production` sur elle dans l'interface MLflow de DagsHub, puis
    redémarrer le backend (le modèle est chargé une fois par processus).
+
+## Suivi des expériences dans MLflow
+
+**Règle : chaque expérience du squat laisse un essai dans MLflow** (DagsHub en équipe, sinon la base locale
+`mlruns/`). Une expérience est une commande qui enregistre son essai, jamais une cellule de notebook ; le notebook relit
+les résultats. Le point d'entrée commun est `tracking.py` (`experiment_run`).
+
+1. **Où :** toutes dans l'expérience C8 `squat-classifier`. Le tag `run_kind` dit ce que fait l'essai :
+
+   | `run_kind` | Commande | Ce que l'essai contient |
+   |---|---|---|
+   | `training` | `python -m ai.training.squat.train [--model …] [--publish] [--force]` | un modèle : mesures C8, tableaux, modèle final ; seul essai qui enregistre (et peut publier) un modèle |
+   | `model_comparison` | `python -m ai.training.squat.compare_models [--candidates …] [--threshold …]` | aucun entraînement : relit le dernier essai `training` de chaque modèle et en fait la synthèse (tableau, graphique, meilleur modèle, ids des essais cités) |
+   | `rule_comparison` | `python -m ai.training.squat.compare_rules` | courbes des deux règles de décision (M3.14), graphique, mesures à chaque seuil |
+
+   Dans l'interface MLflow de DagsHub, filtrer avec `tags.run_kind = "training"` (par exemple) : chaque modèle a ses
+   essais d'entraînement, qui se comparent aussi côte à côte (bouton « Compare »).
+2. **Chaque essai** porte les tags C8 (`owner`, `dataset`, `split`), `run_kind`, la tâche, les versions de Python,
+   numpy, pandas et scikit-learn, et l'état du code : `git_commit`, et `git_dirty` = `true` s'il y avait des
+   changements non commités (le commit seul ne suffit alors pas à refaire l'essai). Un essai `training` porte aussi
+   `candidate`, `model_type`, `publishable` et la mesure `model_size_mb`.
+3. **Un essai d'entraînement par modèle** (`candidates.py`, `--model`) : `random_forest` (par défaut),
+   `gradient_boosting` (`HistGradientBoostingClassifier`), `logistic_regression` et `xgboost` (s'il est installé :
+   `pip install xgboost`, pour l'essai seulement, pas dans `ai/requirements.txt`). Même procédure pour tous : grille de
+   réglages choisis par validation imbriquée, jugement une personne de côté avec la règle de décision du module
+   (`squat.classify` au seuil `CONFIDENCE_THRESHOLD`), donc les modèles sont comparés tels qu'ils serviraient.
+4. **La comparaison se construit à partir de ces essais** : `compare_models` prend, pour chaque modèle, son dernier
+   essai `training` et met de côté (tag `set_aside`) ceux qui ne sont pas comparables (autre jeu de données, autre
+   seuil, autres variables). Le tag `same_commit` dit si tous les essais cités viennent du même code.
+5. **Porte champion / challenger** (`promotion.py`) : le **champion** est la version qui porte l'alias `production`
+   (celle que charge `analyze()`). Avec `--publish`, la nouvelle version devient le **challenger** (alias
+   `challenger`) et ne prend la place du champion que si elle réussit quatre contrôles :
+
+   | Contrôle | Réussi si |
+   |---|---|
+   | `metrics` (REHAB26, une personne de côté) | F1 macro **au moins +0,02**, fausses alertes **au plus +0,02** |
+   | `people` (F1 macro de chaque personne) | au plus **une** personne où le F1 recule de plus de 0,05 |
+   | `calibration` (vidéo p1, squats corrects) | pas plus de fausses alertes que le champion |
+   | `compatibility` | modèle publiable, relu comme `analyze()` le relit, classes et variables du module, au plus 100 Mo |
+
+   Avec cinq personnes, un écart plus petit n'est pas significatif : à égalité, le champion reste. Un contrôle
+   impossible sur le poste (vidéo ou modèle MediaPipe absent) compte comme un échec. Les vidéos de test ne servent
+   jamais ici. La décision et chaque contrôle sont notés sur la version (tags `gate` : `accepted`, `refused` ou
+   `forced` ; `gate_reason` ; `check_<nom>`). `--force` passe outre les trois premiers, **jamais la compatibilité**.
+   Après une promotion, l'ancien champion prend l'alias `previous` (retour en arrière : remettre `production` sur
+   lui, puis redémarrer le backend) et l'alias `challenger` est retiré.
+6. **XGBoost ne se publie pas** (`--publish` refusé) : il faudrait sa bibliothèque dans l'image du backend (M4, M1),
+   et ses classes sont numérotées (`candidates.EncodedXGBoost` les traduit pour l'essai seulement). Les autres modèles
+   sont des modèles scikit-learn que le module lit tels quels ; en publier un autre que le Random Forest reste une
+   décision de l'équipe.
+7. Les autres membres ne voient que l'alias `production` : ni les essais, ni le challenger ne changent ce que charge
+   `analyze()`.
