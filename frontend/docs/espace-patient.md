@@ -4,9 +4,16 @@ Routes réservées au rôle `patient` (garde : `app/patient/layout.tsx`).
 
 | Route | Contenu |
 |---|---|
-| `/patient` | « Mon programme », liste de mes vidéos, bouton « Envoyer une vidéo » |
-| `/patient/upload` | envoi d'une vidéo (`?exercise=squat` ou `arm_abduction` présélectionne l'exercice) |
-| `/patient/videos/[id]` | résultat d'une vidéo |
+| `/patient` | « Mes séances » : sélecteur de séances, séance choisie (`?seance=<id>`), mot du kiné, « Cette semaine » |
+| `/patient/programme` | « Mon programme » |
+| `/patient/upload` | « Nouvelle vidéo » (`?exercise=squat` ou `arm_abduction` présélectionne l'exercice) |
+| `/patient/videos/[id]` | ancienne adresse du résultat : redirige vers `/patient?seance=<id>` |
+
+> **Refonte v0.2** ([refonte-interface.md](refonte-interface.md)) : la liste des vidéos et la page de résultat sont
+> réunies dans « Mes séances » ; le résultat se lit sur une chronophotographie (une silhouette schématique par
+> répétition) avec le détail de la répétition choisie (`RepDetail`), à la place des cartes chiffrées, de la frise et de
+> la liste des répétitions décrites plus bas pour M5.7. « Mon programme » a sa propre page. Les règles (contrôles,
+> envoi, rafraîchissement, échecs, commentaires, vidéo annotée) sont inchangées.
 
 ## Envoi d'une vidéo (`/patient/upload`, M5.6)
 

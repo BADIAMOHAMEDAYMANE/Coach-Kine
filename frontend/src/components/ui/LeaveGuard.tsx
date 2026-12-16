@@ -62,25 +62,25 @@ export function LeaveGuard({ when, message }: Readonly<{ when: boolean; message:
       ref={dialog}
       aria-labelledby={titleId}
       onClose={() => setTarget(null)}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg p-5 shadow-xl backdrop:bg-slate-900/50"
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-[1.5rem] bg-surface p-6 text-ink shadow-xl backdrop:bg-night/60"
     >
-      <h2 id={titleId} className="text-lg font-semibold text-brand-dark">
+      <h2 id={titleId} className="stretch-mid text-lg font-[700]">
         Modifications non enregistrées
       </h2>
-      <p className="mt-2 text-slate-700">{message}</p>
+      <p className="mt-2 text-ink-soft">{message}</p>
       <div className="mt-5 flex flex-col gap-3 sm:flex-row-reverse">
         {/* Premier bouton : reçoit le focus à l'ouverture (showModal), « Rester » est le choix sans risque. */}
         <button
           type="button"
           onClick={() => dialog.current?.close()}
-          className="min-h-12 rounded-lg bg-brand px-4 font-semibold text-white hover:bg-brand-dark"
+          className="min-h-12 rounded-xl bg-ink px-4 font-[600] text-white hover:bg-tape-deep"
         >
           Rester sur la page
         </button>
         <button
           type="button"
           onClick={leave}
-          className="min-h-12 rounded-lg border border-warn-dark px-4 font-medium text-warn-dark hover:bg-orange-50"
+          className="min-h-12 rounded-xl bg-surface px-4 font-[600] text-rose-deep ring-1 ring-rose/40 hover:bg-rose-wash"
         >
           Quitter sans enregistrer
         </button>

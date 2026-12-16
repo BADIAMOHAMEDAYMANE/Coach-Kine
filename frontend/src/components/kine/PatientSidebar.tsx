@@ -9,8 +9,8 @@ import { SkeletonList } from "../ui/Skeleton";
 import { useKineData } from "./KineDataProvider";
 
 /**
- * Colonne « Mes patients (N) » : un élément par patient (initiales, nom, dernière vidéo), pastille orange avec le
- * nombre de nouvelles vidéos analysées. Patient ouvert surligné ; sur /kine, le patient montré en aperçu
+ * Colonne « Mes patients (N) » : un élément par patient (initiales, nom, dernière vidéo), pastille rose « N nouvelle(s) »
+ * avec le nombre de nouvelles vidéos analysées. Patient ouvert surligné ; sur /kine, le patient montré en aperçu
  * (ordinateur seulement) est surligné lui aussi.
  */
 export function PatientSidebar() {
@@ -24,40 +24,42 @@ export function PatientSidebar() {
   const preview = pathname === "/kine" && summaries ? defaultPatientId(summaries) : null;
 
   return (
-    <nav aria-labelledby="patients-title" className="rounded-lg border border-slate-200 p-3">
-      <h2 id="patients-title" className="mb-2 px-1 font-semibold">
-        Mes patients{summaries && ` (${summaries.length})`}
+    <nav aria-labelledby="patients-title" className="min-w-0 xl:sticky xl:top-10">
+      <h2 id="patients-title" className="stretch-mid mb-4 px-1 text-lg font-[700]">
+        Mes patients{summaries && <span className="tnum font-[500] text-ink-soft"> ({summaries.length})</span>}
       </h2>
       {!summaries && <SkeletonList rows={2} label="Chargement de vos patients…" />}
-      {summaries?.length === 0 && <p className="px-1 text-sm text-slate-600">Aucun patient ne vous est encore rattaché.</p>}
+      {summaries?.length === 0 && (
+        <p className="px-1 text-sm text-ink-soft">Aucun patient ne vous est encore rattaché.</p>
+      )}
       {summaries && summaries.length > 0 && (
-        <ul className="space-y-1">
+        <ul className="space-y-1.5">
           {summaries.map((summary) => {
             const { patient } = summary;
             const isOpened = patient.id === opened;
             const isPreview = patient.id === preview;
             const fresh = videos.data ? summary.newIds.size : 0;
-            let highlight = "hover:bg-slate-50";
-            if (isOpened) highlight = "bg-brand-mint";
-            else if (isPreview) highlight = "hover:bg-slate-50 md:bg-brand-mint";
+            let highlight = "hover:bg-surface";
+            if (isOpened) highlight = "bg-surface ring-2 ring-ink";
+            else if (isPreview) highlight = "hover:bg-surface md:bg-surface md:ring-1 md:ring-line";
             return (
               <li key={patient.id}>
                 <Link
                   href={`/kine/patients/${patient.id}`}
                   aria-current={isOpened ? "page" : undefined}
-                  className={`flex min-h-16 items-center gap-3 rounded-md px-2 py-2 focus-visible:outline-2 focus-visible:outline-brand ${highlight}`}
+                  className={`flex min-h-16 items-center gap-3 rounded-2xl px-3 py-2.5 ${highlight}`}
                 >
                   <Avatar name={patient.full_name} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{patient.full_name}</span>
-                    <span className="block truncate text-sm text-slate-600">
+                    <span className="block truncate text-sm font-[620]">{patient.full_name}</span>
+                    <span className="block truncate text-xs text-ink-soft">
                       {videos.data ? secondaryLine(summary) : patient.email}
                     </span>
                   </span>
                   {fresh > 0 && (
-                    <span className="shrink-0 rounded-full bg-warn-dark px-2 py-0.5 text-xs font-bold text-white">
-                      {fresh}
-                      <span className="sr-only"> {fresh > 1 ? "nouvelles vidéos" : "nouvelle vidéo"}</span>
+                    <span className="tnum shrink-0 rounded-full bg-rose-deep px-2 py-0.5 text-[0.72rem] font-[700] text-white">
+                      {fresh} {fresh > 1 ? "nouvelles" : "nouvelle"}
+                      <span className="sr-only"> {fresh > 1 ? "vidéos analysées" : "vidéo analysée"}</span>
                     </span>
                   )}
                 </Link>

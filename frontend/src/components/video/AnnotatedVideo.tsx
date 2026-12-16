@@ -13,7 +13,11 @@ export function AnnotatedVideo({
   url,
   ref,
   onAvailable,
-}: Readonly<{ url: string | null | undefined; ref?: Ref<HTMLVideoElement>; onAvailable?: (available: boolean) => void }>) {
+}: Readonly<{
+  url: string | null | undefined;
+  ref?: Ref<HTMLVideoElement>;
+  onAvailable?: (available: boolean) => void;
+}>) {
   const [failed, setFailed] = useState(false);
   const src = MOCK ? null : resolveMediaUrl(url);
 
@@ -23,7 +27,7 @@ export function AnnotatedVideo({
   else if (!src || failed) message = "La vidéo annotée n'a pas pu être chargée. Réessayez plus tard.";
 
   if (message || !src) {
-    return <p className="rounded-lg bg-slate-100 p-4 text-sm text-slate-700">{message}</p>;
+    return <p className="rounded-2xl bg-surface p-5 text-sm text-ink-soft ring-1 ring-line">{message}</p>;
   }
   return (
     // Vidéo de l'exercice du patient, sans paroles : pas de sous-titres.
@@ -39,7 +43,7 @@ export function AnnotatedVideo({
         setFailed(true);
         onAvailable?.(false);
       }}
-      className="aspect-video w-full rounded-lg bg-black"
+      className="aspect-video w-full rounded-[1.25rem] bg-black"
     />
   );
 }

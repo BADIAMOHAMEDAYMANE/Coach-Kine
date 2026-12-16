@@ -53,6 +53,12 @@ function parseCount(value: string): number | null {
   return /^\d{1,3}$/.test(text) ? Number(text) : null;
 }
 
+/** Valeur suivante d'un bouton − / + : part du minimum si la saisie n'est pas un nombre, reste dans les bornes. */
+export function stepValue(value: string, delta: number, min: number, max: number): string {
+  const current = /^\d+$/.test(value.trim()) ? Number(value.trim()) : min - delta;
+  return String(Math.min(max, Math.max(min, current + delta)));
+}
+
 /** Message d'erreur d'un champ numérique, ou null s'il respecte les bornes du contrat. */
 export function fieldError(field: ProgramNumberField, value: string): string | null {
   const { min, max } = PROGRAM_LIMITS[field];
