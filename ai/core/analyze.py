@@ -14,6 +14,11 @@ depuis le serveur MLflow de MLFLOW_TRACKING_URI et passé au module de l'exercic
 les répétitions. Sans serveur, sans modèle publié, ou si le modèle échoue sur une vidéo : les règles du module, avec
 model_version vide. Une nouvelle publication est prise en compte au redémarrage du processus (le backend).
 
+Vidéo annotée (M3.13) : après le comptage, overlay.render() (M2.14) écrit la vidéo annotée à côté de la vidéo
+analysée, sous le nom <nom>_annotee.mp4, et annotated_video donne ce nom ; le backend la range dans son stockage
+(M4.16). AI_ANNOTATED_VIDEO=0 la désactive (mesures de temps, évaluations). Un rendu qui échoue ne fait jamais échouer
+l'analyse : annotated_video reste vide.
+
 Temps d'analyse (Sprint 3) : la durée de chaque étape est écrite dans les journaux (niveau INFO). En ligne de commande,
 python -m ai.core.analyze <vidéo> <exercice> affiche le résultat C4 et ces durées.
 """
@@ -30,6 +35,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ai import overlay
 from ai.core import pose
 from coach_contracts.analysis import AnalysisFailure, AnalysisResult, FailureCode, Repetition
 from coach_contracts.conventions import ACCEPTED_VIDEO_EXTENSIONS, FPS, MAX_VIDEO_SECONDS, Exercise, RepLabel, Status
@@ -63,6 +69,9 @@ MLFLOW_HTTP_DEFAULTS = {"MLFLOW_HTTP_REQUEST_MAX_RETRIES": "1", "MLFLOW_HTTP_REQ
 # Après un échec de chargement, nouvel essai au plus tôt RETRY_AFTER_S plus tard : les vidéos suivantes ne l'attendent
 # pas, et le backend ne reste pas aux règles jusqu'à son redémarrage
 RETRY_AFTER_S = 300.0
+# Vidéo annotée (M3.13) : « 0 » la désactive ; sinon <nom>_annotee.mp4 à côté de la vidéo analysée
+ANNOTATED_ENV = "AI_ANNOTATED_VIDEO"
+ANNOTATED_SUFFIX = "_annotee.mp4"
 _failures: dict[tuple[str, Exercise], float] = {}  # dernier échec de chaque serveur et exercice (time.monotonic)
 
 
@@ -315,13 +324,37 @@ class StageTimer:
         return f"{stages} ; total {sum(self.durations.values()):.1f} s"
 
 
+def annotated_video_path(video_path: str) -> Path:
+    """Fichier de la vidéo annotée d'une vidéo (M3.13) : à côté d'elle, sous le nom <nom>_annotee.mp4."""
+    path = Path(video_path)
+    return path.with_name(f"{path.stem}{ANNOTATED_SUFFIX}")
+
+
+def _annotated_video(video_path: str, image: np.ndarray, reps: list[Repetition], exercise: Exercise) -> str | None:
+    """Vidéo annotée par overlay.render() (M2.14) à côté de la vidéo analysée ; rend son nom de fichier, que le
+    backend range dans son stockage (C4, M4.16). None si AI_ANNOTATED_VIDEO vaut 0, ou si le rendu échoue : un
+    fichier commencé est alors effacé et l'analyse reste réussie."""
+    if os.environ.get(ANNOTATED_ENV, "").strip() == "0":
+        return None
+    out = annotated_video_path(video_path)
+    try:
+        overlay.render(video_path, image, reps, str(out), exercise=exercise)
+    except Exception:  # ffmpeg absent, disque plein… : la vidéo annotée est un plus, jamais une raison d'échouer
+        logger.warning("Vidéo annotée impossible pour %s : résultat sans vidéo annotée", Path(video_path).name,
+                       exc_info=True)
+        out.unlink(missing_ok=True)
+        return None
+    return out.name
+
+
 def _done_result(exercise: Exercise, fps: float, duration_s: float, reps: list[Repetition],
-                 model_version: str | None = None) -> AnalysisResult:
-    """Résultat « done » du contrat C4, avec la version du modèle qui a étiqueté les répétitions (None : règles).
-    Vidéo annotée : pas encore."""
+                 model_version: str | None = None, annotated_video: str | None = None) -> AnalysisResult:
+    """Résultat « done » du contrat C4, avec la version du modèle qui a étiqueté les répétitions (None : règles) et
+    le nom de la vidéo annotée (None : pas de vidéo annotée)."""
     correct = sum(rep.label == RepLabel.CORRECT for rep in reps)
     return AnalysisResult(exercise=exercise, status=Status.DONE, fps=fps, duration_s=duration_s,
-                          repetitions=len(reps), correct=correct, reps=reps, model_version=model_version)
+                          repetitions=len(reps), correct=correct, reps=reps, model_version=model_version,
+                          annotated_video=annotated_video)
 
 
 def _failed_result(exercise: Exercise, failed: AnalysisFailed) -> AnalysisResult:
@@ -334,8 +367,8 @@ def analyze(video_path: str, exercise: Exercise) -> AnalysisResult:
     """Analyse une vidéo et renvoie un AnalysisResult, sans jamais lever d'exception (contrat C4).
 
     Étapes : contrôle de la vidéo -> pose.extract() (squelette factice si AI_POSE=fake) -> présence et visibilité
-    de la personne -> module de l'exercice, avec le modèle publié s'il y en a un -> AnalysisResult. Toute erreur
-    inattendue donne INTERNAL_ERROR.
+    de la personne -> module de l'exercice, avec le modèle publié s'il y en a un -> vidéo annotée (M3.13) ->
+    AnalysisResult. Toute erreur inattendue donne INTERNAL_ERROR.
     """
     exercise = Exercise(exercise)
     fps, duration_s = float(FPS), 0.0
@@ -357,9 +390,11 @@ def analyze(video_path: str, exercise: Exercise) -> AnalysisResult:
         timer.lap("modèle")
         reps, model_version = _repetitions(fn, world, image, fps, model, model_version)  # tableaux bruts (0008)
         timer.lap("module")
+        annotated = _annotated_video(video_path, image, reps, exercise)
+        timer.lap("vidéo annotée")
         logger.info("Analyse de %s (%s, %d images de %dx%d, %.1f s) : %s", Path(video_path).name, exercise.value,
                     len(world), info.width, info.height, duration_s, timer)
-        return _done_result(exercise, fps, duration_s, reps, model_version)
+        return _done_result(exercise, fps, duration_s, reps, model_version, annotated)
     except AnalysisFailed as failed:
         return _failed_result(exercise, failed)
     except Exception as error:  # filet de sécurité : le backend ne reçoit jamais d'exception

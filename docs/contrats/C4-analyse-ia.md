@@ -20,6 +20,7 @@
 - Une répétition `incorrect` a au moins un code d'erreur du catalogue C5 ; une répétition `correct` n'en a aucun.
 - `repetitions` = nombre de répétitions, `correct` = nombre de correctes : vérifiés par le schéma.
 - `model_version` au format `<modèle MLflow>@<version>` (ex. `squat-classifier@3`).
+- Vidéo annotée (M3.13) : après le module de l'exercice, `analyze()` écrit la vidéo annotée (`overlay.render()`, M2.14) à côté de la vidéo analysée, sous le nom `<nom>_annotee.mp4`, et met ce nom de fichier, sans dossier, dans `annotated_video` ; le backend (M4) la range dans son stockage et remplace ce nom par sa clé. Un rendu qui échoue laisse `annotated_video` vide sans faire échouer l'analyse ; `AI_ANNOTATED_VIDEO=0` coupe le rendu.
 - Stub : `ai/stub.py` renvoie l'exemple officiel d'analyse réussie de l'exercice demandé (un exemple par exercice, vérifié par les tests) ; le backend l'utilise jusqu'au Sprint 3 (`AI_MODE=stub`), puis passe au vrai modèle (`AI_MODE=local`).
 
 ## Historique
@@ -28,3 +29,4 @@
 |---|---|---|---|
 | 1.0 | J2 | Version initiale | — |
 | 1.0 | 2026-12-13 | Taille des vidéos : « pas de limite » remplacé par la limite de 50 Mo de C1, contrôlée avant l'IA. Format inchangé | M1.15 |
+| 1.0 | 2026-12-16 | Vidéo annotée : `analyze()` met dans `annotated_video` le nom du fichier écrit à côté de la vidéo ; le backend le range et le remplace par sa clé. Format inchangé | M3.13 |

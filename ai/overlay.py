@@ -1,7 +1,8 @@
 """Vidéo annotée (M2.14, propriétaire : M2) : squelette, numéro de répétition et couleur correct / erreur.
 
 `render()` reprend la vidéo du patient image par image et dessine par-dessus :
-- le squelette du bas du corps et du tronc (points « image » de pose.extract(), format C8) ;
+- le squelette utile à l'exercice (points « image » de pose.extract(), format C8) : tronc et bas du corps pour le
+  squat ; tronc, bras et ligne des oreilles pour l'abduction du bras (M3.13, paramètre `exercise`) ;
 - pendant une répétition, le squelette en vert (correcte) ou en orange (incorrecte) et un bandeau qui nomme
   l'erreur au moment où elle se produit : « Squat 3 / 5 : correct », « Squat 4 / 5 : genoux qui rentrent » ;
 - entre deux répétitions, le squelette en gris et le compteur « Squats : 2 / 5 ».
@@ -21,7 +22,7 @@ import numpy as np
 
 from ai.core.toolkit import clean
 from coach_contracts.analysis import Repetition
-from coach_contracts.conventions import RepLabel
+from coach_contracts.conventions import Exercise, RepLabel
 from coach_contracts.keypoints import INDEX
 
 # Segments dessinés (noms C8) : tronc et bas du corps, ceux qui servent à juger un squat
@@ -33,7 +34,15 @@ SKELETON = tuple((INDEX[a], INDEX[b]) for a, b in (
     ("right_hip", "right_knee"), ("right_knee", "right_ankle"), ("right_ankle", "right_heel"),
     ("right_heel", "right_foot_index"), ("right_ankle", "right_foot_index"),
 ))
-JOINTS = tuple(sorted({point for segment in SKELETON for point in segment}))
+# Bras (M3.13) : tronc, bras et ligne des oreilles, ceux qui servent à juger une abduction du bras
+ARM_SKELETON = tuple((INDEX[a], INDEX[b]) for a, b in (
+    ("left_shoulder", "right_shoulder"), ("left_shoulder", "left_hip"), ("right_shoulder", "right_hip"),
+    ("left_hip", "right_hip"),
+    ("right_shoulder", "right_elbow"), ("right_elbow", "right_wrist"),
+    ("left_shoulder", "left_elbow"), ("left_elbow", "left_wrist"),
+    ("left_ear", "right_ear"),
+))
+SKELETONS = {Exercise.SQUAT: SKELETON, Exercise.ARM_ABDUCTION: ARM_SKELETON}
 # Couleurs en RVB (les images sont converties de BGR à RVB avant le dessin)
 CORRECT_COLOR = (46, 204, 64)  # vert
 INCORRECT_COLOR = (255, 133, 27)  # orange
@@ -48,6 +57,17 @@ ERROR_LABELS = {
     "LIFTED_HEELS": "talons qui montent",
     "TORSO_TO_SIDE": "buste qui penche",
 }
+# Même chose pour les codes C5 du bras (M3.13)
+ARM_ERROR_LABELS = {
+    "LOW_ABDUCTION": "bras pas assez haut",
+    "ARM_FORWARD": "bras vers l'avant",
+    "BENT_ARM": "coude qui plie",
+    "ELEVATED_SHOULDER": "epaule qui monte",
+    "HEAD_TO_SIDE": "tete qui penche",
+}
+LABELS = {Exercise.SQUAT: ERROR_LABELS, Exercise.ARM_ABDUCTION: ARM_ERROR_LABELS}
+# Nom de l'exercice sur le bandeau : pendant une répétition, puis au compteur (sans accents)
+NAMES = {Exercise.SQUAT: ("Squat", "Squats"), Exercise.ARM_ABDUCTION: ("Bras", "Bras")}
 
 
 def active_repetition(t: float, reps: list[Repetition]) -> Repetition | None:
@@ -55,16 +75,18 @@ def active_repetition(t: float, reps: list[Repetition]) -> Repetition | None:
     return next((rep for rep in reps if rep.start_s <= t < rep.end_s), None)
 
 
-def label(t: float, reps: list[Repetition]) -> tuple[str, tuple[int, int, int]]:
-    """Texte du bandeau et couleur du squelette à l'instant t."""
+def label(t: float, reps: list[Repetition], exercise: Exercise = Exercise.SQUAT) -> tuple[str, tuple[int, int, int]]:
+    """Texte du bandeau et couleur du squelette à l'instant t, pour cet exercice (squat par défaut)."""
+    exercise = Exercise(exercise)
+    one, many = NAMES[exercise]
     rep = active_repetition(t, reps)
     if rep is None:
         done = sum(r.end_s <= t for r in reps)
-        return f"Squats : {done} / {len(reps)}", IDLE_COLOR
+        return f"{many} : {done} / {len(reps)}", IDLE_COLOR
     if rep.label == RepLabel.CORRECT:
-        return f"Squat {rep.index} / {len(reps)} : correct", CORRECT_COLOR
-    errors = " + ".join(ERROR_LABELS.get(code, code) for code in rep.errors) or "incorrect"
-    return f"Squat {rep.index} / {len(reps)} : {errors}", INCORRECT_COLOR
+        return f"{one} {rep.index} / {len(reps)} : correct", CORRECT_COLOR
+    errors = " + ".join(LABELS[exercise].get(code, code) for code in rep.errors) or "incorrect"
+    return f"{one} {rep.index} / {len(reps)} : {errors}", INCORRECT_COLOR
 
 
 def _banner(text: str, height: int):
@@ -79,27 +101,30 @@ def _banner(text: str, height: int):
     return banner
 
 
-def draw(frame, points: np.ndarray, color: tuple[int, int, int], thickness: int) -> None:
-    """Dessine le squelette sur une image (Pillow, RVB) : points en pixels (33, 2), NaN = point absent. Un segment
-    n'est tracé que si ses deux extrémités sont connues et dans l'image."""
+def draw(frame, points: np.ndarray, color: tuple[int, int, int], thickness: int,
+         skeleton: tuple[tuple[int, int], ...] = SKELETON) -> None:
+    """Dessine les segments de `skeleton` (celui du squat par défaut) sur une image (Pillow, RVB) : points en pixels
+    (33, 2), NaN = point absent. Un segment n'est tracé que si ses deux extrémités sont connues et dans l'image."""
     from PIL import ImageDraw
 
     width, height = frame.size
     inside = np.isfinite(points).all(axis=1) & (points[:, 0] >= 0) & (points[:, 0] <= width - 1) \
         & (points[:, 1] >= 0) & (points[:, 1] <= height - 1)
     pen = ImageDraw.Draw(frame)
-    for a, b in SKELETON:
+    for a, b in skeleton:
         if inside[a] and inside[b]:
             pen.line([tuple(points[a]), tuple(points[b])], fill=color, width=thickness)
     radius = thickness
-    for joint in JOINTS:
+    for joint in sorted({point for segment in skeleton for point in segment}):
         if inside[joint]:
             x, y = points[joint]
             pen.ellipse([x - radius, y - radius, x + radius, y + radius], fill=color)
 
 
-def render(video_path: str, image_points: np.ndarray, reps: list[Repetition], out_path: str) -> str:
-    """Écrit la vidéo annotée dans out_path (MP4 H.264) et renvoie ce chemin.
+def render(video_path: str, image_points: np.ndarray, reps: list[Repetition], out_path: str,
+           exercise: Exercise = Exercise.SQUAT) -> str:
+    """Écrit la vidéo annotée dans out_path (MP4 H.264) et renvoie ce chemin. `exercise` choisit le squelette dessiné
+    et les libellés du bandeau (squat par défaut).
 
     image_points : points « image » de pose.extract() (float32, (images, 33, 4), NaN sans personne), nettoyés ici
     (toolkit.clean : moins de tremblements) ; reps : répétitions C4 du module de l'exercice. Une image sans points
@@ -108,6 +133,9 @@ def render(video_path: str, image_points: np.ndarray, reps: list[Repetition], ou
     import cv2  # imports locaux, comme dans analyze : seul ce traitement en a besoin
     import imageio_ffmpeg
     from PIL import Image
+
+    exercise = Exercise(exercise)
+    skeleton = SKELETONS[exercise]
 
     capture = cv2.VideoCapture(str(video_path))
     if not capture.isOpened():
@@ -132,9 +160,9 @@ def render(video_path: str, image_points: np.ndarray, reps: list[Repetition], ou
             if not ok:
                 break
             frame = Image.fromarray(cv2.cvtColor(bgr[:height, :width], cv2.COLOR_BGR2RGB))
-            text, color = label(index / fps, reps)
+            text, color = label(index / fps, reps, exercise)
             if index < len(points):
-                draw(frame, points[index], color, thickness)
+                draw(frame, points[index], color, thickness, skeleton)
             banner = banners.setdefault(text, _banner(text, height))
             frame.paste(banner, (margin, margin), banner)
             writer.send(np.asarray(frame).tobytes())
