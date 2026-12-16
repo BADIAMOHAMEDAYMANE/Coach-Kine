@@ -38,6 +38,18 @@ else
 	fail "Disque : $used % utilisés (80 % au plus : docker image prune -f ; docker builder prune -f)"
 fi
 
+echo "Accès SSH (port 22 ouvert à toutes les adresses : clé seule, décision 0014)"
+sshd_settings="$(sshd -T 2>/dev/null)"
+for setting in "passwordauthentication no" "kbdinteractiveauthentication no" "permitrootlogin no" \
+	"pubkeyauthentication yes"; do
+	if grep -qx "$setting" <<<"$sshd_settings"; then
+		ok "sshd : $setting"
+	else
+		fail "sshd : « $setting » attendu (relancer setup.sh ; « Réinitialiser le mot de passe » d'Azure ?)"
+	fi
+done
+check "fail2ban actif, prison sshd" fail2ban-client status sshd
+
 echo "Fichier .env ($ENV_FILE)"
 if [[ ! -f "$ENV_FILE" ]]; then
 	fail ".env absent : le créer à partir de .env.example (infra/README.md)"

@@ -115,25 +115,28 @@ changement de variable (`frontend/docs/bascule-api-reelle.md`).
 | Système | Ubuntu Server 24.04 LTS (x64, Gen2, lancement fiable) ; Docker et Docker Compose installés par cloud-init |
 | Disque | SSD Standard 30 Go (système, base et vidéos) |
 | Adresse | IP publique statique, nom DNS `coach-kine.francecentral.cloudapp.azure.com` |
-| Accès | SSH par clé (utilisateur `azureuser`, clé `coach-kine-vm_key.pem` gardée par M1), administré par M1 ; ports ouverts : 80 et 443 pour tous, 22 pour les seules adresses de M1 (M1.13) |
+| Accès | SSH par clé seule (utilisateur `azureuser`, clé `coach-kine-vm_key.pem` gardée par M1), administré par M1 ; ports ouverts à toutes les adresses : 80, 443 et 22 (décision 0014) |
 | Arrêt automatique | 23:00 UTC chaque soir, avec un e-mail d'avertissement ; la redémarrer depuis le portail |
 
 ### Règles
 
 - **HTTPS obligatoire.** L'interface Vercel est en HTTPS, et le navigateur refuse qu'une page HTTPS appelle une API
   en HTTP. **Caddy** obtient et renouvelle seul un certificat (Let's Encrypt) pour le nom DNS Azure de la VM.
-- **Ports ouverts** (groupe de sécurité réseau `coach-kine-vm-nsg`) : 443 (API) et 80 (obtention du certificat)
-  pour tous ; 22 (SSH) par clé uniquement, et **seulement depuis les adresses de M1** (règle `SSH`, priorité 300,
-  source = adresses IP en `/32`, depuis le 2026-11-28, M1.13). **Jamais** 5432 (PostgreSQL) ni 8000 (FastAPI) :
-  Caddy, le backend et la base se parlent à l'intérieur de Docker.
-- **Adresse de M1 changée** (box redémarrée, autre réseau) : `ssh` n'aboutit plus (`Operation timed out`). Lire la
-  nouvelle adresse (`curl -4 -s ifconfig.me`), puis la mettre dans la règle `SSH` depuis le portail Azure
-  (`coach-kine-vm-nsg` → Règles de sécurité de trafic entrant), qui reste toujours accessible. Les adresses ne
-  s'écrivent **jamais** dans le dépôt. Un membre qui reçoit un accès SSH ajoute la sienne de la même façon.
-- **Vérifier la règle** : depuis une adresse autorisée,
-  `ssh -i ~/.ssh/coach-kine-vm_key.pem azureuser@coach-kine.francecentral.cloudapp.azure.com` ouvre une session ;
-  depuis un autre réseau, `nc -vz -G 5 coach-kine.francecentral.cloudapp.azure.com 22` échoue (`timed out`) alors
-  que le port 443 répond.
+- **Ports ouverts** (groupe de sécurité réseau `coach-kine-vm-nsg`) : 443 (API), 80 (obtention du certificat) et
+  22 (SSH), pour toutes les adresses. Le port 22 n'acceptait que les adresses de M1 (M1.13), mais elles changeaient
+  trop souvent : règle `SSH` (priorité 300) ouverte à toute source depuis le 2026-12-16 (décision
+  [0014](../docs/decisions/0014-ssh-ouvert-a-toutes-les-adresses.md)). **Jamais** 5432 (PostgreSQL) ni 8000
+  (FastAPI) : Caddy, le backend et la base se parlent à l'intérieur de Docker.
+- **SSH par clé seule**, puisque le port 22 est ouvert à tous : `setup.sh` installe
+  `/etc/ssh/sshd_config.d/00-coach-kine.conf` (mots de passe et connexion `root` refusés ; lu avant les fichiers
+  d'Azure, il l'emporte sur eux) et **fail2ban**, qui bannit un temps les adresses qui accumulent les échecs. Le
+  compte `azureuser` n'a pas de mot de passe (verrouillé).
+- **Ne jamais utiliser « Réinitialiser le mot de passe »** du portail Azure : elle peut réactiver la connexion par
+  mot de passe. Clé perdue : VM → Aide → Réinitialiser le mot de passe → mode **« Réinitialiser la clé publique
+  SSH »**, puis relancer `setup.sh`.
+- **Vérifier** : `ssh -i ~/.ssh/coach-kine-vm_key.pem azureuser@coach-kine.francecentral.cloudapp.azure.com` ouvre
+  une session depuis n'importe quel réseau ; sur la VM, `sudo /opt/coach-kine/infra/vm/check.sh` (partie « Accès
+  SSH ») contrôle les réglages, et `sudo fail2ban-client status sshd` compte les adresses bannies.
 - **Disque persistant.** Contrairement au Space, la base et les vidéos restent sur la VM (volumes `pgdata` et
   `videos`). La base est sauvegardée chaque jour sur la VM ; la base et les vidéos sont copiées hors de la VM
   chaque semaine et avant chaque démo (voir « Sauvegardes » ci-dessous).
@@ -207,7 +210,8 @@ une copie locale de la VM (projet Compose à part) : tables vidées et vidéos e
 
 ### Déploiement continu
 
-Le port 22 n'accepte que les adresses de M1 (M1.13) : GitHub Actions ne peut pas se connecter à la VM en SSH. Un
+Le déploiement ne passe pas par SSH : il faudrait confier à GitHub une clé de la VM, et le port 22 n'acceptait que
+les adresses de M1 quand ce choix a été fait (M1.13, M1.14 ; il est ouvert à tous depuis la décision 0014). Un
 **exécuteur GitHub** (*self-hosted runner*) installé sur la VM va donc chercher les jobs chez GitHub, par une
 connexion sortante : **aucun port à ouvrir** (décision [0013](../docs/decisions/0013-deploiement-par-executeur-github-sur-la-vm.md), M1.14).
 
@@ -284,8 +288,6 @@ la VM garde ses comptes.
   « Le serveur ne répond pas ». Ces adresses changent à chaque déploiement : elles ne vont pas dans `ALLOWED_ORIGINS`.
 - **Arrêt automatique à 23:00 UTC** : il coupe l'API au milieu d'une opération. Commencer avant 21:00 UTC, ou repousser
   l'arrêt (VM → Arrêt automatique). Après un arrêt, tout repart au démarrage de la VM (comptes, base, `.env`).
-- **Adresse de M1 changée** en cours de route : SSH en `Operation timed out` alors que l'API répond. Mettre la nouvelle
-  adresse dans la règle `SSH` (voir « Règles »).
 
 ### Test de faisabilité (M1, Sprint 1, avant J10)
 

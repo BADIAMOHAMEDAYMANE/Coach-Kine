@@ -19,3 +19,4 @@ Copier [TEMPLATE.md](TEMPLATE.md).
 | [0011](0011-videos-du-bras-en-ligne.md) | Vidéos réelles du bras : vidéos libres de droits en attendant celles de l'équipe | Acceptée |
 | [0012](0012-videos-du-squat-en-ligne.md) | Vidéos réelles du squat : vidéos libres de droits en attendant celles de l'équipe | Acceptée |
 | [0013](0013-deploiement-par-executeur-github-sur-la-vm.md) | Déploiement continu par un exécuteur GitHub installé sur la VM | Proposée |
+| [0014](0014-ssh-ouvert-a-toutes-les-adresses.md) | Port SSH de la VM ouvert à toutes les adresses, connexion par clé seule et fail2ban | Proposée |
