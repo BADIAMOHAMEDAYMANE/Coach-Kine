@@ -272,16 +272,21 @@ Même organisation que le squat (#90, M2), décidée avec M1 et M2 (fiche 0015 p
    plus d'erreurs manquées et pas moins de codes justes que le champion), compatibilité (relue comme `analyze()`,
    seuil lisible, 100 Mo au plus). Décision et contrôles notés sur la version ; ancien champion en `previous`.
 5. **Dans Docker, comme en production** (condition de M1) : MediaPipe ne donne pas tout à fait le même squelette
-   selon la machine ; dans l'image du backend, la version 1 annonce 1 `ELEVATED_SHOULDER` sur 5 répétitions de p1,
-   aucune sur macOS ni sur Windows. Les essais et la porte tournent donc dans l'image du backend, avec le code
-   d'entraînement, la vérité terrain et les jeux montés en lecture seule. Sans `.env`, `docker run` plutôt que
-   `docker compose`. PowerShell, depuis la racine du dépôt (jeton DagsHub dans les variables du terminal seulement,
-   jamais dans un fichier ni dans un message) :
+   selon la machine. Sur p1, la version 1 annonce 1 `ELEVATED_SHOULDER` sur 5 répétitions dans l'image du backend
+   chez M1, aucune sur macOS ni sur Windows, ni dans la même image sur le PC de M3 (porte à blanc du 17/12). Les
+   essais et la porte tournent donc dans l'image du backend, la plus proche de la production ; la porte y juge les
+   deux modèles sur le même squelette. Code d'entraînement, vérité terrain et jeux sont montés en lecture seule. Sans
+   `.env`, `docker run` plutôt que `docker compose`. PowerShell, depuis la racine du dépôt (jeton DagsHub dans les
+   variables du terminal seulement, jamais dans un fichier, un message ni une commande tapée, qui resterait dans
+   l'historique de PowerShell) :
 
    ```powershell
    docker build -f infra/backend.Dockerfile -t coach-kine-backend .
    $env:MLFLOW_TRACKING_URI = "https://dagshub.com/BADIAMOHAMEDAYMANE/coach-kine.mlflow"
-   $env:MLFLOW_TRACKING_USERNAME = "<identifiant DagsHub>"; $env:MLFLOW_TRACKING_PASSWORD = "<jeton DagsHub>"
+   $env:MLFLOW_TRACKING_USERNAME = "<identifiant DagsHub>"
+   # jeton lu dans le presse-papiers, en une seule ligne : elle attend qu'il soit copié sur DagsHub (une quarantaine
+   # de caractères) ; ne rien coller quand elle attend, seulement Entrée
+   $null = Read-Host "Copie le jeton sur DagsHub, reviens ici et appuie sur Entrée" -AsSecureString; $env:MLFLOW_TRACKING_PASSWORD = (Get-Clipboard -Raw).Trim(); Set-Clipboard -Value " "; "Longueur du jeton : $($env:MLFLOW_TRACKING_PASSWORD.Length)"
    $docker = @("run", "--rm", "-v", "${PWD}\ai\training:/app/ai/training:ro",
                "-v", "${PWD}\data\ground_truth:/app/data/ground_truth:ro", "-v", "C:\dev\datasets:/datasets:ro",
                "-e", "KINE_DATASETS=/datasets", "-e", "MLFLOW_TRACKING_URI", "-e", "MLFLOW_TRACKING_USERNAME",
@@ -291,6 +296,10 @@ Même organisation que le squat (#90, M2), décidée avec M1 et M2 (fiche 0015 p
    docker @docker python -m ai.training.arm_abduction.promotion <version> --champion-run <essai> --dry-run
    docker @docker python -m ai.training.arm_abduction.promotion <version> --champion-run <essai>
    ```
+
+   Durées sur un PC portable (17/12) : 4 min pour le Random Forest, 18 min pour le gradient boosting (environ 130
+   apprentissages ; rien ne s'affiche avant la fin de la validation croisée), 2 min pour la porte. Les avertissements
+   « Bad git executable » de MLflow viennent de l'image, qui n'a pas Git : sans effet sur l'essai.
 
 6. **Règles d'équipe avant la soutenance** (M1) : M3.15 seulement après M3.13 ; plus de changement de l'alias
    `production` après le samedi 19 décembre au soir (chaque fusion sur `main` redémarre le backend) ; si la version 2
