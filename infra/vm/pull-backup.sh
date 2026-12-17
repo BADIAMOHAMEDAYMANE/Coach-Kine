@@ -28,7 +28,7 @@ ssh_opts=(-i "$SSH_KEY" -o IdentitiesOnly=yes -o ConnectTimeout=10)
 remote() { ssh -n "${ssh_opts[@]}" "$VM_USER@$VM_HOST" "$@"; }
 
 if ! remote true 2>/dev/null; then
-	echo "Connexion SSH impossible. VM démarrée (portail Azure) ? Adresse de ce poste dans la règle SSH du port 22 ?" >&2
+	echo "Connexion SSH impossible. VM démarrée (portail Azure) ? Bonne clé (variable SSH_KEY) ?" >&2
 	exit 1
 fi
 

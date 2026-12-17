@@ -5,6 +5,11 @@ une vidéo et définit le programme de son patient** (M5.10) ; le patient voit l
 et le programme dans « Mon programme ». Ajouter un patient (`POST /kine/patients`) reste hors périmètre : aucun
 bouton factice.
 
+> **Refonte v0.2** ([refonte-interface.md](refonte-interface.md)) : sur la fiche patient, une ligne du tableau
+> choisit la séance détaillée plus bas (chronophotographie `SessionReview`), « Commenter la séance » (puces
+> « + Conseil » tirées de `advice_fr`) remplace la carte « Commenter la séance du … », la matrice « Erreurs au fil des
+> séances » est ajoutée et le programme se règle avec des boutons − / +. Données, droits, cache et règles inchangés.
+
 ## Parcours et routes
 
 | Route | Ordinateur (≥ 768 px) | Téléphone |

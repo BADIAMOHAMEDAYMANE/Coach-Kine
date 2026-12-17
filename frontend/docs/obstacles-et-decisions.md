@@ -308,6 +308,37 @@ ni CORS. Option (b), préversions sur l'API réelle : il faudrait ajouter chaque
 **Décision :** en-têtes simples seulement (`nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`,
 `Permissions-Policy`) ; CSP à ajouter après la vérification en ligne, construite depuis `NEXT_PUBLIC_API_URL`.
 
+### 38. Maquettes hors du dossier prévu (refonte)
+
+**Constat :** `refonte-design/maquettes/` était vide ; les 5 maquettes portant les noms attendus étaient dans le
+dossier Téléchargements. **Solution :** utilisées depuis Téléchargements, en lecture seule, avec l'accord de M5 ;
+rien n'est copié dans le dépôt.
+
+### 39. Prototype non conforme aux contrats (refonte)
+
+**Constat :** le prototype v0.2 suppose d'autres routes, d'autres codes d'erreur (minuscules), un exercice
+`abduction`, une courbe d'angle échantillonnée, un objectif chiffré, des pathologies, des minutes par kiné et des
+données de démo inventées. **Décision :** apparence reprise, code non copié ; chaque écart est traité dans le
+tableau « élément du design → source → décision » de [refonte-interface.md](refonte-interface.md).
+
+### 40. Gestion des comptes admin bloquée par le contrat (refonte)
+
+**Cause :** C2 cite `GET` et `PATCH /admin/users` sans format ; M4 ne les a pas faites (journal M4, M4.12) car
+`UserOut.full_name` donnerait le nom des patients, interdit sur `/admin/*`. **Décision :** page « Comptes »
+d'attente, sans données simulées ; kinés désignés « Kiné 1, 2… » dans les statistiques. À faire avec M5.13 après
+la PR « contrat » M4.17.
+
+### 41. Rose et contraste (refonte)
+
+**Cause :** du texte blanc sur le rose de la maquette (`#D63A6E`) n'atteint que 4,1:1. **Solution :** le rose clair
+reste pour les bandes et les parties du corps ; tout texte sur rose (pastilles « Nouvelle », numéros, matrice)
+utilise le rose foncé `#B02457` (≈ 6:1).
+
+### 42. Tableau caché trop large à 360 px (refonte)
+
+**Cause :** l'audit a trouvé un défilement horizontal sur `/admin` à 360 px : une `<table class="sr-only">` ignore
+la largeur de 1 px. **Solution :** tableau enveloppé dans un bloc `sr-only`.
+
 ## Décisions
 
 | Sujet | Décision | Pourquoi |
@@ -340,11 +371,19 @@ ni CORS. Option (b), préversions sur l'API réelle : il faudrait ajouter chaque
 | Fichiers générés au build Vercel | `npm run sync` gardé au build (option « fichiers hors du dossier racine » activée) plutôt que commiter `src/mocks/` | Copie toujours à jour des contrats ; un build sans `contracts/` échoue clairement |
 | En-têtes de sécurité | `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `Permissions-Policy` (caméra pour le site), sans `X-Powered-By` ; pas de CSP | Protections simples sans risque de casser l'application ; CSP à tester avec l'API en ligne |
 | Adresse de l'API | `https://` obligatoire hors machine locale | Contenu mixte bloqué par le navigateur depuis Vercel |
+| Refonte v0.2 | Apparence du prototype appliquée au code existant ; aucune route, donnée ni authentification du prototype | Contrats figés ; architecture de M5.3 à M5.12 éprouvée en mock et en réel |
+| Silhouettes | Schéma calculé depuis l'exercice, `key_angle_deg` et les codes C5, annoncé comme tel | Pas de pose réelle dans C4 ; aucune donnée inventée |
+| Jauge de l'angle | Échelle neutre (bornes de l'articulation), sans objectif | Aucun seuil par exercice dans les contrats |
+| Police | `@fontsource-variable/archivo` (seule dépendance ajoutée) | Police embarquée : pas d'appel à Google Fonts au build ni dans le navigateur |
 | Route hors contrat | `GET /kine/patients/{id}/program` non utilisée tant que C2 ne la décrit pas | Contrats figés : la PR « contrat » d'abord |
 | Configuration | Bandeau « Configuration incomplète » si `NEXT_PUBLIC_MOCK=0` sans adresse http(s) valide | Erreur visible dès l'ouverture au lieu d'échecs à chaque appel |
 | État écrit par le mock | `sessionStorage` de l'onglet (`mock/tab-store.ts`) pour envois, commentaires et programmes | Le patient voit, dans le même onglet, ce que le kiné vient d'écrire ; rien ne persiste après fermeture |
 
 ## Points pour l'équipe
+
+- **M3, M2, M4 (refonte)** — propositions : `angle_trace` facultatif par répétition (C4 v1.1) pour une vraie courbe ;
+  seuil de référence par exercice, validé par un kiné, pour un objectif sur la jauge ; `minutes_analyzed` dans
+  `KineUsage` et format de `/admin/users` avec le nom des kinés seulement (M4.17). Détail : `refonte-interface.md`.
 
 - **M1 (M5.12)** — (1) démarrer la VM et mettre l'API en ligne (M1.11, M1.16) ; (2) sur la VM :
   `ALLOWED_ORIGINS=https://coach-kine.vercel.app` et `DEMO_MODE=0` (ou d'autres mots de passe) ; (3) dans Vercel :

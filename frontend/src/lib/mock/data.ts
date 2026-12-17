@@ -18,6 +18,7 @@ import type {
   Repetition,
   SeedData,
   UsageStats,
+  WeekUsage,
   VideoDetail,
 } from "@/types/contracts";
 
@@ -42,7 +43,33 @@ export function seedProgram(patientId: string): Program | null {
   const items = program.items.map((item) => ({ ...item, instructions: item.instructions ?? "" }));
   return { patient_id: patientId, items, updated_at: SEED_PROGRAM_UPDATED_AT };
 }
-export const usageStats = contractExample<UsageStats>(weeklyReportExample.stats);
+/** Semaines ajoutées avant la semaine de l'exemple officiel, pour un graphique sur 4 semaines (comme l'API par défaut). */
+const EARLIER_WEEKS: WeekUsage[] = [
+  { week_start: "2026-10-19", videos: 3, minutes_analyzed: 1.2 },
+  { week_start: "2026-10-26", videos: 4, minutes_analyzed: 1.6 },
+  { week_start: "2026-11-02", videos: 5, minutes_analyzed: 2.1 },
+];
+
+/**
+ * Statistiques admin du mock : la semaine de `webhook_weekly_report.json` précédée de 3 semaines, période et totaux
+ * recalculés pour rester cohérents (somme des semaines) ; mêmes kinés et patients que l'exemple.
+ */
+function mockUsageStats(): UsageStats {
+  const example = contractExample<UsageStats>(weeklyReportExample.stats);
+  const byWeek = [...EARLIER_WEEKS, ...(example.by_week ?? [])];
+  const videos = byWeek.reduce((n, w) => n + w.videos, 0);
+  const minutes = Math.round(byWeek.reduce((n, w) => n + w.minutes_analyzed, 0) * 10) / 10;
+  return {
+    ...example,
+    period_start: byWeek[0].week_start,
+    videos_uploaded: videos,
+    minutes_analyzed: minutes,
+    by_kine: (example.by_kine ?? []).map((k) => ({ ...k, videos })),
+    by_week: byWeek,
+  };
+}
+
+export const usageStats = mockUsageStats();
 /** Catalogues C5 (squat et bras) : seule source des messages du mock. */
 export const catalog = contractExample<CatalogEntry[]>(catalogsJson);
 
@@ -89,7 +116,13 @@ function failedAnalysisOf(exercise: Exercise, durationS: number, failure: Analys
   return { ...failedAnalysis, exercise, duration_s: durationS, failure };
 }
 
-const rep = (index: number, start_s: number, end_s: number, key_angle_deg: number, errors: string[] = []): Repetition => ({
+const rep = (
+  index: number,
+  start_s: number,
+  end_s: number,
+  key_angle_deg: number,
+  errors: string[] = [],
+): Repetition => ({
   index,
   start_s,
   end_s,
@@ -129,7 +162,18 @@ function withoutAnalysis(
   uploaded_at: string,
   duration_s: number,
 ): VideoDetail {
-  return { id, patient_id, exercise, status, uploaded_at, duration_s, analysis: null, feedback: [], annotated_video_url: null, comments: [] };
+  return {
+    id,
+    patient_id,
+    exercise,
+    status,
+    uploaded_at,
+    duration_s,
+    analysis: null,
+    feedback: [],
+    annotated_video_url: null,
+    comments: [],
+  };
 }
 
 /**
@@ -139,12 +183,26 @@ function withoutAnalysis(
 export const mockVideos: readonly VideoDetail[] = [
   // --- Patient Un
   withoutAnalysis("1e4f7a2b-3c5d-4e6f-8a9b-0c1d2e3f4a5b", PATIENT_1, "squat", "pending", "2026-11-14T09:30:00Z", 24.5),
-  withoutAnalysis("2f5a8b3c-4d6e-4f7a-9b0c-1d2e3f4a5b6c", PATIENT_1, "squat", "processing", "2026-11-13T18:00:00Z", 24.5),
+  withoutAnalysis(
+    "2f5a8b3c-4d6e-4f7a-9b0c-1d2e3f4a5b6c",
+    PATIENT_1,
+    "squat",
+    "processing",
+    "2026-11-13T18:00:00Z",
+    24.5,
+  ),
   doneSquat, // exemple officiel C2, tel quel (2026-11-12)
   withAnalysis("3a6b9c4d-5e7f-4a8b-8c1d-2e3f4a5b6c7d", PATIENT_1, "2026-11-11T10:15:00Z", failedAnalysis, []),
   withAnalysis("4b7c0d5e-6f8a-4b9c-9d2e-3f4a5b6c7d8e", PATIENT_1, "2026-11-09T17:20:00Z", armDoneAnalysis),
   // --- Patient Deux
-  withoutAnalysis("5c8d1e6f-7a9b-4c0d-8e3f-4a5b6c7d8e9f", PATIENT_2, "arm_abduction", "processing", "2026-11-14T08:10:00Z", 18.0),
+  withoutAnalysis(
+    "5c8d1e6f-7a9b-4c0d-8e3f-4a5b6c7d8e9f",
+    PATIENT_2,
+    "arm_abduction",
+    "processing",
+    "2026-11-14T08:10:00Z",
+    18.0,
+  ),
   withAnalysis(
     "6d9e2f7a-8b0c-4d1e-9f4a-5b6c7d8e9f0a",
     PATIENT_2,
