@@ -25,6 +25,26 @@ Au démarrage, les tables absentes sont créées (contrat C3) et, si `DEMO_MODE=
 | `AI_MODE` | IA qui analyse les vidéos : `stub` (par défaut, `ai/stub.py`, exemple officiel du contrat C4) ou `local` (vraie IA, `ai/core/analyze.py`, Sprint 3). |
 | `STORAGE_BACKEND`, `STORAGE_DIR` | Stockage des vidéos (`local` : dossier `STORAGE_DIR`). |
 
+## Créer un compte ou changer un mot de passe (M4.14)
+
+Sans `DEMO_MODE=1` (en ligne), l'API ne crée aucun compte avec mot de passe, et un patient ajouté par son kiné
+(`POST /kine/patients`) n'en a pas. La commande `app.create_user` crée un compte avec mot de passe, ou donne un nouveau
+mot de passe à un compte existant (sans changer son rôle ni son nom). Le mot de passe est demandé deux fois, sans
+affichage : 12 caractères au moins, ceux de `seed.json` (publics) refusés. Il n'existe pas d'option `--password`,
+qui laisserait le mot de passe dans l'historique du terminal.
+
+```bash
+# Sur la VM, depuis /opt/coach-kine (en local : depuis backend/, « python -m app.create_user … »)
+docker compose -f infra/docker-compose.prod.yml exec backend python -m app.create_user admin@exemple.fr --role admin --name "Prénom Nom"
+docker compose -f infra/docker-compose.prod.yml exec backend python -m app.create_user kine@exemple.fr --role kine --name "Prénom Nom"
+docker compose -f infra/docker-compose.prod.yml exec backend python -m app.create_user patient@exemple.fr
+```
+
+La dernière ligne donne son mot de passe à un patient que son kiné a déjà ajouté dans l'application (compte créé sans
+mot de passe). On peut aussi créer d'abord le patient (`--role patient --name …`) : son kiné l'ajoute ensuite avec le
+même e-mail. Dans les deux cas, c'est le kiné qui lui prescrit un programme. La commande crée les tables si elles
+manquent : elle marche aussi sur une base neuve, avant le premier démarrage de l'API.
+
 ## Routes disponibles (Sprint 1)
 
 | Route | Rôle | Réponse |
@@ -87,7 +107,8 @@ aussi pour les comptes de démo ; `user_id` = le patient, `kine_id` = son kiné)
 → 422 `VALIDATION_ERROR`.
 
 Limites connues : `annotated_video_url` vaut toujours `null` (la vidéo annotée n'est pas encore servie) ; un patient créé par
-`POST /kine/patients` n'a pas encore de mot de passe et ne peut pas se connecter (point ouvert du contrat C2 avec M5).
+`POST /kine/patients` n'a pas de mot de passe : il le reçoit par `python -m app.create_user` (M4.14) ; le choix du mot de
+passe par le patient lui-même reste un point ouvert du contrat C2 avec M5.
 
 **Erreurs** : toujours au format `ApiError` `{"code": "…", "detail": "…"}` (texte en français, affichable tel quel).
 
@@ -119,6 +140,7 @@ backend/
 │   ├── auth.py          JWT, mots de passe hachés (bcrypt), dépendances par rôle
 │   ├── errors.py        format ApiError pour toutes les erreurs
 │   ├── seed.py          chargement de seed.json en mode démo
+│   ├── create_user.py   commande : compte avec mot de passe, ou nouveau mot de passe (comptes en ligne)
 │   ├── routers/         auth (login, me), kine, programs, videos (et commentaires), admin (statistiques)
 │   └── services/
 │       ├── analysis.py  analyse en tâche de fond (AI_MODE), statuts pending → processing → done | failed
@@ -222,8 +244,8 @@ Choix de conception :
   (`ON DELETE CASCADE`) ; ses événements d'usage restent comptés, sans identifiant (`SET NULL`). Les vidéos
   du stockage sont à supprimer par l'application.
 - **`usage_events.kine_id`** : permet de calculer les statistiques par kiné (`UsageStats.by_kine`) sans lire d'autre table.
-- **Mot de passe obligatoire** (`password_hash` non nul) : à revoir si le contrat C2 retient une invitation
-  du patient sans mot de passe (point en discussion avec M5).
+- **Mot de passe obligatoire** (`password_hash` non nul ; `!` pour un patient ajouté par son kiné, que la commande
+  `app.create_user` remplace) : à revoir si le contrat C2 retient une invitation du patient (point en discussion avec M5).
 
 ## Mise en ligne sur la VM Azure (M4.13)
 
@@ -258,6 +280,8 @@ Vérifier sur la VM (M1), depuis `/opt/coach-kine` :
 ```bash
 docker compose -f infra/docker-compose.prod.yml exec backend python -m app.check_connections
 #   Base OK : postgresql 16.x (postgres)        Stockage OK (local, /storage)
+docker compose -f infra/docker-compose.prod.yml exec backend python -m app.create_user <e-mail> [--role … --name "…"]
+#   comptes en ligne (DEMO_MODE=0), voir « Créer un compte ou changer un mot de passe »
 docker compose -f infra/docker-compose.prod.yml exec backend python -m ai.core.analyze /storage/<clé>.mp4 squat
 #   résultat C4 et durée de chaque étape (temps d'analyse sur la VM, Sprint 3)
 ```

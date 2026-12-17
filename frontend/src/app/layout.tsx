@@ -1,31 +1,33 @@
 import type { Metadata, Viewport } from "next";
 import { AuthProvider } from "@/components/auth/AuthProvider";
-import { AppHeader } from "@/components/layout/AppHeader";
 import { ConfigBanner } from "@/components/layout/ConfigBanner";
-import { DemoBanner } from "@/components/layout/DemoBanner";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Coach de kinésithérapie à domicile",
-  description: "Analyse des vidéos d'exercices de rééducation et suivi par le kinésithérapeute",
+  title: "Coach Kiné",
+  description: "Vos exercices de rééducation à domicile, analysés répétition par répétition.",
 };
 
 // Mobile d'abord : le patient se filme et envoie sa vidéo depuis son téléphone.
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0b3c49",
+  themeColor: "#13203a",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="fr">
-      <body className="flex min-h-dvh flex-col bg-white text-slate-800 antialiased">
+      <body className="min-h-dvh bg-paper text-ink antialiased">
+        <a
+          href="#contenu"
+          className="sr-only rounded-lg bg-surface px-4 py-2 font-[600] text-ink focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50"
+        >
+          Aller au contenu
+        </a>
         <AuthProvider>
           <ConfigBanner />
-          <DemoBanner />
-          <AppHeader />
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+          {children}
         </AuthProvider>
       </body>
     </html>

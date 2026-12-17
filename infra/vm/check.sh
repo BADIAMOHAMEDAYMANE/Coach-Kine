@@ -38,6 +38,18 @@ else
 	fail "Disque : $used % utilisés (80 % au plus : docker image prune -f ; docker builder prune -f)"
 fi
 
+echo "Accès SSH (port 22 ouvert à toutes les adresses : clé seule, décision 0014)"
+sshd_settings="$(sshd -T 2>/dev/null)"
+for setting in "passwordauthentication no" "kbdinteractiveauthentication no" "permitrootlogin no" \
+	"pubkeyauthentication yes"; do
+	if grep -qx "$setting" <<<"$sshd_settings"; then
+		ok "sshd : $setting"
+	else
+		fail "sshd : « $setting » attendu (relancer setup.sh ; « Réinitialiser le mot de passe » d'Azure ?)"
+	fi
+done
+check "fail2ban actif, prison sshd" fail2ban-client status sshd
+
 echo "Fichier .env ($ENV_FILE)"
 if [[ ! -f "$ENV_FILE" ]]; then
 	fail ".env absent : le créer à partir de .env.example (infra/README.md)"
@@ -115,6 +127,43 @@ if [[ -n "$domain" ]] && curl -fsS --max-time 10 "https://$domain/health" >/dev/
 	ok "HTTPS : https://$domain/health répond"
 else
 	fail "HTTPS : https://${domain:-<API_DOMAIN>}/health ne répond pas (docker compose logs caddy)"
+fi
+
+echo "Comptes (M1.16 ; des nombres, jamais d'e-mail)"
+# Comptes actifs avec un mot de passe utilisable (empreinte bcrypt « $2… ») ; patient ajouté par un kiné : « ! »
+accounts="$(compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tA -F "|"' 2>/dev/null <<'SQL'
+select count(*) filter (where email like '%@demo.local'),
+       count(*) filter (where active and role = 'admin' and password_hash like '$2%'),
+       count(*) filter (where active and role = 'kine' and password_hash like '$2%'),
+       count(*) filter (where active and role = 'patient' and password_hash not like '$2%')
+from users;
+SQL
+)"
+if [[ ! "$accounts" =~ ^[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+$ ]]; then
+	fail "comptes illisibles (table users absente ? l'API la crée à son démarrage)"
+else
+	IFS='|' read -r demo admins kines no_password <<<"$accounts"
+	if [[ "$demo" -eq 0 ]]; then
+		ok "aucun compte de démo (@demo.local)"
+	elif [[ "$(env_value DEMO_MODE)" != 1 ]]; then
+		fail "$demo compte(s) @demo.local en base sans DEMO_MODE : mots de passe publics (vider la base, infra/README.md)"
+	fi
+	create_user="python -m app.create_user" # backend/README.md
+	if [[ "$admins" -gt 0 ]]; then
+		ok "$admins compte(s) admin"
+	else
+		warn "aucun compte admin : $create_user <e-mail> --role admin --name …"
+	fi
+	if [[ "$kines" -gt 0 ]]; then
+		ok "$kines compte(s) kiné"
+	else
+		warn "aucun compte kiné : $create_user <e-mail> --role kine --name …"
+	fi
+	if [[ "$no_password" -eq 0 ]]; then
+		ok "aucun patient sans mot de passe"
+	else
+		warn "$no_password patient(s) ajouté(s) par leur kiné sans mot de passe : $create_user <e-mail du patient>"
+	fi
 fi
 
 echo "Déploiement continu (M1.14)"

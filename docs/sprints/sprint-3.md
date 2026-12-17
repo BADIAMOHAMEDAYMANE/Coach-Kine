@@ -16,9 +16,9 @@ Tâches du [Sprint 2](sprint-2.md) non terminées : elles gardent leur identifia
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M4.14 | Commande de création de comptes (`python -m app.create_user`) | M4.13 | M1.16 |
-| [ ] | M1.16 | Premier déploiement en `AI_MODE=stub` ; Vercel branché sur l'adresse HTTPS de la VM | M1.14, M4.13, M4.14, M5.12 | M1.19 |
-| [ ] | M5.12 | Déploiement sur Vercel, branché sur l'adresse HTTPS de la VM (vérifications en ligne) | M5.11, M1.12 | M1.16 |
+| [x] | M4.14 | Commande de création de comptes (`python -m app.create_user`) | M4.13 | M1.16 |
+| [x] | M1.16 | Premier déploiement en `AI_MODE=stub` ; Vercel branché sur l'adresse HTTPS de la VM | M1.14, M4.13, M4.14, M5.12 | M1.19 |
+| [x] | M5.12 | Déploiement sur Vercel, branché sur l'adresse HTTPS de la VM (vérifications en ligne) | M5.11, M1.12 | M1.16 |
 | [ ] | M1.9 | Animer la démo interne de J18 | M1.8 | — |
 
 ## M1 — Projet & DevOps
@@ -68,6 +68,7 @@ Livrable : **interface complète en ligne**
 |---|---|---|---|---|
 | [ ] | M5.13 | Espace admin : gestion des comptes (`/admin/users`) | M4.17 | — |
 | [ ] | M5.14 | Vidéo annotée lue depuis l'API (lecteur `AnnotatedVideo`) | M4.16 | — |
+| [ ] | M5.15 | Espace kiné : ajouter un patient par son e-mail (`POST /kine/patients`, déjà dans C2 et dans l'API) ; manque constaté à M1.16 | — | — |
 
 ## Dépendances entre membres
 
@@ -85,6 +86,8 @@ Livrable : **interface complète en ligne**
 
 - Vidéos de l'équipe : les tourner (avec consentement) ou garder les vidéos libres de droits (décisions 0011 et 0012).
 - Décision 0013 (déploiement par l'exécuteur GitHub) : à accepter.
+- Mot de passe des patients en ligne : donné par M1 avec `app.create_user` (M4.14) ; une invitation par l'application
+  (changement de C2, avec M4 et M5) ou rester ainsi jusqu'à la soutenance.
 
 ## Critère de fin
 

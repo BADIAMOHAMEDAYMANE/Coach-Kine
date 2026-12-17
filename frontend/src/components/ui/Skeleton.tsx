@@ -1,6 +1,11 @@
 /** Bloc gris animé qui réserve la place d'un contenu en cours de chargement (sans animation si mouvement réduit). */
 export function Skeleton({ className = "" }: Readonly<{ className?: string }>) {
-  return <span aria-hidden="true" className={`block animate-pulse rounded-md bg-slate-200 motion-reduce:animate-none ${className}`} />;
+  return (
+    <span
+      aria-hidden="true"
+      className={`block animate-pulse rounded-xl bg-line-soft motion-reduce:animate-none ${className}`}
+    />
+  );
 }
 
 /** Liste de `rows` lignes squelettes, annoncée comme chargement aux lecteurs d'écran. */

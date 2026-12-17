@@ -14,6 +14,7 @@ from typing import Annotated
 
 from fastapi import Depends
 from sqlalchemy import distinct, func, select, update
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import get_session
@@ -279,3 +280,10 @@ def repository_scope(sessions: sessionmaker[Session]) -> RepositoryScope:
             yield Repository(session)
 
     return scope
+
+
+@contextmanager
+def open_repository(engine: Engine) -> Iterator[Repository]:
+    """Couche d'accès hors de l'API, pour une commande lancée à la main (app.create_user) ; session fermée à la fin."""
+    with Session(engine) as session:
+        yield Repository(session)

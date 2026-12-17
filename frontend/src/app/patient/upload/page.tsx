@@ -1,25 +1,27 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { UploadForm } from "@/components/upload/UploadForm";
 import { PROGRAM_EXERCISES } from "@/lib/program";
 import type { Exercise } from "@/types/contracts";
 
-export const metadata: Metadata = { title: "Envoyer une vidéo — Coach kiné" };
+export const metadata: Metadata = { title: "Nouvelle vidéo — Coach Kiné" };
 
 const isExercise = (value: unknown): value is Exercise => PROGRAM_EXERCISES.includes(value as Exercise);
 
-// Espace patient : envoi d'une vidéo d'exercice (M5.6). La garde du rôle est dans app/patient/layout.tsx.
-// `?exercise=squat` (lien « Filmer cet exercice » de « Mon programme ») présélectionne l'exercice ; valeur inconnue ignorée.
+// Espace patient · Nouvelle vidéo (M5.6, refonte v0.2). La garde du rôle est dans app/patient/layout.tsx.
+// `?exercise=squat` (liens « Filmer cet exercice ») présélectionne l'exercice ; valeur inconnue ignorée.
 export default async function UploadPage({
   searchParams,
 }: Readonly<{ searchParams: Promise<Record<string, string | string[] | undefined>> }>) {
   const { exercise } = await searchParams;
   return (
-    <section className="mx-auto max-w-xl space-y-6">
-      <Link href="/patient" className="inline-flex min-h-11 items-center text-brand-dark underline underline-offset-4">
-        ← Mes vidéos
-      </Link>
-      <h1 className="text-2xl font-bold text-brand-dark">Envoyer une vidéo</h1>
+    <section className="mx-auto max-w-3xl space-y-8">
+      <header>
+        <h1 className="stretch text-2xl font-[760] sm:text-3xl">Nouvelle vidéo</h1>
+        <p className="mt-3 max-w-[60ch] text-base text-ink-soft">
+          Filmez une série de votre programme. La vidéo part directement vers le serveur d&apos;analyse ; vous suivrez
+          ensuite son analyse dans « Mes séances ».
+        </p>
+      </header>
       <UploadForm initialExercise={isExercise(exercise) ? exercise : null} />
     </section>
   );

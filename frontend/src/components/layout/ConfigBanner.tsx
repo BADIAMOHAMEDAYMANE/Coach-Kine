@@ -8,7 +8,7 @@ export function ConfigBanner() {
   const problem = configProblem();
   if (!problem) return null;
   return (
-    <p role="alert" className="bg-orange-100 px-4 py-2 text-center text-sm font-medium text-warn-dark">
+    <p role="alert" className="bg-rose-wash px-4 py-2 text-center text-sm font-[600] text-rose-deep">
       {problem}
     </p>
   );

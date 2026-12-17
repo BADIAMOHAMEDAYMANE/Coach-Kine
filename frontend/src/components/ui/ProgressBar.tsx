@@ -3,7 +3,7 @@ export function ProgressBar({ value, label }: Readonly<{ value: number; label: s
   const percent = Math.round(Math.min(Math.max(value, 0), 1) * 100);
   return (
     <div>
-      <div className="mb-1 flex justify-between text-sm">
+      <div className="tnum mb-2 flex justify-between text-sm font-[600]">
         <span>{label}</span>
         <span aria-hidden="true">{percent} %</span>
       </div>
@@ -13,9 +13,9 @@ export function ProgressBar({ value, label }: Readonly<{ value: number; label: s
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
-        className="h-3 overflow-hidden rounded-full bg-slate-200"
+        className="h-4 overflow-hidden rounded-full bg-line-soft"
       >
-        <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${percent}%` }} />
+        <div className="tape h-full bg-tape transition-[width]" style={{ width: `${percent}%` }} />
       </div>
     </div>
   );
