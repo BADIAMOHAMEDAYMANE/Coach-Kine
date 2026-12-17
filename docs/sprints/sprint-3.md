@@ -49,6 +49,7 @@ Livrable : **`analyze()` complet : vidéo annotée dans le résultat**
 |---|---|---|---|---|
 | [x] | M3.13 | `analyze()` appelle `overlay.render()` après le comptage et remplit `annotated_video` (C4) | M2.14 | M4.16 |
 | [x] | M3.14 | Décider avec M2 la règle de `classify`, commune aux deux exercices (seuil sur la classe la plus probable ou sur `CORRECT`) | — | M2.15 |
+| [x] | M3.15 | Candidats du bras dans MLflow et porte champion / challenger, comme pour le squat (#90) ; seuil rangé avec le modèle (fiche 0015) | M3.13, M3.14 | — |
 
 ## M4 — Backend
 

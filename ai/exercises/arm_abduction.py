@@ -87,6 +87,10 @@ CLASSES = (CORRECT, *RULES)
 # au Sprint 3 (model.py --calibration, README du bras) : 0 garde le meilleur F1 sur REHAB26 et les 12 erreurs de la
 # calibration (p1), annoncées avec une probabilité de 0,33 à 0,52 : à 0,35, l'une d'elles ne le serait déjà plus.
 CONFIDENCE_THRESHOLD = 0.0
+# Seuil rangé avec le modèle (M3.15, fiche 0015) : attribut posé sur le modèle avant sa publication. Il l'emporte
+# sur CONFIDENCE_THRESHOLD, qui sert aux modèles sans cet attribut (arm-abduction-classifier@1) : revenir à une
+# ancienne version remet aussi son seuil.
+THRESHOLD_ATTRIBUTE = "confidence_threshold_"
 
 
 def _p(points: np.ndarray, name: str) -> np.ndarray:
@@ -327,6 +331,19 @@ def model_probabilities(model, inputs: pd.DataFrame, profile: bool = False) -> p
     return proba
 
 
+def model_threshold(model) -> float | None:
+    """Seuil de confiance rangé avec le modèle (attribut THRESHOLD_ATTRIBUTE, M3.15), None s'il n'en a pas :
+    classify prend alors CONFIDENCE_THRESHOLD. ValueError si la valeur n'est pas un nombre de 0 (inclus) à 1
+    (exclu) : la porte du bras (contrôle de compatibilité) refuse un tel modèle avant sa mise en production."""
+    value = getattr(model, THRESHOLD_ATTRIBUTE, None)
+    if value is None:
+        return None
+    threshold = float(value)
+    if not 0.0 <= threshold < 1.0:
+        raise ValueError(f"seuil de confiance du modèle hors de [0, 1) : {value!r}")
+    return threshold
+
+
 def classify(probabilities: pd.DataFrame, threshold: float | None = None) -> pd.Series:
     """Classe annoncée pour chaque répétition (une ligne de probabilités par répétition, colonnes CLASSES) : l'erreur
     la plus probable si sa probabilité dépasse `threshold` et celle de CORRECT, sinon CORRECT. Règle du bras, gardée
@@ -346,8 +363,9 @@ def analyze_arm_abduction(world: np.ndarray, image: np.ndarray, fps: float, mode
     nettoie lui-même (toolkit.clean).
     model : modèle arm-abduction-classifier@production chargé par analyze() (Sprint 3) : un classifieur scikit-learn
     (predict_proba, classes_ parmi CLASSES, variables MODEL_FEATURES), comme celui de M3.10. L'étiquette vient du
-    modèle (classify, seuil CONFIDENCE_THRESHOLD) ; sans modèle (None), de la baseline par règles (RULES). Le comptage
-    est le même dans les deux cas et, de profil, aucune erreur de côté n'est annoncée.
+    modèle (classify, avec le seuil rangé dans le modèle, sinon CONFIDENCE_THRESHOLD) ; sans modèle (None), de la
+    baseline par règles (RULES). Le comptage est le même dans les deux cas et, de profil, aucune erreur de côté
+    n'est annoncée.
     Répétitions au format C4 : index 1..n dans l'ordre, temps arrondis au dixième de seconde, angle clé = angle
     bras / tronc au sommet du mouvement.
     """
@@ -355,7 +373,7 @@ def analyze_arm_abduction(world: np.ndarray, image: np.ndarray, fps: float, mode
     profile = abs(view) > PROFILE_VIEW_DEG
     summaries = inputs.to_dict("records")
     if model is not None and summaries:
-        labels = classify(model_probabilities(model, inputs, profile))
+        labels = classify(model_probabilities(model, inputs, profile), model_threshold(model))
         all_errors = [[] if label == CORRECT else [label] for label in labels]
     else:
         all_errors = [rule_errors(summary, profile=profile) for summary in summaries]

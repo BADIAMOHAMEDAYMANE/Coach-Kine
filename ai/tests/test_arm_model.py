@@ -1,4 +1,4 @@
-"""Tests du Random Forest du bras (ai/training/arm_abduction/model.py, M3.10).
+"""Tests des modèles du bras (ai/training/arm_abduction/model.py : Random Forest de M3.10, candidats de M3.15).
 
 Sans REHAB26 : une table fabriquée où chaque erreur déplace sa propre variable, et le squelette factice de M3.5
 (AI_POSE=fake) pour une vidéo. Le test REHAB26 vérifie que le modèle fait mieux que les règles de M3.8, chaque
@@ -20,6 +20,8 @@ from ai.exercises.arm_abduction import (
     RULES,
     SIDE_CODES,
     SUMMARY_COLUMNS,
+    THRESHOLD_ATTRIBUTE,
+    model_threshold,
     repetition_summaries,
 )
 from ai.training.arm_abduction import model as m
@@ -69,6 +71,12 @@ def few_trees(monkeypatch):
 
 
 @pytest.fixture
+def few_iterations(monkeypatch):
+    """Gradient boosting de 20 itérations pour les données fabriquées : tests rapides."""
+    monkeypatch.setattr(m, "GB_SETTINGS", m.GB_SETTINGS | {"max_iter": 20, "min_samples_leaf": 5})
+
+
+@pytest.fixture
 def fake_video(monkeypatch):
     """Toute vidéo lue dure 10 s à 30 images/s et donne le squelette factice (AI_POSE=fake)."""
     frames = round(SECONDS * FPS)
@@ -100,9 +108,9 @@ def test_each_person_is_judged_by_a_model_trained_without_them(monkeypatch, few_
     table, calls = synthetic_table(per_type=4), []
     real = m._fit_predict
 
-    def spy(train, test, params, n_trees=None):
+    def spy(train, test, params, n_trees=None, candidate=m.DEFAULT_CANDIDATE):
         calls.append((set(train["person"]), set(test["person"])))
-        return real(train, test, params, n_trees)
+        return real(train, test, params, n_trees, candidate)
 
     monkeypatch.setattr(m, "_fit_predict", spy)
     predicted, chosen = m.cross_validated_types(table, SMALL_GRID)
@@ -238,24 +246,32 @@ def test_command_line_compares_with_the_rules_and_logs_a_c8_run(command_line, tm
     loaded = mlflow.sklearn.load_model(f"runs:/{run.info.run_id}/model")  # modèle livré, relu depuis MLflow
     assert list(loaded.feature_names_in_) == MODEL_FEATURES and loaded.n_estimators == m.N_TREES
     assert client.search_registered_models() == []  # --mlflow seul : rien n'est publié
+    assert run.data.tags["task"] == "M3.15" and run.data.tags["candidate"] == "random_forest"
+    assert run.data.params["confidence_threshold"] == "0.0" and run.data.metrics["model_size_mb"] > 0
+    people = pd.read_csv(mlflow.artifacts.download_artifacts(f"runs:/{run.info.run_id}/per_person.csv"), index_col=0)
+    assert sorted(people.index) == ["p1", "p2", "p3", "p4", "p5"] and "f1_macro" in people.columns  # pour la porte
     with pytest.raises(ValueError, match="recall_incorrect"):
         mlflow_metrics({"f1_macro": 1.0}, rep_count_mae=0.0)
 
 
 @pytest.mark.filterwarnings("ignore::DeprecationWarning")
-def test_each_publication_is_a_new_version_with_the_production_alias(command_line, tmp_path, capsys):
+def test_each_publication_is_a_new_challenger_and_never_the_production(command_line, tmp_path, capsys):
     import mlflow
 
     for _ in range(2):
         assert m.main([str(tmp_path), "--publish"]) == 0
     name, client = REGISTERED_MODEL[Exercise.ARM_ABDUCTION], mlflow.MlflowClient()
     assert len(client.search_model_versions(f"name='{name}'")) == 2  # une version de plus à chaque publication
-    assert int(client.get_model_version_by_alias(name, PRODUCTION_ALIAS).version) == 2  # alias sur la dernière
-    assert f"Modèle publié : {model_version_string(Exercise.ARM_ABDUCTION, 2)}" in capsys.readouterr().out
-    production = mlflow.sklearn.load_model(f"models:/{name}@{PRODUCTION_ALIAS}")  # ce que chargera analyze()
+    aliases = {alias: str(version) for alias, version in client.get_registered_model(name).aliases.items()}
+    assert aliases == {m.CHALLENGER_ALIAS: "2"} and PRODUCTION_ALIAS not in aliases  # seule la porte décide (M3.15)
+    out = capsys.readouterr().out
+    assert f"Modèle publié : {model_version_string(Exercise.ARM_ABDUCTION, 2)} (alias challenger)" in out
+    assert "ai.training.arm_abduction.promotion 2" in out  # la commande de la porte est donnée
+    challenger = mlflow.sklearn.load_model(f"models:/{name}@{m.CHALLENGER_ALIAS}")
     final, _ = m.fit_final(command_line)
     rows = command_line[MODEL_FEATURES]
-    assert list(production.predict(rows)) == list(final.predict(rows))
+    assert list(challenger.predict(rows)) == list(final.predict(rows))
+    assert model_threshold(challenger) == pytest.approx(0.0)  # Random Forest : seuil du module, rangé avec lui
 
 
 def test_calibration_shows_the_threshold_tradeoff_then_each_repetition(command_line, tmp_path, capsys,
@@ -303,6 +319,105 @@ def test_calibration_check_never_reads_a_test_video(fake_video, tmp_path, monkey
     assert repetitions["marge LOW_ABDUCTION (°)"].tolist() == pytest.approx(margin.tolist())
     assert ((margin > 0) == repetitions["règles"].str.contains("LOW_ABDUCTION")).all()  # règle ⇔ marge positive
     assert m.highest_threshold(repetitions) == pytest.approx(1.0)  # seule la seconde vidéo attend une erreur
+
+
+def test_the_gradient_boosting_candidate_has_its_own_settings():
+    model = m.make_model({"learning_rate": 0.1, "max_leaf_nodes": 7}, n_trees=5, candidate="gradient_boosting")
+    assert type(model).__name__ == "HistGradientBoostingClassifier"
+    assert (model.learning_rate, model.max_leaf_nodes, model.max_iter) == (0.1, 7, m.GB_SETTINGS["max_iter"])
+    assert model.class_weight == "balanced" and model.early_stopping is False  # résultat reproductible
+    assert m.default_grid("gradient_boosting") == m.GB_GRID and m.default_grid() == m.PARAM_GRID
+    with pytest.raises(ValueError, match="candidat inconnu"):
+        m.make_model(candidate="xgboost")
+
+
+def fixed_probabilities(table: pd.DataFrame, correct: dict[str, float], error: float) -> pd.DataFrame:
+    """Probabilités fabriquées : `correct` pour les répétitions correctes, `error` pour le bon code des autres."""
+    probabilities = pd.DataFrame(0.0, index=table.index, columns=list(CLASSES))
+    for row, kind in table["type"].items():
+        if kind == "CORRECT":
+            probabilities.loc[row, list(correct)] = list(correct.values())
+        else:
+            probabilities.loc[row, ["CORRECT", kind]] = [1.0 - error, error]
+    return probabilities
+
+
+def test_the_threshold_is_the_best_f1_under_the_false_alarm_ceiling(monkeypatch):
+    table = synthetic_table(per_type=2)
+    reference = fixed_probabilities(table, {"CORRECT": 0.9, "LOW_ABDUCTION": 0.1}, 0.6)  # aucune fausse alerte
+    candidate = fixed_probabilities(table, {"CORRECT": 0.35, "LOW_ABDUCTION": 0.45}, 0.55)
+    seen = []
+
+    def person_out(judged, factory):
+        seen.append(set(judged["person"]))
+        return candidate if type(factory()).__name__ == "HistGradientBoostingClassifier" else reference
+
+    monkeypatch.setattr(m, "_person_out_probabilities", person_out)
+    # sous 0,45 : chaque correcte devient une fausse alerte ; à 0,55 et au-delà : plus aucune erreur annoncée
+    assert m.choose_threshold(table, {"learning_rate": 0.1}) == pytest.approx(0.45)  # le plus petit des meilleurs
+    assert seen == [set(table["person"])] * 2  # sur les seules personnes reçues
+    always_wrong = fixed_probabilities(table, {"CORRECT": 0.05, "LOW_ABDUCTION": 0.95}, 0.55)
+    monkeypatch.setattr(m, "_person_out_probabilities",
+                        lambda judged, factory: always_wrong if type(factory()).__name__.startswith("Hist")
+                        else reference)
+    assert m.choose_threshold(table, {}) == pytest.approx(0.0)  # rien sous le plafond : le moins de fausses alertes
+    hesitant = fixed_probabilities(table, {"CORRECT": 0.35, "LOW_ABDUCTION": 0.45}, 0.42)
+    hesitant.loc[table["type"] != "CORRECT", "CORRECT"] = 0.3  # erreurs à peine sûres : annoncées sous 0,42
+    monkeypatch.setattr(m, "_person_out_probabilities",
+                        lambda judged, factory: hesitant if type(factory()).__name__.startswith("Hist") else reference)
+    # sans plafond, le meilleur F1 serait sous 0,42 : toutes les erreurs, mais chaque correcte en fausse alerte
+    assert m.choose_threshold(table, {}) == pytest.approx(0.45)
+
+
+def test_each_person_gets_a_threshold_chosen_without_them(monkeypatch, few_iterations):
+    table = synthetic_table(per_type=3)
+    table.loc[table.index[::4], "view_angle_estimated"] = 80.0  # des vues de profil
+    judged_without = []
+
+    def threshold(train, params):
+        judged_without.append(set(table["person"]) - set(train["person"]))
+        return 0.25
+
+    monkeypatch.setattr(m, "choose_threshold", threshold)
+    predicted, chosen, probabilities = m.candidate_evaluation(table, "gradient_boosting", m.GB_GRID[:1])
+    assert [len(missing) for missing in judged_without] == [1] * 5  # toujours sans la personne jugée
+    assert sorted(person for missing in judged_without for person in missing) == sorted(chosen["person"])
+    assert chosen["threshold"].tolist() == [0.25] * 5 and predicted.notna().all()
+    profile = table["view_angle_estimated"] > 60
+    assert np.allclose(probabilities.loc[profile, list(SIDE_CODES)], 0.0)  # comme le module
+    scores = evaluate(table, predicted)
+    assert scores["f1_macro"] > 0.9 and scores["false_alarms"] < 0.1  # erreurs séparables
+    people = m.per_person_scores(table, predicted)
+    assert list(people.index) == ["p1", "p2", "p3", "p4", "p5"]
+    assert list(people.columns) == ["f1_macro", "recall_incorrect", "false_alarms"]
+
+
+def test_the_delivered_model_carries_its_threshold(monkeypatch, few_trees, few_iterations):
+    table = synthetic_table(per_type=3)
+    monkeypatch.setattr(m, "choose_threshold", lambda train, params: 0.3)
+    boosted, params = m.fit_final(table, m.GB_GRID[:1], "gradient_boosting")
+    assert params == m.GB_GRID[0] and getattr(boosted, THRESHOLD_ATTRIBUTE) == pytest.approx(0.3)
+    forest, _ = m.fit_final(table, SMALL_GRID[:1])
+    assert model_threshold(forest) == pytest.approx(m.CONFIDENCE_THRESHOLD)  # Random Forest : seuil du module
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_a_gradient_boosting_run_keeps_its_threshold_through_mlflow(tmp_path, monkeypatch, few_iterations):
+    import mlflow
+
+    table = synthetic_table(per_type=3)
+    monkeypatch.setattr(m, "choose_threshold", lambda train, params: 0.2)
+    model, params = m.fit_final(table, m.GB_GRID[:1], "gradient_boosting")
+    uri = "sqlite:///" + (tmp_path / "mlflow.db").as_posix()
+    people = m.per_person_scores(table, table["type"])
+    logged = m.log_run(evaluate(table, table["type"]), 0.0, model, params, pd.DataFrame([params]), len(table),
+                       tracking_uri=uri, candidate="gradient_boosting", people=people)
+    run = mlflow.MlflowClient(tracking_uri=uri).get_run(logged.run_id)
+    assert run.info.run_name == "gradient-boosting" and run.data.tags["candidate"] == "gradient_boosting"
+    assert run.data.tags["model_type"] == "HistGradientBoostingClassifier"
+    assert run.data.params["confidence_threshold"] == "0.2" and run.data.params["max_iter"] == "20"
+    loaded = mlflow.sklearn.load_model(f"runs:/{logged.run_id}/model")  # format skops, comme analyze()
+    assert model_threshold(loaded) == pytest.approx(0.2)  # le seuil voyage avec le modèle
 
 
 @pytest.mark.skipif(not HAS_REHAB26, reason="jeu REHAB26 absent")

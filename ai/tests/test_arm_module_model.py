@@ -82,6 +82,21 @@ def test_the_confidence_threshold_holds_back_unsure_errors(monkeypatch):
     assert list(arm.classify(probabilities, 0.5)) == [CORRECT, CORRECT]  # 0,45 < 0,5 : pas d'erreur annoncée
 
 
+def test_a_threshold_stored_with_the_model_wins_over_the_module_one(monkeypatch):
+    world, image = three_lifts()
+    unsure = FixedModel({CORRECT: 0.3, "ARM_FORWARD": 0.45, "BENT_ARM": 0.25})
+    setattr(unsure, arm.THRESHOLD_ATTRIBUTE, 0.5)  # seuil rangé avec le modèle (M3.15, fiche 0015)
+    assert errors_with(unsure, world, image) == [[]] * 3
+    monkeypatch.setattr(arm, "CONFIDENCE_THRESHOLD", 0.9)  # celui du module ne sert qu'aux modèles sans seuil
+    setattr(unsure, arm.THRESHOLD_ATTRIBUTE, 0.0)
+    assert errors_with(unsure, world, image) == [["ARM_FORWARD"]] * 3
+    assert arm.model_threshold(FixedModel({CORRECT: 1.0})) is None  # version 1 : pas de seuil rangé
+    for wrong in (1.0, -0.1, "0,5"):
+        setattr(unsure, arm.THRESHOLD_ATTRIBUTE, wrong)
+        with pytest.raises(ValueError):
+            arm.model_threshold(unsure)
+
+
 def test_side_errors_are_never_announced_in_profile():
     world, image = three_lifts()
     side = FixedModel({CORRECT: 0.2, "HEAD_TO_SIDE": 0.5, "LOW_ABDUCTION": 0.3})

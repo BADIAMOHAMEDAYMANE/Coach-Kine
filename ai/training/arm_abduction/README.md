@@ -17,6 +17,7 @@ on les lit sur GitHub sans rien relancer. Outils locaux : `pip install -r ai/req
 | M3.12 — Modèle branché dans le module du bras | `ai/exercises/arm_abduction.py`, `model.py` | — | voir ci-dessous |
 | Sprint 3 — Réglage des seuils sur la calibration (p1) | `model.py` (`--calibration`) | — | voir ci-dessous |
 | Sprint 4 — Évaluation finale (vidéo de test p2) | `final_evaluation.py` | — | voir ci-dessous |
+| M3.15 — Candidats et porte champion / challenger | `model.py` (`--model`), `promotion.py` | — | voir ci-dessous |
 
 ## Décisions de M3.7 (variables du bras, REHAB26 exercice 1)
 
@@ -138,7 +139,8 @@ finale au Sprint 4).
 ## Décisions de M3.11 (modèle dans le registre MLflow)
 
 1. `--mlflow` enregistre l'essai et le modèle livré ; `--publish` le publie aussi : nouvelle version du modèle
-   enregistré `arm-abduction-classifier`, qui prend l'alias `production` (C8), celui que chargera `analyze()`. Chaque
+   enregistré `arm-abduction-classifier`, qui prenait l'alias `production` (C8), celui que chargera `analyze()`
+   (depuis M3.15 : alias `challenger`, la porte décide de la production, voir plus bas). Chaque
    publication crée une version et l'alias passe à la dernière ; les anciennes restent (retour possible en déplaçant
    l'alias).
 2. Même format et même base locale que le squat (M2.11) : modèle au format skops (types de confiance `TRUSTED_TYPES`
@@ -246,6 +248,53 @@ finale au Sprint 4).
 5. Temps : sans le chargement du modèle, l'analyse va à peu près à la vitesse de la vidéo (23,5 s pour 24,4 s) ; le
    premier chargement depuis DagsHub ajoute 18 à 36 s, une seule fois par processus (le backend garde ensuite le
    modèle).
+
+## M3.15 — Candidats du bras et porte champion / challenger
+
+Même organisation que le squat (#90, M2), décidée avec M1 et M2 (fiche 0015 pour le seuil).
+
+1. **Candidats** (`model.py --model`) : `random_forest`, le Random Forest de M3.10 (version 1), et
+   `gradient_boosting` (`HistGradientBoostingClassifier` : classes équilibrées, 200 itérations sans arrêt anticipé,
+   20 répétitions au moins par feuille, `l2_regularization` 1 ; réglages essayés : taux d'apprentissage 0,05 ou 0,1,
+   7 ou 15 feuilles). Chaque candidat est jugé comme le module décide : chaque personne par un modèle entraîné sans
+   elle, erreurs de côté retirées de profil, classe annoncée par `classify` avec le seuil du modèle.
+2. **Seuil rangé avec le modèle** : attribut `confidence_threshold_`, lu par le module (`model_threshold`) ;
+   `CONFIDENCE_THRESHOLD` (0) reste le secours des modèles qui n'en ont pas, comme la version 1. Random Forest : 0.
+   Gradient boosting : choisi sans la personne jugée parmi 0 ; 0,05 ; … ; 0,7 : le meilleur F1 moyen des erreurs
+   dont les fausses alertes ne dépassent pas celles du Random Forest de la version 1 de plus de 0,02 (le plafond de
+   la porte). Revenir à une ancienne version remet aussi son seuil.
+3. **Un essai MLflow par candidat** (tags `candidate`, `run_kind` = `training`, `task` = `M3.15`), avec les mesures
+   de chaque personne (`per_person.csv`), le seuil (paramètre `confidence_threshold`) et la taille du modèle
+   (`model_size_mb`), que lit la porte.
+4. **Publication** : `--publish` crée une version avec l'alias `challenger`, jamais `production`. Seule la porte
+   (`promotion.py`) la met en production, si elle réussit ses quatre contrôles : mesures REHAB26 (F1 moyen au moins
+   +0,02, fausses alertes au plus +0,02), personnes (au plus une en net recul de plus de 0,05), calibration p1 (pas
+   plus d'erreurs manquées et pas moins de codes justes que le champion), compatibilité (relue comme `analyze()`,
+   seuil lisible, 100 Mo au plus). Décision et contrôles notés sur la version ; ancien champion en `previous`.
+5. **Dans Docker, comme en production** (condition de M1) : MediaPipe ne donne pas tout à fait le même squelette
+   selon la machine ; dans l'image du backend, la version 1 annonce 1 `ELEVATED_SHOULDER` sur 5 répétitions de p1,
+   aucune sur macOS ni sur Windows. Les essais et la porte tournent donc dans l'image du backend, avec le code
+   d'entraînement, la vérité terrain et les jeux montés en lecture seule. Sans `.env`, `docker run` plutôt que
+   `docker compose`. PowerShell, depuis la racine du dépôt (jeton DagsHub dans les variables du terminal seulement,
+   jamais dans un fichier ni dans un message) :
+
+   ```powershell
+   docker build -f infra/backend.Dockerfile -t coach-kine-backend .
+   $env:MLFLOW_TRACKING_URI = "https://dagshub.com/BADIAMOHAMEDAYMANE/coach-kine.mlflow"
+   $env:MLFLOW_TRACKING_USERNAME = "<identifiant DagsHub>"; $env:MLFLOW_TRACKING_PASSWORD = "<jeton DagsHub>"
+   $docker = @("run", "--rm", "-v", "${PWD}\ai\training:/app/ai/training:ro",
+               "-v", "${PWD}\data\ground_truth:/app/data/ground_truth:ro", "-v", "C:\dev\datasets:/datasets:ro",
+               "-e", "KINE_DATASETS=/datasets", "-e", "MLFLOW_TRACKING_URI", "-e", "MLFLOW_TRACKING_USERNAME",
+               "-e", "MLFLOW_TRACKING_PASSWORD", "coach-kine-backend")
+   docker @docker python -m ai.training.arm_abduction.model --model random_forest --mlflow      # référence du champion
+   docker @docker python -m ai.training.arm_abduction.model --model gradient_boosting --publish # challenger
+   docker @docker python -m ai.training.arm_abduction.promotion <version> --champion-run <essai> --dry-run
+   docker @docker python -m ai.training.arm_abduction.promotion <version> --champion-run <essai>
+   ```
+
+6. **Règles d'équipe avant la soutenance** (M1) : M3.15 seulement après M3.13 ; plus de changement de l'alias
+   `production` après le samedi 19 décembre au soir (chaque fusion sur `main` redémarre le backend) ; si la version 2
+   passe, l'évaluation finale (vidéo de test p2) est refaite une seule fois et publiée telle quelle.
 
 ## Résultats du bras (pour le rapport)
 
