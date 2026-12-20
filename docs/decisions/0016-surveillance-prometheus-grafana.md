@@ -25,7 +25,7 @@ Contraintes :
 |---|---|
 | Collecte | Prometheus lit `backend:8000/metrics` toutes les 15 s, par le réseau interne de Docker |
 | `/metrics` | Exposé par l'API (M4.24), **refusé par Caddy** (404) : jamais public |
-| Accès | Ports liés à `127.0.0.1` de la VM (9090 Prometheus, 3001 Grafana : le 3000 est celui du frontend en local), ouverts par un tunnel SSH : `ssh -L 3001:localhost:3001 azureuser@<VM>`, puis `http://localhost:3001` sur le poste |
+| Accès | Ports liés à `127.0.0.1` de la VM (9090 Prometheus, 3001 Grafana : le 3000 est celui du frontend en local), ouverts par un tunnel SSH : `ssh -i ~/.ssh/coach-kine-vm_key.pem -N -L 3001:localhost:3001 azureuser@<VM>`, puis `http://localhost:3001` sur le poste |
 | Grafana | Mot de passe admin dans le `.env` de la VM (`GRAFANA_ADMIN_PASSWORD`) ; source de données, tableau de bord et alertes décrits par des fichiers versionnés (`infra/monitoring/grafana/`), rien à cliquer |
 | Conservation | Prometheus garde 15 jours et 2 Go au plus (volume `prometheus_data`) |
 | Mémoire | 512 Mo au plus pour chacun (`mem_limit`), à revoir avec la mesure de M1.20 |

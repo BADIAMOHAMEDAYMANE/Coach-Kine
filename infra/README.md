@@ -261,7 +261,7 @@ les commandes `docker compose` de la VM échouent, déploiement compris. Pour g�
 **Ouvrir Grafana** depuis le poste, par un tunnel SSH, puis `http://localhost:3001` (utilisateur `admin`) :
 
 ```bash
-ssh -N -L 3001:localhost:3001 -L 9090:localhost:9090 azureuser@coach-kine.francecentral.cloudapp.azure.com
+ssh -i ~/.ssh/coach-kine-vm_key.pem -N -L 3001:localhost:3001 -L 9090:localhost:9090 azureuser@coach-kine.francecentral.cloudapp.azure.com
 ```
 
 | | |
