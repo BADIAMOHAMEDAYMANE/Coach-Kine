@@ -7,6 +7,11 @@ venv/
 .pytest_cache/
 .ruff_cache/
 .ipynb_checkpoints/
+# Couverture des tests (M1.37) : rapports recréés à chaque passage
+.coverage
+.coverage.*
+coverage-*.xml
+frontend/coverage/
 
 # Secrets et configuration locale
 .env

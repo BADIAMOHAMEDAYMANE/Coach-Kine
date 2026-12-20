@@ -68,6 +68,17 @@ jobs:
       - run: npm run typecheck
       - name: Les types TypeScript suivent les contrats
         run: git diff --exit-code src/types/contracts.ts
+      # Tests Vitest (M1.37). Couverture (coverage/lcov.info, lue par SonarQube) dès que @vitest/coverage-v8 est installé
+      # par M5.20 ; d'ici là, tests sans couverture.
+      - name: Tests (Vitest)
+        run: |
+          if [ -d node_modules/@vitest/coverage-v8 ]; then npm test -- --coverage; else npm test; fi
+      - name: Garder le rapport de couverture
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-frontend
+          path: frontend/coverage/lcov.info
+          if-no-files-found: ignore
       - run: npm run build
         env:
           NEXT_PUBLIC_MOCK: "1"
@@ -87,12 +98,18 @@ jobs:
           cache-dependency-path: infra/backend-requirements.lock
       # Même fichier que l'image Docker : la CI teste les versions déployées
       - run: "pip install --only-binary=:all: --require-hashes --no-deps -r infra/backend-requirements.lock"
-      - run: "pip install --only-binary=:all: pytest==9.2.0"
-      # SQLite en mémoire et clé de test fixées par backend/tests/conftest.py : aucun service à démarrer
-      - run: pytest
+      - run: "pip install --only-binary=:all: pytest==9.2.0 pytest-cov==7.1.0"
+      # SQLite en mémoire et clé de test fixées par backend/tests/conftest.py : aucun service à démarrer.
+      # Couverture (M1.37) : rapport XML lu par le job sonarqube
+      - run: pytest --cov=app --cov-report=term --cov-report=xml:coverage-backend.xml
         working-directory: backend
         env:
           PYTHONPATH: ${{ github.workspace }}/contracts
+      - name: Garder le rapport de couverture
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-backend
+          path: backend/coverage-backend.xml
 
   ai:
     name: Tests du bloc IA
@@ -106,11 +123,17 @@ jobs:
           cache: pip
           cache-dependency-path: infra/ai-requirements.lock
       - run: "pip install --only-binary=:all: --require-hashes --no-deps -r infra/ai-requirements.lock"
-      - run: "pip install --only-binary=:all: pytest==9.2.0"
-      # REHAB26 et le modèle MediaPipe sont hors dépôt : les tests qui en ont besoin sont ignorés (skip), pas en échec
-      - run: pytest ai/tests -rs
+      - run: "pip install --only-binary=:all: pytest==9.2.0 pytest-cov==7.1.0"
+      # REHAB26 et le modèle MediaPipe sont hors dépôt : les tests qui en ont besoin sont ignorés (skip), pas en échec.
+      # Couverture (M1.37) : rapport XML lu par le job sonarqube
+      - run: pytest ai/tests -rs --cov=ai --cov-report=term --cov-report=xml:coverage-ai.xml
         env:
           PYTHONPATH: ${{ github.workspace }}/contracts
+      - name: Garder le rapport de couverture
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-ai
+          path: coverage-ai.xml
 
   # Modèles @production du registre DagsHub (M1.35, docs/sprints/plan-tp-integrateur.md) : chacun doit se charger comme
   # dans l'API et atteindre son plancher de f1_macro, sinon pas de déploiement. Le registre se lit sans jeton :

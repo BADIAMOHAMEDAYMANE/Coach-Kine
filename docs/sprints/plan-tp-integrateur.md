@@ -114,7 +114,7 @@ La dernière alerte rend visible le retour silencieux aux règles constaté le 2
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
 | [ ] | M1.36 | Formatage : une PR « formatage seul » (`ruff format`, avec la longueur de ligne 120 déjà fixée), relue par chaque propriétaire ; puis `ruff format --check .` dans le job `lint` | — | M1.39 |
-| [ ] | M1.37 | Couverture des tests Python : `pytest-cov` dans les jobs `backend` et `ai`, rapports `coverage.xml` en artefacts | — | M1.38 |
+| [x] | M1.37 | Couverture des tests Python : `pytest-cov` dans les jobs `backend` et `ai`, rapports `coverage.xml` en artefacts | — | M1.38 |
 | [ ] | M5.20 | Couverture du frontend : `vitest run --coverage` (`@vitest/coverage-v8`), rapport `lcov` | — | M1.38 |
 | [ ] | M1.38 | SonarQube par la CI, en révisant la décision 0009 (détail ci-dessous) ; `deploy` dépend du job | M1.37 | M1.39 |
 
