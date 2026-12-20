@@ -27,6 +27,7 @@
 /ai/training/arm_abduction/         @AchrafAbderrazik
 /ai/core/toolkit.py                 @Adil-Bouhoum @AchrafAbderrazik
 /ai/core/real_videos.py             @Adil-Bouhoum @AchrafAbderrazik
+/ai/training/gate.py                @Adil-Bouhoum @AchrafAbderrazik
 
 # Contrats : propriétaire + tous les consommateurs (matrice P/U)
 /contracts/                                             @BADIAMOHAMEDAYMANE @Adil-Bouhoum @AchrafAbderrazik @younesmach04v2 @Othmanno
