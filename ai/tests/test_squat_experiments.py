@@ -10,7 +10,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from ai.exercises.squat import CLASSES, CORRECT, MODEL_FEATURES
+from ai.exercises import squat
+from ai.exercises.squat import CLASSES, CONFIDENCE_THRESHOLD, CORRECT, MODEL_FEATURES
 from ai.tests.test_squat_train import ONE, fake_table
 from ai.training.squat import candidates, compare_models, compare_rules, promotion, train
 from ai.training.squat.tracking import RUN_KINDS, experiment_run, git_state
@@ -103,10 +104,12 @@ def test_each_model_is_a_training_run_and_the_comparison_cites_them(command_line
     assert comparison.data.tags["best_candidate"] in trained and comparison.data.tags["same_commit"] == "true"
     paths = [item.path for item in store.list_artifacts(comparison_id)]
     assert "synthese.csv" in paths and "comparaison.png" in paths
-    # Entraînements faits à un autre seuil : pas comparables, écartés et signalés
+    # Entraînements faits à un autre seuil, ou avec une autre règle de décision : pas comparables, écartés et signalés
     experiment = store.get_experiment_by_name("squat-classifier").experiment_id
     summary, set_aside = compare_models.latest_trainings(store, experiment, threshold=0.5)
-    assert summary.empty and len(set_aside) == 2 and all("seuil 0.0" in line for line in set_aside)
+    assert summary.empty and len(set_aside) == 2 and all(f"seuil {CONFIDENCE_THRESHOLD}" in x for x in set_aside)
+    summary, set_aside = compare_models.latest_trainings(store, experiment, CONFIDENCE_THRESHOLD, rule="plus_probable")
+    assert summary.empty and all("règle p_correct" in line for line in set_aside)
     with pytest.raises(ValueError, match="aucun entraînement"):
         compare_models.run(names=["gradient_boosting"])
 
@@ -120,26 +123,79 @@ def test_xgboost_is_trained_and_kept_but_never_published(command_line, store, tm
         train.main([str(tmp_path), "--model", "xgboost", "--publish"])
 
 
-def test_rule_p_correct_flags_an_error_only_below_its_threshold():
+def test_both_rules_of_decision():
     probabilities = pd.DataFrame([[0.6, 0.3, 0.1, 0, 0, 0], [0.2, 0.1, 0.7, 0, 0, 0]], columns=list(CLASSES))
-    assert list(compare_rules.on_correct(probabilities, 0.5)) == [CORRECT, CLASSES[2]]
-    assert list(compare_rules.on_correct(probabilities, 0.7)) == [CLASSES[1], CLASSES[2]]
+    p_correct = compare_rules.RULES_OF_DECISION["p_correct"]
+    assert p_correct is squat.classify  # la règle comparée est celle du module
+    assert list(p_correct(probabilities, 0.5)) == [CORRECT, CLASSES[2]]
+    assert list(p_correct(probabilities, 0.7)) == [CLASSES[1], CLASSES[2]]
+    assert list(compare_rules.most_probable(probabilities, 0.0)) == [CORRECT, CLASSES[2]]  # ancienne règle
+    assert list(compare_rules.most_probable(probabilities, 0.8)) == [CORRECT, CORRECT]
 
 
-def test_rule_comparison_logs_both_curves_against_the_threshold(store):
+def test_the_threshold_is_the_most_errors_found_under_the_cap():
+    measured = pd.DataFrame({"rule": ["p_correct"] * 4 + ["plus_probable"],
+                             "threshold": [0.05, 0.10, 0.15, 0.20, 0.0],
+                             "recall_incorrect": [0.49, 0.62, 0.69, 0.75, 0.99],
+                             "false_alarms": [0.06, 0.13, 0.187, 0.25, 0.01]})
+    assert compare_rules.choose(measured, 0.15)["threshold"] == 0.10  # 0,15 dépasse le plafond
+    assert compare_rules.choose(measured, 0.20)["threshold"] == 0.15
+    assert compare_rules.choose(measured, 0.13)["threshold"] == 0.10  # plafond atteint tout juste : admis
+    with pytest.raises(ValueError, match="aucun seuil"):
+        compare_rules.choose(measured, 0.05)
+
+
+def test_calibration_counts_false_alarms_of_each_rule(monkeypatch):
+    from ai.core import analyze as analysis
+    from ai.tests.test_squat_counting import squat_video
+
+    world, image = squat_video([60, 150, 240])
+    monkeypatch.setattr(analysis, "pose_extractor", lambda: (lambda path: {"world": world, "image": image,
+                                                                            "fps": 30.0}))
+    model, _ = train.fit_final(fake_table(), grid=ONE)
+    result = compare_rules.calibration(model, 0.0, ["p1.mp4"])  # seuil 0 : la règle p_correct n'annonce rien
+    assert list(result["rule"]) == ["plus_probable", "p_correct"] and (result["squats"] == 3).all()
+    assert result.set_index("rule").loc["p_correct", "false_alarms"] == 0
+
+
+def test_rule_comparison_logs_both_curves_and_the_chosen_threshold(store):
     table = fake_table()
     probabilities = train.cross_validate(table, grid=ONE).probabilities
-    run_id, measured = compare_rules.run(table, probabilities)
+    calibrated = pd.DataFrame([{"video": "p1.mp4", "rule": "p_correct", "threshold": 0.1, "squats": 5,
+                                "false_alarms": 0, "labels": ""}])
+    run_id, measured, chosen = compare_rules.run(table, probabilities, cap=1.0, calibrated=calibrated)
     assert len(measured) == sum(len(t) for t in compare_rules.THRESHOLDS.values())
     run = store.get_run(run_id)
-    assert run.data.tags["run_kind"] == "rule_comparison" and run.data.tags["task"] == "M3.14"
-    history = store.get_metric_history(run_id, "actuelle_false_alarms")
-    steps = [int(round(t * 100)) for t in compare_rules.THRESHOLDS["actuelle"]]
+    assert run.data.tags["run_kind"] == "rule_comparison" and run.data.tags["task"] == "M2.15"
+    assert run.data.tags["chosen_threshold"] == f"{chosen['threshold']:.2f}" and run.data.tags["calibration"] == "fait"
+    assert run.data.params["false_alarm_cap"] == "1.0" and run.data.metrics["calibration_false_alarms"] == 0
+    history = store.get_metric_history(run_id, "plus_probable_false_alarms")
+    steps = [int(round(t * 100)) for t in compare_rules.THRESHOLDS["plus_probable"]]
     assert sorted(point.step for point in history) == steps  # une valeur par seuil, le seuil × 100 en étape
     paths = [item.path for item in store.list_artifacts(run_id)]
-    assert {"courbes.csv", "a_fausses_alertes_egales.csv", "regles.png"} <= set(paths)
-    zero = measured[(measured["rule"] == "actuelle") & (measured["threshold"] == 0)].iloc[0]
-    assert zero["f1_macro"] == train.summary(table, compare_rules.classify(probabilities, 0.0))["f1_macro"]
+    assert {"courbes.csv", "a_fausses_alertes_egales.csv", "regles.png", "calibration.csv"} <= set(paths)
+    zero = measured[(measured["rule"] == "plus_probable") & (measured["threshold"] == 0)].iloc[0]
+    assert zero["f1_macro"] == train.summary(table, compare_rules.most_probable(probabilities, 0.0))["f1_macro"]
+    assert run.data.tags["candidate"] == "random_forest" and run.info.run_name == "regles-de-decision"
+    other = candidates.candidates()["logistic_regression"]  # le seuil d'un autre modèle, sous le même plafond
+    run_id, _, _ = compare_rules.run(table, probabilities, cap=1.0, calibration_note="impossible : vidéo absente",
+                                     candidate=other)
+    run = store.get_run(run_id)
+    assert run.data.tags["calibration"] == "impossible : vidéo absente"
+    assert run.data.tags["candidate"] == "logistic_regression" and run.info.run_name.endswith("logistic_regression")
+
+
+def test_without_a_threshold_under_the_cap_the_run_is_still_logged(store):
+    table = fake_table()
+    probabilities = train.cross_validate(table, grid=ONE).probabilities
+    run_id, measured, chosen = compare_rules.run(table, probabilities, cap=-1.0,
+                                                 calibration_note="non faite : aucun seuil sous le plafond")
+    assert chosen is None and not measured.empty
+    run = store.get_run(run_id)
+    assert run.data.tags["chosen_threshold"] == "aucun"
+    assert not any(name.startswith("chosen_") for name in run.data.metrics)
+    assert "regles.png" in [item.path for item in store.list_artifacts(run_id)]
+    assert list(compare_rules.THRESHOLDS["p_correct"][:5]) == [0.01, 0.02, 0.03, 0.04, 0.05]  # bas de grille fin
 
 
 def test_metrics_check_needs_a_clear_gain_without_more_false_alarms():
@@ -201,6 +257,32 @@ def test_publication_passes_the_four_checks_or_stays_challenger(command_line, st
     assert not any(alias == promotion.CHALLENGER_ALIAS for alias in client.get_registered_model(name).aliases)
     loaded = mlflow.sklearn.load_model(f"models:/{name}@{PRODUCTION_ALIAS}")  # ce que charge analyze() (M3.12)
     assert list(loaded.classes_) == sorted(CLASSES)
+
+
+def test_the_champion_is_judged_again_with_the_current_rule(command_line, store, tmp_path, monkeypatch):
+    import mlflow
+
+    first = train.main([str(tmp_path), "--publish"])
+    stored = pd.read_csv(mlflow.artifacts.download_artifacts(f"runs:/{first}/probabilities.csv"), index_col=0)
+    assert list(stored.columns) == [*train.PROBABILITY_KEYS, *CLASSES] and len(stored) == len(command_line)
+    assert store.get_run(first).data.params["decision_rule"] == squat.DECISION_RULE
+    logged = store.get_run(first).data.metrics
+    measures, people, reason = promotion.champion_judged(first, command_line)
+    assert reason == "" and measures["f1_macro"] == pytest.approx(logged["f1_macro"])  # même règle : mêmes mesures
+    monkeypatch.setattr(squat, "CONFIDENCE_THRESHOLD", 0.9)  # la règle du module change
+    measures, people, _ = promotion.champion_judged(first, command_line)
+    expected = train.summary(command_line, squat.classify(stored[list(CLASSES)], 0.9))
+    assert measures["false_alarms"] == pytest.approx(expected["false_alarms"])  # rejugé avec la règle actuelle
+    assert set(people.index) == set(command_line["person"])
+    _, _, reason = promotion.champion_judged(first, command_line.iloc[1:])
+    assert "différentes" in reason  # autres répétitions : pas comparable
+
+
+def test_without_stored_probabilities_the_champion_cannot_be_judged(store):
+    with experiment_run("training", "M2.12", "ancien-champion") as old:  # essai d'avant M2.15
+        pass
+    measures, people, reason = promotion.champion_judged(old.info.run_id, fake_table())
+    assert measures is None and people is None and "republier" in reason
 
 
 def test_compatibility_check_reloads_the_version_like_analyze(command_line, store, tmp_path, monkeypatch):

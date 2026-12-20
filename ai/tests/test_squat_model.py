@@ -59,7 +59,7 @@ def test_counting_is_the_same_with_or_without_a_model(small_forest):
 
 def test_the_label_comes_from_the_model():
     world, image = three_squats()
-    sure_error = FixedModel({CORRECT: 0.1, "SHALLOW_SQUAT": 0.7, "KNEES_INSIDE": 0.2})
+    sure_error = FixedModel({CORRECT: 0.05, "SHALLOW_SQUAT": 0.7, "KNEES_INSIDE": 0.25})
     assert all(r.errors == ["SHALLOW_SQUAT"] and r.label == RepLabel.INCORRECT
                for r in analyze_squat(world, image, FPS, model=sure_error))
     sure_correct = FixedModel({CORRECT: 0.8, "SHALLOW_SQUAT": 0.2})
@@ -67,20 +67,24 @@ def test_the_label_comes_from_the_model():
                for r in analyze_squat(world, image, FPS, model=sure_correct))
 
 
-def test_the_confidence_threshold_holds_back_unsure_errors(monkeypatch):
+def test_an_error_is_announced_only_when_p_correct_falls_below_the_threshold(monkeypatch):
     world, image = three_squats()
     unsure = FixedModel({CORRECT: 0.3, "LIFTED_HEELS": 0.45, "KNEES_FORWARD": 0.25})
-    assert all(r.errors == ["LIFTED_HEELS"] for r in analyze_squat(world, image, FPS, model=unsure))  # seuil 0
-    monkeypatch.setattr(squat, "CONFIDENCE_THRESHOLD", 0.5)  # le seuil se règle en changeant une seule valeur
+    assert squat.DECISION_RULE == "p_correct" and squat.CONFIDENCE_THRESHOLD < 0.3
     assert all(r.errors == [] and r.label == RepLabel.CORRECT for r in analyze_squat(world, image, FPS, model=unsure))
+    monkeypatch.setattr(squat, "CONFIDENCE_THRESHOLD", 0.5)  # le seuil se règle en changeant une seule valeur
+    assert all(r.errors == ["LIFTED_HEELS"] for r in analyze_squat(world, image, FPS, model=unsure))
     probabilities = pd.DataFrame([[0.3, 0, 0, 0.25, 0.45, 0]], columns=list(CLASSES))
-    assert list(squat.classify(probabilities, 0.5)) == [CORRECT]  # 0,45 < 0,5 : pas d'erreur annoncée
-    assert list(squat.classify(probabilities, 0.4)) == ["LIFTED_HEELS"]
+    assert list(squat.classify(probabilities, 0.3)) == [CORRECT]  # P(correct) = seuil : pas d'erreur annoncée
+    assert list(squat.classify(probabilities, 0.31)) == ["LIFTED_HEELS"]  # l'erreur la plus probable
+    # Même si CORRECT reste la classe la plus probable, une erreur est annoncée sous le seuil
+    likely_correct = pd.DataFrame([[0.4, 0.35, 0.25, 0, 0, 0]], columns=list(CLASSES))
+    assert list(squat.classify(likely_correct, 0.5)) == ["SHALLOW_SQUAT"]
 
 
 def test_lateral_errors_are_never_announced_in_profile():
     world, image = three_squats()
-    lateral = FixedModel({CORRECT: 0.2, "KNEES_INSIDE": 0.5, "SHALLOW_SQUAT": 0.3})
+    lateral = FixedModel({CORRECT: 0.05, "KNEES_INSIDE": 0.6, "SHALLOW_SQUAT": 0.35})
     front = analyze_squat(world, image, FPS, model=lateral)
     profile = analyze_squat(rotate(world, 90), image, FPS, model=lateral)
     assert all(r.errors == ["KNEES_INSIDE"] for r in front)
@@ -108,7 +112,7 @@ def test_no_repetition_means_no_call_to_the_model():
 
 def test_training_and_module_share_the_same_decision():
     probabilities = pd.DataFrame([[0.2, 0.5, 0.3, 0, 0, 0], [0.6, 0.4, 0, 0, 0, 0]], columns=list(CLASSES))
-    assert list(train.with_threshold(probabilities, 0.0)) == list(squat.classify(probabilities, 0.0)) == \
+    assert list(train.with_threshold(probabilities, 0.5)) == list(squat.classify(probabilities, 0.5)) == \
         ["SHALLOW_SQUAT", CORRECT]
 
 
