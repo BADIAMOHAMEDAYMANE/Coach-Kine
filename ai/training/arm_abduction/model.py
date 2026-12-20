@@ -1,4 +1,5 @@
-"""Random Forest du bras (M3.10, propriétaire : M3) : une étiquette par répétition, apprise sur REHAB26.
+"""Modèles du bras (M3.10, candidats en M3.15, propriétaire : M3) : une étiquette par répétition, apprise sur
+REHAB26. Candidats : le Random Forest de M3.10 (version 1 publiée) et un gradient boosting (--model).
 
 Pour chaque répétition, le modèle dit « correcte » ou laquelle des 5 erreurs du catalogue C5 (REHAB26 n'en annote
 qu'une par répétition). Il ne lit que ce qu'une vidéo de patient donne aussi : MODEL_FEATURES du module du bras, les
@@ -10,8 +11,10 @@ l'évaluation, alors qu'une vidéo de patient peut n'en contenir qu'un (notebook
 sans elle, et les réglages du modèle sont choisis de la même façon, parmi les seules personnes d'entraînement
 (validation croisée imbriquée). Mesures comparables à la baseline par règles de M3.8 (counting.rules_summary) ;
 essais enregistrés dans MLflow selon les conventions C8 (expérience arm-abduction-classifier), avec le modèle livré.
-Publication (M3.11) : le modèle livré devient une nouvelle version du modèle enregistré arm-abduction-classifier, qui
-prend l'alias production, celui que chargera analyze(). Serveur MLflow : MLFLOW_TRACKING_URI (Compose, ou DagsHub avec
+Publication (M3.11 ; porte champion / challenger en M3.15) : le modèle livré, avec son seuil de confiance (fiche
+0015), devient une nouvelle version du modèle enregistré arm-abduction-classifier avec l'alias challenger ; la porte
+(promotion.py, lancée dans l'image du backend) lui donne l'alias production, celui que charge analyze(), s'il
+réussit ses quatre contrôles. Serveur MLflow : MLFLOW_TRACKING_URI (Compose, ou DagsHub avec
 MLFLOW_TRACKING_USERNAME et MLFLOW_TRACKING_PASSWORD, jamais écrits dans le code), sinon la base locale du squat
 (mlruns/mlflow.db, hors Git).
 Réglage des seuils (Sprint 3) : effet du seuil de confiance du module sur REHAB26, chaque personne jugée par un
@@ -20,7 +23,8 @@ modèle entraîné sans elle, puis modèle appliqué aux vidéos de calibration,
 Lancement, depuis la racine du dépôt (dossier des jeux : argument, sinon KINE_DATASETS, sinon ../datasets) :
     python -m ai.training.arm_abduction.model                  # évaluation sur REHAB26, comparée aux règles
     python -m ai.training.arm_abduction.model --mlflow         # … puis essai et modèle enregistrés dans MLflow
-    python -m ai.training.arm_abduction.model --publish        # … essai et modèle publié, alias production (M3.11)
+    python -m ai.training.arm_abduction.model --publish        # … essai et modèle publié, alias challenger (M3.15)
+    python -m ai.training.arm_abduction.model --model gradient_boosting --mlflow   # autre candidat (M3.15)
     python -m ai.training.arm_abduction.model --calibration    # … puis réglage des seuils : REHAB26, vidéos p1
 """
 
@@ -33,19 +37,22 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 
 from ai.core.real_videos import default_videos_dir, video_path
 from ai.core.toolkit import participant_split
 from ai.exercises.arm_abduction import (
     CLASSES,
+    CONFIDENCE_THRESHOLD,
     CORRECT,
     MODEL_FEATURES,
     PROFILE_VIEW_DEG,
     RULES,
+    THRESHOLD_ATTRIBUTE,
     analyze_arm_abduction,
     classify,
     model_probabilities,
+    model_threshold,
     repetition_summaries,
     rule_errors,
 )
@@ -58,11 +65,11 @@ from ai.training.arm_abduction.counting import (
 )
 from ai.training.arm_abduction.dataset import feature_table
 from ai.training.squat.counting import count_summary, leave_one_person_out
-from ai.training.squat.train import TRUSTED_TYPES, default_tracking_uri
+from ai.training.squat.promotion import CHALLENGER_ALIAS, GATE_MAX_FALSE_ALARM_RISE, TOLERANCE
+from ai.training.squat.train import default_tracking_uri, model_size_mb, trusted_types
 from coach_contracts.conventions import Exercise
 from coach_contracts.mlflow_conventions import (
     EXPERIMENT,
-    PRODUCTION_ALIAS,
     REGISTERED_MODEL,
     REQUIRED_METRICS,
     SPLIT_TAG_VALUE,
@@ -81,13 +88,32 @@ THRESHOLDS = (0.0, 0.3, 0.35, 0.4, 0.45, 0.5, 0.6)
 TRADEOFF_MEASURES = ("f1_macro", "framing_f1_macro", "recall_incorrect", "false_alarms", "f1_LOW_ABDUCTION")
 OWNER = "M3"
 DATASET = "REHAB26-ex1"  # REHAB26, exercice 1 (abduction du bras droit), squelettes MediaPipe livrés avec le jeu
+# Modèles candidats (M3.15) : le Random Forest de M3.10 (publié en version 1) et un gradient boosting. Chacun laisse
+# un essai MLflow ; une version publiée prend l'alias challenger, et la porte (promotion.py) décide de la production.
+CANDIDATES = ("random_forest", "gradient_boosting")
+DEFAULT_CANDIDATE = "random_forest"
+LABELS = {"random_forest": "Random Forest", "gradient_boosting": "gradient boosting"}
+# Gradient boosting : réglages fixes (classes équilibrées à part, sans arrêt anticipé : résultat reproductible) et
+# réglages essayés, choisis comme ceux du Random Forest (par participant, au meilleur F1 moyen des erreurs)
+GB_SETTINGS = {"max_iter": 200, "min_samples_leaf": 20, "l2_regularization": 1.0}
+GB_GRID = tuple({"learning_rate": rate, "max_leaf_nodes": leaves} for rate in (0.05, 0.1) for leaves in (7, 15))
+# Seuil de confiance du gradient boosting (fiche 0015) : choisi parmi THRESHOLD_GRID sans la personne jugée, sous le
+# plafond de fausses alertes de la porte par rapport au Random Forest de la version 1 (REFERENCE_PARAMS, seuil 0)
+THRESHOLD_GRID = tuple(round(0.05 * step, 2) for step in range(15))  # 0 à 0,7
+REFERENCE_PARAMS = {"min_samples_leaf": 3, "max_features": 0.5}  # réglages de arm-abduction-classifier@1
 
 
-def make_model(params: dict | None = None, n_trees: int | None = None) -> RandomForestClassifier:
-    """Random Forest du bras : N_TREES arbres (ou `n_trees`), classes équilibrées (une erreur ne fait que 10 % des
-    répétitions), graine fixée. Taille minimale des feuilles et part des variables tirée à chaque nœud : celles de
-    `params`, sinon DEFAULT_PARAMS ; les autres clés de `params` passent telles quelles. Les valeurs manquantes
-    sont gérées par les arbres."""
+def make_model(params: dict | None = None, n_trees: int | None = None, candidate: str = DEFAULT_CANDIDATE):
+    """Modèle du bras, pas encore entraîné. Random Forest (par défaut) : N_TREES arbres (ou `n_trees`), classes
+    équilibrées (une erreur ne fait que 10 % des répétitions), graine fixée ; taille minimale des feuilles et part des
+    variables tirée à chaque nœud : celles de `params`, sinon DEFAULT_PARAMS ; les autres clés de `params` passent
+    telles quelles. Gradient boosting (M3.15) : GB_SETTINGS complétés par `params` (`n_trees` sans effet), classes
+    équilibrées, sans arrêt anticipé. Les deux gèrent les valeurs manquantes. ValueError pour un autre candidat."""
+    if candidate == "gradient_boosting":
+        return HistGradientBoostingClassifier(class_weight="balanced", early_stopping=False, random_state=0,
+                                              **(GB_SETTINGS | (params or {})))
+    if candidate != DEFAULT_CANDIDATE:
+        raise ValueError(f"candidat inconnu : {candidate!r} (attendu : {', '.join(CANDIDATES)})")
     settings = DEFAULT_PARAMS | (params or {})
     leaf, share = settings.pop("min_samples_leaf"), settings.pop("max_features")
     return RandomForestClassifier(n_estimators=n_trees or N_TREES, min_samples_leaf=leaf, max_features=share,
@@ -99,23 +125,33 @@ def as_errors(types: pd.Series) -> pd.Series:
     return types.map(lambda kind: [] if kind == CORRECT else [kind])
 
 
-def _fit_predict(train: pd.DataFrame, test: pd.DataFrame, params: dict, n_trees: int | None = None) -> np.ndarray:
-    return make_model(params, n_trees).fit(train[MODEL_FEATURES], train["type"]).predict(test[MODEL_FEATURES])
+def _fit_predict(train: pd.DataFrame, test: pd.DataFrame, params: dict, n_trees: int | None = None,
+                 candidate: str = DEFAULT_CANDIDATE) -> np.ndarray:
+    model = make_model(params, n_trees, candidate)
+    return model.fit(train[MODEL_FEATURES], train["type"]).predict(test[MODEL_FEATURES])
 
 
-def person_out_types(table: pd.DataFrame, params: dict, n_trees: int | None = None) -> pd.Series:
+def person_out_types(table: pd.DataFrame, params: dict, n_trees: int | None = None,
+                     candidate: str = DEFAULT_CANDIDATE) -> pd.Series:
     """Type prédit pour chaque répétition de `table` par un modèle entraîné sans la personne de cette répétition."""
     predicted = pd.Series(pd.NA, index=table.index, dtype=object)
     for train, test in participant_split(table["person"].to_numpy()):
-        predicted.iloc[test] = _fit_predict(table.iloc[train], table.iloc[test], params, n_trees)
+        predicted.iloc[test] = _fit_predict(table.iloc[train], table.iloc[test], params, n_trees, candidate=candidate)
     return predicted
 
 
-def choose_params(table: pd.DataFrame, grid: tuple[dict, ...] | None = None) -> dict:
-    """Réglages de `grid` (PARAM_GRID par défaut) au meilleur F1 moyen des erreurs, chaque personne de `table` jugée
+def default_grid(candidate: str = DEFAULT_CANDIDATE) -> tuple[dict, ...]:
+    """Réglages essayés pour un candidat : PARAM_GRID (Random Forest) ou GB_GRID, lus au moment de l'appel."""
+    return GB_GRID if candidate == "gradient_boosting" else PARAM_GRID
+
+
+def choose_params(table: pd.DataFrame, grid: tuple[dict, ...] | None = None,
+                  candidate: str = DEFAULT_CANDIDATE) -> dict:
+    """Réglages de `grid` (default_grid par défaut) au meilleur F1 moyen des erreurs, chaque personne de `table` jugée
     par un modèle entraîné sans elle (forêts de SELECTION_TREES arbres) ; à égalité, le premier de la grille."""
-    grid = grid or PARAM_GRID
-    scores = [rules_summary(table["errors"], as_errors(person_out_types(table, params, SELECTION_TREES)))["f1_macro"]
+    grid = grid or default_grid(candidate)
+    scores = [rules_summary(table["errors"], as_errors(person_out_types(table, params, SELECTION_TREES,
+                                                                        candidate)))["f1_macro"]
               for params in grid]
     return dict(grid[int(np.argmax(scores))])
 
@@ -155,10 +191,89 @@ def rules_baseline(table: pd.DataFrame) -> dict[str, float]:
     return _scores(table, rules_leave_one_person_out(table))
 
 
-def fit_final(table: pd.DataFrame, grid: tuple[dict, ...] | None = None) -> tuple[RandomForestClassifier, dict]:
-    """Modèle livré : réglages choisis par participant sur toutes les personnes, puis entraînement sur toutes."""
-    params = choose_params(table, grid)
-    return make_model(params).fit(table[MODEL_FEATURES], table["type"]), params
+def fit_final(table: pd.DataFrame, grid: tuple[dict, ...] | None = None,
+              candidate: str = DEFAULT_CANDIDATE) -> tuple[object, dict]:
+    """Modèle livré : réglages choisis par participant sur toutes les personnes, puis entraînement sur toutes. Son
+    seuil de confiance est rangé avec lui (THRESHOLD_ATTRIBUTE, fiche 0015) : choose_threshold sur toutes les
+    personnes pour le gradient boosting, CONFIDENCE_THRESHOLD pour le Random Forest."""
+    params = choose_params(table, grid, candidate)
+    model = make_model(params, candidate=candidate).fit(table[MODEL_FEATURES], table["type"])
+    threshold = choose_threshold(table, params) if candidate == "gradient_boosting" else CONFIDENCE_THRESHOLD
+    setattr(model, THRESHOLD_ATTRIBUTE, float(threshold))
+    return model, params
+
+
+def masked_probabilities(model, rows: pd.DataFrame) -> pd.DataFrame:
+    """Probabilités de chaque classe (colonnes CLASSES) pour des répétitions, comme dans le module : les erreurs de
+    côté sont retirées des vues de profil (angle estimé au-delà de PROFILE_VIEW_DEG)."""
+    profile = (rows["view_angle_estimated"].abs() > PROFILE_VIEW_DEG).to_numpy()
+    probabilities = pd.DataFrame(np.nan, index=rows.index, columns=list(CLASSES))
+    for side_hidden in (False, True):
+        part = rows[profile == side_hidden]
+        if len(part):
+            probabilities.loc[part.index] = model_probabilities(model, part, profile=side_hidden)
+    return probabilities
+
+
+def _person_out_probabilities(table: pd.DataFrame, factory) -> pd.DataFrame:
+    """Probabilités (masked_probabilities) de chaque répétition de `table`, par un modèle neuf (`factory()`) entraîné
+    sans la personne de cette répétition."""
+    probabilities = pd.DataFrame(np.nan, index=table.index, columns=list(CLASSES))
+    for train, test in participant_split(table["person"].to_numpy()):
+        model = factory().fit(table.iloc[train][MODEL_FEATURES], table.iloc[train]["type"])
+        probabilities.loc[table.index[test]] = masked_probabilities(model, table.iloc[test])
+    return probabilities
+
+
+def _decision_scores(table: pd.DataFrame, probabilities: pd.DataFrame, threshold: float) -> dict[str, float]:
+    return rules_summary(table["errors"], as_errors(classify(probabilities, threshold)))
+
+
+def choose_threshold(table: pd.DataFrame, params: dict, thresholds: tuple[float, ...] | None = None) -> float:
+    """Seuil de confiance du gradient boosting (fiche 0015), choisi sur les seules personnes de `table`, chacune jugée
+    par des modèles entraînés sans elle : le meilleur F1 moyen des erreurs parmi les seuils (THRESHOLD_GRID par
+    défaut) dont les fausses alertes ne dépassent pas celles du Random Forest de la version 1 (REFERENCE_PARAMS,
+    seuil 0) de plus de GATE_MAX_FALSE_ALARM_RISE, le plafond de la porte ; à égalité, le plus petit. Si aucun ne
+    reste sous le plafond : celui qui donne le moins de fausses alertes."""
+    candidate = _person_out_probabilities(table, lambda: make_model(params, candidate="gradient_boosting"))
+    reference = _person_out_probabilities(table, lambda: make_model(REFERENCE_PARAMS))
+    ceiling = _decision_scores(table, reference, 0.0)["false_alarms"] + GATE_MAX_FALSE_ALARM_RISE
+    tried = [(threshold, _decision_scores(table, candidate, threshold)) for threshold in thresholds or THRESHOLD_GRID]
+    allowed = [(threshold, scores) for threshold, scores in tried if scores["false_alarms"] <= ceiling + TOLERANCE]
+    if allowed:
+        return float(max(allowed, key=lambda item: (item[1]["f1_macro"], -item[0]))[0])
+    return float(min(tried, key=lambda item: (item[1]["false_alarms"], item[0]))[0])
+
+
+def candidate_evaluation(table: pd.DataFrame, candidate: str = DEFAULT_CANDIDATE,
+                         grid: tuple[dict, ...] | None = None) -> tuple[pd.Series, pd.DataFrame, pd.DataFrame]:
+    """Un candidat jugé comme le module décide (M3.15), par validation croisée imbriquée par participant. Pour chaque
+    personne : réglages choisis sur les autres (choose_params), seuil aussi pour le gradient boosting
+    (choose_threshold ; Random Forest : CONFIDENCE_THRESHOLD), modèle entraîné sur les autres, puis probabilités de
+    ses répétitions (masked_probabilities) et classe annoncée par classify avec ce seuil. Rend les classes annoncées,
+    les réglages retenus pour chaque personne (colonne threshold comprise) et les probabilités."""
+    grid = grid or default_grid(candidate)
+    predicted = pd.Series(pd.NA, index=table.index, dtype=object)
+    probabilities = pd.DataFrame(np.nan, index=table.index, columns=list(CLASSES))
+    chosen = []
+    for train, test in participant_split(table["person"].to_numpy()):
+        train_table, judged = table.iloc[train], table.iloc[test]
+        params = choose_params(train_table, grid, candidate) if len(grid) > 1 else dict(grid[0])
+        threshold = (choose_threshold(train_table, params) if candidate == "gradient_boosting"
+                     else CONFIDENCE_THRESHOLD)
+        model = make_model(params, candidate=candidate).fit(train_table[MODEL_FEATURES], train_table["type"])
+        probabilities.loc[judged.index] = masked_probabilities(model, judged)
+        predicted.loc[judged.index] = classify(probabilities.loc[judged.index], threshold)
+        chosen.append({"person": ", ".join(sorted(judged["person"].unique())), **params, "threshold": threshold})
+    return predicted, pd.DataFrame(chosen), probabilities
+
+
+def per_person_scores(table: pd.DataFrame, predicted: pd.Series) -> pd.DataFrame:
+    """Mesures de chaque personne (index = personne) : F1 moyen des erreurs, erreurs repérées, fausses alertes.
+    C'est le tableau per_person.csv d'un essai, que lit le contrôle « personnes » de la porte."""
+    rows = {person: rules_summary(group["errors"], as_errors(predicted[group.index]))
+            for person, group in table.groupby("person")}
+    return pd.DataFrame(rows).T[["f1_macro", "recall_incorrect", "false_alarms"]].rename_axis("person")
 
 
 def person_out_probabilities(table: pd.DataFrame, chosen: pd.DataFrame) -> pd.DataFrame:
@@ -169,18 +284,15 @@ def person_out_probabilities(table: pd.DataFrame, chosen: pd.DataFrame) -> pd.Da
     folds, records = participant_split(table["person"].to_numpy()), chosen.to_dict("records")
     if len(records) != len(folds):
         raise ValueError(f"{len(records)} réglages pour {len(folds)} découpages par participant")
-    profile = (table["view_angle_estimated"].abs() > PROFILE_VIEW_DEG).to_numpy()
     probabilities = pd.DataFrame(np.nan, index=table.index, columns=list(CLASSES))
     for (train, test), record in zip(folds, records, strict=True):
         judged = table.iloc[test]
         if record["person"] != ", ".join(sorted(judged["person"].unique())):
             raise ValueError(f"réglages de {record['person']} donnés pour un autre découpage")
-        params = {key: value for key, value in record.items() if key != "person" and pd.notna(value)}
+        params = {key: value for key, value in record.items()
+                  if key not in ("person", "threshold") and pd.notna(value)}
         model = make_model(params).fit(table.iloc[train][MODEL_FEATURES], table.iloc[train]["type"])
-        for side_hidden in (False, True):
-            rows = judged[profile[test] == side_hidden]
-            if len(rows):
-                probabilities.loc[rows.index] = model_probabilities(model, rows, profile=side_hidden)
+        probabilities.loc[judged.index] = masked_probabilities(model, judged)
     return probabilities
 
 
@@ -224,14 +336,16 @@ def environment() -> dict[str, str]:
             "pandas_version": pd.__version__, "sklearn_version": sklearn.__version__}
 
 
-def log_run(scores: dict[str, float], rep_count_mae: float, model: RandomForestClassifier, params: dict,
-            chosen: pd.DataFrame, rows: int, publish: bool = False, tracking_uri: str | None = None):
-    """Enregistre un essai dans l'expérience arm-abduction-classifier du serveur MLflow `tracking_uri` (par défaut
-    MLFLOW_TRACKING_URI, sinon la base locale mlruns/ du squat) : métriques et tags C8, versions des bibliothèques,
-    réglages retenus pour chaque personne (CSV) et modèle livré (format skops, avec un exemple d'entrée). Avec
-    `publish` (M3.11), le modèle devient une nouvelle version du modèle enregistré arm-abduction-classifier, qui prend
-    l'alias production. Rend les informations du modèle enregistré (ModelInfo de MLflow : run_id,
-    registered_model_version)."""
+def log_run(scores: dict[str, float], rep_count_mae: float, model, params: dict, chosen: pd.DataFrame, rows: int,
+            publish: bool = False, tracking_uri: str | None = None, candidate: str = DEFAULT_CANDIDATE,
+            people: pd.DataFrame | None = None):
+    """Enregistre un essai du candidat `candidate` dans l'expérience arm-abduction-classifier du serveur MLflow
+    `tracking_uri` (par défaut MLFLOW_TRACKING_URI, sinon la base locale mlruns/ du squat) : métriques et tags C8,
+    versions des bibliothèques, réglages retenus pour chaque personne et mesures de chaque personne (`people`, CSV
+    per_person.csv lu par la porte), seuil du modèle livré et taille du modèle, puis le modèle livré (format skops,
+    avec un exemple d'entrée). Avec `publish`, le modèle devient une nouvelle version du modèle enregistré
+    arm-abduction-classifier avec l'alias challenger (M3.15) : seule la porte (promotion.py) lui donne l'alias
+    production. Rend les informations du modèle enregistré (ModelInfo de MLflow : run_id, registered_model_version)."""
     import mlflow  # import local : seul l'entraînement a besoin de MLflow
 
     uri = tracking_uri or default_tracking_uri()
@@ -242,19 +356,24 @@ def log_run(scores: dict[str, float], rep_count_mae: float, model: RandomForestC
         mlflow.create_experiment(name, artifact_location=artifacts.as_uri())
     mlflow.set_experiment(name)
     registered = REGISTERED_MODEL[Exercise.ARM_ABDUCTION] if publish else None
-    with mlflow.start_run(run_name="random-forest"):
-        mlflow.set_tags({"owner": OWNER, "dataset": DATASET, "split": SPLIT_TAG_VALUE,
-                         "task": "M3.11" if publish else "M3.10", "model_type": "RandomForestClassifier",
+    fixed = ({"n_estimators": N_TREES, "class_weight": "balanced_subsample"} if candidate == DEFAULT_CANDIDATE
+             else {**GB_SETTINGS, "class_weight": "balanced"})
+    threshold = model_threshold(model)
+    with mlflow.start_run(run_name=candidate.replace("_", "-")):
+        mlflow.set_tags({"owner": OWNER, "dataset": DATASET, "split": SPLIT_TAG_VALUE, "task": "M3.15",
+                         "run_kind": "training", "candidate": candidate, "model_type": type(model).__name__,
                          **environment()})
-        mlflow.log_params({**params, "n_estimators": N_TREES, "class_weight": "balanced_subsample",
-                           "features": len(MODEL_FEATURES), "rows": rows})
-        mlflow.log_metrics(mlflow_metrics(scores, rep_count_mae))
+        mlflow.log_params({**params, **fixed, "confidence_threshold": CONFIDENCE_THRESHOLD if threshold is None
+                           else threshold, "features": len(MODEL_FEATURES), "rows": rows})
+        mlflow.log_metrics({**mlflow_metrics(scores, rep_count_mae), "model_size_mb": model_size_mb(model)})
         mlflow.log_text(chosen.to_csv(index=False), "reglages_par_personne.csv")
+        if people is not None:
+            mlflow.log_text(people.to_csv(), "per_person.csv")
         example = pd.DataFrame([np.zeros(len(MODEL_FEATURES))], columns=MODEL_FEATURES)
         logged = mlflow.sklearn.log_model(model, name="model", input_example=example,
-                                          skops_trusted_types=TRUSTED_TYPES, registered_model_name=registered)
+                                          skops_trusted_types=trusted_types(model), registered_model_name=registered)
     if publish:
-        mlflow.MlflowClient().set_registered_model_alias(registered, PRODUCTION_ALIAS, logged.registered_model_version)
+        mlflow.MlflowClient().set_registered_model_alias(registered, CHALLENGER_ALIAS, logged.registered_model_version)
     return logged
 
 
@@ -305,44 +424,51 @@ def highest_threshold(repetitions: pd.DataFrame) -> float:
     return float(found["P(attendu)"].min()) if len(found) else 1.0
 
 
-def comparison(rf: dict[str, float], rules: dict[str, float]) -> pd.DataFrame:
-    """Tableau règles (M3.8) / Random Forest, mêmes mesures."""
+def comparison(scores: dict[str, float], rules: dict[str, float], label: str = "Random Forest") -> pd.DataFrame:
+    """Tableau règles (M3.8) / modèle (colonne `label`), mêmes mesures."""
     names = ["f1_macro", "framing_f1_macro", "recall_incorrect", "false_alarms", "accuracy",
              *(f"f1_{code}" for code in RULES)]
-    return pd.DataFrame({"règles (M3.8)": [rules[n] for n in names], "Random Forest": [rf[n] for n in names]},
+    return pd.DataFrame({"règles (M3.8)": [rules[n] for n in names], label: [scores[n] for n in names]},
                         index=names)
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Évalue le Random Forest sur REHAB26 (validation croisée imbriquée par participant) et le compare aux règles ;
-    avec --mlflow, enregistre l'essai et le modèle livré ; avec --publish, publie aussi ce modèle avec l'alias
-    production (M3.11) ; avec --calibration, mesure l'effet du seuil de confiance sur REHAB26 et applique le modèle
-    livré aux vidéos de calibration, répétition par répétition (réglage des seuils, Sprint 3)."""
-    parser = argparse.ArgumentParser(description="Random Forest du bras (M3.10), appris et mesuré sur REHAB26.")
+    """Évalue un candidat (--model, Random Forest par défaut) sur REHAB26 comme le module décide (validation croisée
+    imbriquée par participant, réglages et seuil choisis sans la personne jugée) et le compare aux règles ; avec
+    --mlflow, enregistre l'essai et le modèle livré ; avec --publish, publie aussi ce modèle avec l'alias challenger
+    (M3.15 : la porte, promotion.py, décide de la production) ; avec --calibration, mesure l'effet du seuil de
+    confiance sur REHAB26 et applique le modèle livré aux vidéos de calibration, répétition par répétition."""
+    parser = argparse.ArgumentParser(description="Modèles candidats du bras (M3.10, M3.15), appris et mesurés sur "
+                                                 "REHAB26.")
     parser.add_argument("datasets", nargs="?", default=None, help="dossier des jeux (défaut : KINE_DATASETS)")
+    parser.add_argument("--model", choices=CANDIDATES, default=DEFAULT_CANDIDATE, help="modèle candidat")
     parser.add_argument("--mlflow", action="store_true", help="enregistrer l'essai et le modèle dans MLflow")
-    parser.add_argument("--publish", action="store_true", help="--mlflow, puis modèle publié avec l'alias production")
+    parser.add_argument("--publish", action="store_true", help="--mlflow, puis modèle publié avec l'alias challenger")
     parser.add_argument("--calibration", action="store_true", help="régler les seuils : REHAB26 et calibration")
     args = parser.parse_args(argv)
     datasets = args.datasets or os.environ.get("KINE_DATASETS") or REPO.parent / "datasets"
     table = feature_table(datasets)
-    predicted, chosen = cross_validated_types(table)
-    scores = evaluate(table, predicted)
+    predicted, chosen, probabilities = candidate_evaluation(table, args.model)
+    scores, people = evaluate(table, predicted), per_person_scores(table, predicted)
     print(f"{len(table)} répétitions × caméras, {table['person'].nunique()} personnes, chaque personne jugée par un "
           "modèle entraîné sans elle :")
-    print(comparison(scores, rules_baseline(table)).to_string())
+    print(comparison(scores, rules_baseline(table), LABELS[args.model]).to_string())
     print("\nRéglages retenus pour chaque personne jugée :\n" + chosen.to_string(index=False))
+    print("\nMesures de chaque personne :\n" + people.to_string(float_format="{:.3f}".format))
     if args.mlflow or args.publish or args.calibration:
-        model, params = fit_final(table)
-        print(f"\nModèle final (toutes les personnes) : {params}")
+        model, params = fit_final(table, candidate=args.model)
+        print(f"\nModèle final (toutes les personnes) : {params}, seuil de confiance {model_threshold(model)}")
         if args.mlflow or args.publish:
-            logged = log_run(scores, counting_mae(datasets), model, params, chosen, len(table), publish=args.publish)
+            logged = log_run(scores, counting_mae(datasets), model, params, chosen, len(table), publish=args.publish,
+                             candidate=args.model, people=people)
             print("Essai MLflow :", logged.run_id)
             if args.publish:
                 version = model_version_string(Exercise.ARM_ABDUCTION, int(logged.registered_model_version))
-                print(f"Modèle publié : {version} (alias {PRODUCTION_ALIAS})")
+                print(f"Modèle publié : {version} (alias {CHALLENGER_ALIAS}). La porte décide de la production, dans "
+                      f"Docker : python -m ai.training.arm_abduction.promotion {logged.registered_model_version} "
+                      "--champion-run <essai du champion> (README du bras)")
         if args.calibration:
-            tradeoff = threshold_tradeoff(table, person_out_probabilities(table, chosen))
+            tradeoff = threshold_tradeoff(table, probabilities)
             print("\nSeuil de confiance du module sur REHAB26 (chaque personne jugée par un modèle entraîné sans "
                   "elle) :\n" + tradeoff.to_string(float_format="{:.3f}".format))
             videos, repetitions = calibration_check(model)
