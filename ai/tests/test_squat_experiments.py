@@ -223,10 +223,12 @@ def test_people_check_refuses_a_model_much_worse_for_two_people():
 
 
 def test_the_arm_gate_finds_what_it_imports_and_reads_the_per_person_table(store):
-    from ai.training.squat.promotion import (  # imports de la porte du bras (M3.15, PR #97)
+    from ai.training.squat.promotion import (  # imports du bras (promotion.py et model.py, M3.15, PR #97)
         CHALLENGER_ALIAS,
+        GATE_MAX_FALSE_ALARM_RISE,
         MAX_MODEL_MB,
         PREVIOUS_ALIAS,
+        TOLERANCE,
         Check,
         check_metrics,
         check_people,
@@ -236,6 +238,7 @@ def test_the_arm_gate_finds_what_it_imports_and_reads_the_per_person_table(store
     assert (Check, check_metrics, check_people, per_person_table) == \
         (gate.Check, gate.check_metrics, gate.check_people, gate.per_person_table)
     assert (CHALLENGER_ALIAS, PREVIOUS_ALIAS, MAX_MODEL_MB) == ("challenger", "previous", 100)
+    assert (GATE_MAX_FALSE_ALARM_RISE, TOLERANCE) == (gate.GATE_MAX_FALSE_ALARM_RISE, gate.TOLERANCE)
     people = pd.DataFrame({"f1_macro": [0.5, 0.4]}, index=["p1", "p2"])
     with experiment_run("training", "M2.15", "par-personne") as run:
         import mlflow

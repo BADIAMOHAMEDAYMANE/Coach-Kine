@@ -31,10 +31,15 @@ from io import StringIO
 import pandas as pd
 
 from ai.exercises.squat import CLASSES, CORRECT, MODEL_FEATURES, classify, model_probabilities, model_threshold
-from ai.training.gate import (  # noqa: F401 (per_person_table : importée d'ici par la porte du bras, M3.15)
+from ai.training.gate import (  # noqa: F401 (constantes et per_person_table : importées d'ici par le bras, M3.15)
     CHALLENGER_ALIAS,
+    GATE_MAX_FALSE_ALARM_RISE,
+    GATE_MIN_F1_GAIN,
     MAX_MODEL_MB,
+    MAX_PEOPLE_DOWN,
+    PERSON_DROP,
     PREVIOUS_ALIAS,
+    TOLERANCE,
     Check,
     check_metrics,
     check_people,
