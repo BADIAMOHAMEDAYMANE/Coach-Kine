@@ -82,6 +82,22 @@ def test_an_error_is_announced_only_when_p_correct_falls_below_the_threshold(mon
     assert list(squat.classify(likely_correct, 0.5)) == ["SHALLOW_SQUAT"]
 
 
+def test_the_module_uses_the_threshold_carried_by_the_model(monkeypatch):
+    world, image = three_squats()
+    unsure = FixedModel({CORRECT: 0.3, "LIFTED_HEELS": 0.45, "KNEES_FORWARD": 0.25})
+    assert squat.model_threshold(unsure) == squat.CONFIDENCE_THRESHOLD  # modèle sans seuil (v1) : seuil de secours
+    setattr(unsure, squat.THRESHOLD_ATTRIBUTE, 0.5)  # seuil posé par train.py
+    assert squat.model_threshold(unsure) == 0.5
+    assert all(r.errors == ["LIFTED_HEELS"] for r in analyze_squat(world, image, FPS, model=unsure))
+    monkeypatch.setattr(squat, "CONFIDENCE_THRESHOLD", 0.9)  # le seuil du modèle passe avant celui du module
+    setattr(unsure, squat.THRESHOLD_ATTRIBUTE, 0.2)
+    assert all(r.errors == [] for r in analyze_squat(world, image, FPS, model=unsure))
+    for wrong in (1.0, -0.1):  # hors de [0, 1), comme pour le bras : refusé
+        setattr(unsure, squat.THRESHOLD_ATTRIBUTE, wrong)
+        with pytest.raises(ValueError, match="hors de"):
+            squat.model_threshold(unsure)
+
+
 def test_lateral_errors_are_never_announced_in_profile():
     world, image = three_squats()
     lateral = FixedModel({CORRECT: 0.05, "KNEES_INSIDE": 0.6, "SHALLOW_SQUAT": 0.35})
@@ -137,5 +153,5 @@ def test_rehab26_module_labels_match_the_model_on_an_unseen_person():
     assert [(r.start_s, r.end_s) for r in with_model] == [(r.start_s, r.end_s) for r in without]
     assert abs(len(with_model) - len(block)) <= 1  # comptage de M2.8 : ± 1 répétition
     bounds, summaries, profile = squat.repetition_summaries(world, image, FPS)
-    expected = squat.classify(squat.model_probabilities(model, summaries, profile))
+    expected = squat.classify(squat.model_probabilities(model, summaries, profile), squat.model_threshold(model))
     assert [r.errors for r in with_model] == [[] if e == CORRECT else [e] for e in expected]

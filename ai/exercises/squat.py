@@ -68,12 +68,16 @@ PROFILE_VIEW_DEG = 60.0
 CORRECT = "CORRECT"
 CLASSES = (CORRECT, *RULES)
 # Règle de décision (M2.15, avec M3 pour M3.14 : chaque exercice garde la sienne) : l'erreur la plus probable est
-# annoncée dès que la probabilité de CORRECT passe sous CONFIDENCE_THRESHOLD. Seuil choisi par
-# `python -m ai.training.squat.compare_rules` (essai MLflow « rule_comparison », tâche M2.15) : le plus d'erreurs
-# repérées avec au plus 15 % de fausses alertes sur REHAB26 (chaque personne jugée sans elle), vérifié sur la vidéo
-# de calibration p1. Recopié ici à la main : le module ne lit jamais MLflow.
+# annoncée dès que la probabilité de CORRECT passe sous le seuil du modèle. Le seuil dépend du modèle : train.py le
+# choisit à chaque entraînement (le plus d'erreurs repérées avec au plus 15 % de fausses alertes sur REHAB26, chaque
+# personne jugée sans elle) et le pose sur le modèle publié (attribut THRESHOLD_ATTRIBUTE, même nom que pour le
+# bras, décision 0015) : il suit la version en production, y compris lors d'un retour en arrière.
+# CONFIDENCE_THRESHOLD sert pour un modèle qui n'en porte pas (squat-classifier@1, publié avant M2.15) : celui
+# choisi pour ce Random Forest par compare_rules (essai MLflow « rule_comparison »), vérifié sur la vidéo de
+# calibration p1. Le module ne lit jamais MLflow.
 DECISION_RULE = "p_correct"
 CONFIDENCE_THRESHOLD = 0.10
+THRESHOLD_ATTRIBUTE = "confidence_threshold_"
 
 
 def _p(points: np.ndarray, name: str) -> np.ndarray:
@@ -280,6 +284,20 @@ def classify(probabilities: pd.DataFrame, threshold: float | None = None) -> pd.
     return errors.idxmax(axis=1).where(probabilities[CORRECT] < threshold, CORRECT)
 
 
+def model_threshold(model) -> float:
+    """Seuil de décision du modèle : celui que train.py a posé sur lui (THRESHOLD_ATTRIBUTE), sinon
+    CONFIDENCE_THRESHOLD, lu au moment de l'appel (modèle publié avant M2.15, ou aucun modèle). ValueError si la
+    valeur n'est pas un nombre de 0 (inclus) à 1 (exclu), comme pour le bras : la porte (contrôle de compatibilité)
+    refuse un tel modèle avant sa mise en production."""
+    value = getattr(model, THRESHOLD_ATTRIBUTE, None)
+    if value is None:
+        return CONFIDENCE_THRESHOLD
+    threshold = float(value)
+    if not 0.0 <= threshold < 1.0:
+        raise ValueError(f"seuil de confiance du modèle hors de [0, 1) : {value!r}")
+    return threshold
+
+
 def repetition_summaries(world: np.ndarray, image: np.ndarray,
                          fps: float) -> tuple[list[tuple[int, int]], pd.DataFrame, bool]:
     """Ce que le module sait d'une vidéo, avant toute étiquette : bornes de chaque répétition (images), résumé de
@@ -316,14 +334,14 @@ def analyze_squat(world: np.ndarray, image: np.ndarray, fps: float, model=None) 
     les nettoie lui-même (toolkit.clean).
     model : modèle squat-classifier@production chargé par analyze() (Sprint 3, M3) : un classifieur scikit-learn
     (predict_proba, classes_ parmi CLASSES, variables MODEL_FEATURES), comme celui de M2.11. L'étiquette vient du
-    modèle (classify, seuil CONFIDENCE_THRESHOLD) ; sans modèle (None), de la baseline par règles (RULES). Le comptage
-    est le même dans les deux cas.
+    modèle (classify au seuil du modèle, model_threshold) ; sans modèle (None), de la baseline par règles (RULES). Le
+    comptage est le même dans les deux cas.
     Répétitions au format C4 : index 1..n dans l'ordre, temps arrondis au dixième de seconde, angle clé = angle
     du genou au plus bas.
     """
     bounds, summaries, profile = repetition_summaries(world, image, fps)
     if model is not None and len(summaries):
-        labels = classify(model_probabilities(model, summaries, profile))
+        labels = classify(model_probabilities(model, summaries, profile), model_threshold(model))
         all_errors = [[] if label == CORRECT else [label] for label in labels]
     else:
         all_errors = [rule_errors(summary, profile=profile) for summary in summaries.to_dict("records")]
