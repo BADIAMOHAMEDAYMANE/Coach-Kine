@@ -12,6 +12,9 @@ Les fichiers `sprint-0.md` à `sprint-3.md` donnent les tâches de chaque membre
 avec leurs dépendances. M1 crée un fichier `sprint-N.md` au début de chaque sprint suivant ; la revue de fin
 de sprint y est notée.
 
+[plan-tp-integrateur.md](plan-tp-integrateur.md) compare le projet au TP intégrateur MLOps (CI/CD, performance,
+surveillance) et propose les tâches M1.31 à M1.39, M4.24 et M5.20, à reprendre dans `sprint-4.md` (M1.22).
+
 ## Améliorations futures
 
 Tâches reportées hors des sprints : elles restent ouvertes et reviennent dans un sprint quand leur blocage est levé.
