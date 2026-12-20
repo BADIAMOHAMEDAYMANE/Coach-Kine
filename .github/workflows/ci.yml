@@ -24,8 +24,8 @@ jobs:
     name: Qualité (Ruff)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
       # Version fixée et paquet binaire uniquement (SonarQube, M1.28) : même version que docs/INSTALLATION.md
@@ -38,8 +38,8 @@ jobs:
     needs: lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
       - run: pip install -e "contracts[dev]"
@@ -54,8 +54,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
           cache: npm
@@ -76,8 +76,8 @@ jobs:
     needs: contracts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: pip
@@ -96,8 +96,8 @@ jobs:
     needs: contracts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: pip
@@ -116,7 +116,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - name: Une pull request qui modifie du code doit mettre à jour docs/journal/
@@ -146,7 +146,7 @@ jobs:
       APP_DIR: /opt/coach-kine
       COMPOSE: docker compose -f infra/docker-compose.prod.yml --env-file .env
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # Le .env de la VM (secrets) n'est jamais touché : exclu de la copie, il est aussi épargné par --delete
       - name: Copier le code dans /opt/coach-kine
         run: rsync -a --delete --exclude=/.env --exclude=/.git/ ./ "${APP_DIR:?}/"
