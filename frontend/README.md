@@ -11,6 +11,8 @@ cp .env.example .env.local          # Windows : copy ; NEXT_PUBLIC_MOCK=1 par d�
 npm run dev                         # http://localhost:3000, sans backend (comptes de seed.json)
 npm run typecheck                   # vérification des types
 npm run lint                        # ESLint
+npm test                            # tests Vitest (src/**/*.test.ts)
+npm test -- --coverage              # avec la couverture : résumé, puis coverage/lcov.info (lu par SonarQube en CI)
 ```
 
 Documentation détaillée (architecture, client de l'API, mock, authentification, espace patient) :
