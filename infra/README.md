@@ -49,7 +49,7 @@ Les secrets ne circulent jamais par message ni dans le code.
 | Plateforme | Variables (secrets en gras) | Où les saisir |
 |---|---|---|
 | Vercel | `NEXT_PUBLIC_API_URL` = adresse HTTPS de la VM (`https://coach-kine.francecentral.cloudapp.azure.com`), `NEXT_PUBLIC_MOCK` (`0` en Production depuis M1.16, `1` en Preview) | Vercel → Settings → Environment Variables (voir « Vercel » ci-dessous) |
-| Machine virtuelle Azure | `POSTGRES_USER`, **`POSTGRES_PASSWORD`**, `POSTGRES_DB`, **`DATABASE_URL`** (vers le conteneur `postgres`), **`JWT_SECRET`**, `ALLOWED_ORIGINS` = adresse Vercel, `AI_MODE=local` (vrais modèles depuis M1.19), `AI_ANNOTATED_VIDEO=0` (vidéo annotée coupée jusqu'à M4.16, voir `.env.example`), `STORAGE_BACKEND=local`, `STORAGE_DIR=/storage`, `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** | Fichier `/opt/coach-kine/.env` sur la VM, lisible par l'administrateur seul, jamais versionné |
+| Machine virtuelle Azure | `POSTGRES_USER`, **`POSTGRES_PASSWORD`**, `POSTGRES_DB`, **`DATABASE_URL`** (vers le conteneur `postgres`), **`JWT_SECRET`**, `ALLOWED_ORIGINS` = adresse Vercel, `AI_MODE=local` (vrais modèles depuis M1.19), `AI_ANNOTATED_VIDEO=0` (vidéo annotée coupée jusqu'à M4.16, voir `.env.example`), `STORAGE_BACKEND=local`, `STORAGE_DIR=/storage`, `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`**, **`GRAFANA_ADMIN_PASSWORD`** (décision 0016) | Fichier `/opt/coach-kine/.env` sur la VM, lisible par l'administrateur seul, jamais versionné |
 | GitHub Actions | Déploiement : **aucun secret** (l'exécuteur de la VM lit `/opt/coach-kine/.env` ; ni SSH ni clé de déploiement, décision 0013). Variable (onglet *Variables*, pas *Secrets*) `MLFLOW_TRACKING_URI` = adresse DagsHub, lue par le job `model` (M1.35). Secret **`SONAR_TOKEN`** : jeton SonarQube Cloud du job `sonarqube` (M1.38, décision 0009). `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** (jeton DagsHub de la VM, saisis à M1.12, inutilisés pour l'instant) | Dépôt → Settings → Secrets and variables → Actions |
 | PC de M2 / M3 | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** (jeton DagsHub personnel) | Variables du terminal (voir « DagsHub » ci-dessous) : les scripts d'entraînement lisent l'environnement, pas le fichier `.env` |
 
@@ -248,6 +248,31 @@ connexion sortante : **aucun port à ouvrir** (décision [0013](../docs/decision
 Le `.env` appartient alors à `deploy` (droits 600) : le modifier avec `sudo nano /opt/coach-kine/.env`, puis
 relancer les services. Journal de l'exécuteur : `journalctl -u 'actions.runner.*' -n 50`.
 
+### Surveillance (M1.32, M1.33, décision 0016)
+
+Prometheus lit `/metrics` de l'API toutes les 15 s, et Grafana affiche le tableau de bord et évalue les alertes. Les
+deux tournent sur la VM, avec le reste (`infra/docker-compose.prod.yml`). Ils n'écoutent que sur `127.0.0.1`, et
+Caddy refuse `/metrics` de l'extérieur (404).
+
+**Avant le premier déploiement** : ajouter `GRAFANA_ADMIN_PASSWORD` au `.env` de la VM. Sans cette variable, toutes
+les commandes `docker compose` de la VM échouent, déploiement compris. Pour générer un mot de passe :
+`python3 -c "import secrets; print(secrets.token_urlsafe(24))"`.
+
+**Ouvrir Grafana** depuis le poste, par un tunnel SSH, puis `http://localhost:3001` (utilisateur `admin`) :
+
+```bash
+ssh -N -L 3001:localhost:3001 -L 9090:localhost:9090 azureuser@coach-kine.francecentral.cloudapp.azure.com
+```
+
+| | |
+|---|---|
+| Tableau de bord | Dossier **Coach-Kine** → « Coach-Kine — Production » ; décrit par `monitoring/grafana/dashboards/coach-kine.json`. Une modification faite dans Grafana est perdue au redémarrage : modifier le fichier, puis redéployer |
+| Alertes | **Alerting → Alert rules**, dossier Coach-Kine (`monitoring/grafana/provisioning/alerting/`) : API indisponible, latence élevée, erreurs serveur, modèle non chargé. Visibles dans Grafana, aucune notification envoyée |
+| Prometheus | `http://localhost:9090` par le même tunnel : **Status → Targets**, cible `coach-kine-api` à l'état UP |
+| Mot de passe oublié | `docker compose -f infra/docker-compose.prod.yml --env-file .env exec grafana grafana cli admin reset-admin-password <nouveau>` (la variable n'est lue qu'à la première création du volume `grafana_data`) |
+| Vérifier | `sudo infra/vm/check.sh`, section « Surveillance » : Prometheus lit l'API, `/metrics` refusé de l'extérieur |
+| En local | `docker compose --profile monitoring up -d --build --wait` : mêmes fichiers, Grafana sur `http://localhost:3001` |
+
 ### Mise en ligne (M1.16)
 
 Une fois, après la fusion de M4.14 (commande `app.create_user`) et son déploiement par le job `deploy`. Sur la VM,
@@ -338,7 +363,7 @@ coupe à 100 Mo.
 | Sprint 2 | M2, M3 | `MLFLOW_TRACKING_URI` vers DagsHub ; modèles v1 publiés |
 | J17–J18 | M1, M5 | Premier déploiement (`AI_MODE=stub`), Vercel branché sur l'adresse HTTPS de la VM |
 | Sprint 3 | M1, M4, M3 | `AI_MODE=local` en ligne (fait le 2026-12-20, M1.19) ; modèles chargés depuis DagsHub (alias `production`) ; temps d'analyse mesuré sur la VM |
-| Sprint 4 | M1 | Démarrer la VM et vérifier le crédit avant chaque démo ; sauvegarde ; plan B local prêt |
+| Sprint 4 | M1 | Démarrer la VM et vérifier le crédit avant chaque démo ; sauvegarde ; plan B local prêt ; TP intégrateur : surveillance, test de charge, modèles et SonarQube dans la CI (`docs/sprints/plan-tp-integrateur.md`) |
 
 ## Plans de secours
 
@@ -354,8 +379,9 @@ infra/
 ├── backend.Dockerfile        Python 3.11 + backend + contracts + bloc IA (AI_MODE=stub ou local : MediaPipe, OpenCV, MLflow, modèle de pose) + catalogues C5, port 8000 derrière Caddy (M1.8, M4.13)
 ├── backend-requirements.lock dépendances de l'image (backend et IA, résolues ensemble), versions et empreintes verrouillées ; à régénérer quand backend/requirements.txt ou ai/requirements.txt change (commande en tête du fichier)
 ├── frontend.Dockerfile       à venir : build Next.js standalone, pour la démo complète en local (Vercel construit lui-même)
-├── docker-compose.prod.yml   VM Azure : caddy, backend, postgres ; volumes pgdata, videos, caddy_data, caddy_config (M1.8)
-├── Caddyfile                 HTTPS automatique pour API_DOMAIN, corps de requête limité à 100 Mo (50 Mo contrôlés par le backend), renvoi vers backend:8000 (M1.8)
+├── docker-compose.prod.yml   VM Azure : caddy, backend, postgres, prometheus, grafana ; volumes pgdata, videos, caddy_data, caddy_config, prometheus_data, grafana_data (M1.8, M1.32)
+├── Caddyfile                 HTTPS automatique pour API_DOMAIN, corps de requête limité à 100 Mo (50 Mo contrôlés par le backend), /metrics refusé (404), renvoi vers backend:8000 (M1.8, M1.32)
+├── monitoring/               surveillance (décision 0016) : prometheus.yml ; grafana/ : source de données, tableau de bord et alertes chargés au démarrage (M1.32, M1.33)
 ├── ci/check_models.py        modèles @production : chargés comme dans l'API et f1_macro au-dessus du plancher ; job model de la CI et fin du job deploy (M1.35)
 ├── tests/                    tests des scripts de infra/ (check_models.py, check_results.py) : pytest infra/tests, lancés par le job model
 ├── loadtest/                 test de charge JMeter de l'API (jamais contre la VM) : plan coach-kine.jmx, seuils check_results.py, mode d'emploi (README.md) ; job performance de la CI (M1.34)

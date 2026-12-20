@@ -59,7 +59,7 @@ else
 
 	empty=""
 	for var in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB DATABASE_URL JWT_SECRET API_DOMAIN ALLOWED_ORIGINS \
-		AI_MODE MLFLOW_TRACKING_URI; do
+		AI_MODE MLFLOW_TRACKING_URI GRAFANA_ADMIN_PASSWORD; do
 		[[ -n "$(env_value "$var")" ]] || empty="$empty $var"
 	done
 	if [[ -z "$empty" ]]; then ok "variables obligatoires remplies"; else fail "variables vides :$empty"; fi
@@ -99,7 +99,7 @@ else
 fi
 
 echo "Services (infra/docker-compose.prod.yml)"
-for service in caddy backend postgres; do
+for service in caddy backend postgres prometheus grafana; do
 	id="$(compose ps -q "$service" 2>/dev/null)"
 	if [[ -z "$id" ]]; then
 		fail "$service : absent (docker compose ... up -d --build)"
@@ -127,6 +127,20 @@ if [[ -n "$domain" ]] && curl -fsS --max-time 10 "https://$domain/health" >/dev/
 	ok "HTTPS : https://$domain/health répond"
 else
 	fail "HTTPS : https://${domain:-<API_DOMAIN>}/health ne répond pas (docker compose logs caddy)"
+fi
+
+echo "Surveillance (décision 0016)"
+# Prometheus lit-il l'API ? up vaut 1 quand la dernière lecture de /metrics a réussi
+up="$(compose exec -T prometheus wget -qO- 'http://localhost:9090/api/v1/query?query=up%7Bjob%3D%22coach-kine-api%22%7D' \
+	</dev/null 2>/dev/null)"
+if printf '%s' "$up" | grep -q '"value":\[[0-9.]*,"1"\]'; then
+	ok "Prometheus lit /metrics de l'API"
+else
+	fail "Prometheus ne lit pas /metrics de l'API (M4.24 déployée ? docker compose logs prometheus)"
+fi
+if [[ -n "$domain" ]]; then
+	code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$domain/metrics")"
+	if [[ "$code" = 404 ]]; then ok "/metrics refusé de l'extérieur (404)"; else fail "https://$domain/metrics répond $code (404 attendu : infra/Caddyfile)"; fi
 fi
 
 echo "Comptes (M1.16 ; des nombres, jamais d'e-mail)"

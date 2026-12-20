@@ -25,7 +25,7 @@ Contraintes :
 |---|---|
 | Collecte | Prometheus lit `backend:8000/metrics` toutes les 15 s, par le réseau interne de Docker |
 | `/metrics` | Exposé par l'API (M4.24), **refusé par Caddy** (404) : jamais public |
-| Accès | Ports liés à `127.0.0.1` de la VM (9090 Prometheus, 3000 Grafana), ouverts par un tunnel SSH : `ssh -L 3000:localhost:3000 azureuser@<VM>`, puis `http://localhost:3000` sur le poste |
+| Accès | Ports liés à `127.0.0.1` de la VM (9090 Prometheus, 3001 Grafana : le 3000 est celui du frontend en local), ouverts par un tunnel SSH : `ssh -L 3001:localhost:3001 azureuser@<VM>`, puis `http://localhost:3001` sur le poste |
 | Grafana | Mot de passe admin dans le `.env` de la VM (`GRAFANA_ADMIN_PASSWORD`) ; source de données, tableau de bord et alertes décrits par des fichiers versionnés (`infra/monitoring/grafana/`), rien à cliquer |
 | Conservation | Prometheus garde 15 jours et 2 Go au plus (volume `prometheus_data`) |
 | Mémoire | 512 Mo au plus pour chacun (`mem_limit`), à revoir avec la mesure de M1.20 |
@@ -45,7 +45,7 @@ Métriques de l'API (M4.24) :
 - **Azure Monitor / Application Insights** : facturé sur le crédit étudiant, propre à Azure, et le TP demande
   Prometheus et Grafana.
 - **Grafana Cloud (offre gratuite)** : un compte et un jeton de plus, et les métriques de l'API sortent de la VM.
-- **Ouvrir le port 3000 de Grafana** : une page de connexion de plus exposée sur Internet, pour un usage d'équipe
+- **Ouvrir le port de Grafana** : une page de connexion de plus exposée sur Internet, pour un usage d'équipe
   ponctuel.
 
 ## Conséquences
@@ -59,7 +59,7 @@ Métriques de l'API (M4.24) :
 - **Ordre de fusion** : M4.24 avant M1.32. Sans `/metrics`, Prometheus verrait l'API indisponible, et l'alerte se
   déclencherait à tort.
 - **En local** : les mêmes services, avec le profil `monitoring` de `docker-compose.yml` :
-  `docker compose --profile monitoring up -d`, puis Grafana sur `http://localhost:3000`.
+  `docker compose --profile monitoring up -d`, puis Grafana sur `http://localhost:3001`.
 - **Limites assumées** :
   - les compteurs repartent de zéro à chaque redémarrage de l'API ;
   - une VM arrêtée la nuit ne surveille rien ;

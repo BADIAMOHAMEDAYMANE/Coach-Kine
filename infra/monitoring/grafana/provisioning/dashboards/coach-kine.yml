@@ -1,0 +1,12 @@
+# Tableaux de bord chargés depuis infra/monitoring/grafana/dashboards/ (M1.33, décision 0016). Une modification faite
+# dans Grafana est perdue au redémarrage : modifier le fichier JSON, puis redéployer.
+apiVersion: 1
+
+providers:
+  - name: coach-kine
+    folder: Coach-Kine
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards
