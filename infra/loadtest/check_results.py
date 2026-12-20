@@ -1,13 +1,17 @@
 """Résultats JMeter : l'API tient-elle la charge ? (M1.34, propriétaire : M1)
 
-Lit le fichier .jtl (CSV avec en-tête) produit par coach-kine.jmx et vérifie, requête par requête (étiquette P2, K4…) :
+Lit infra/loadtest/results/results.jtl (CSV avec en-tête, écrit par JMeter avec coach-kine.jmx) et vérifie, requête
+par requête (étiquette P2, K4…) :
 - taux d'erreur au plus --max-error-rate (1 % par défaut, seuil du TP intégrateur) pour toutes les requêtes ;
 - P95 au plus --max-p95-ms (500 ms par défaut) pour les requêtes courtes de l'API (SHORT_REQUESTS).
 Connexions (P1, K1 : bcrypt, une fois par utilisateur virtuel), envoi d'une vidéo (P4) et temps total jusqu'au
 résultat (T1, attente de l'analyse comprise) : P95 affiché, contrôlé seulement si --max-p95-upload-ms ou
 --max-p95-total-ms est donné. Code de sortie 1 si un seuil est dépassé. Tableau en Markdown ajouté au résumé du job
 quand GITHUB_STEP_SUMMARY existe (CI).
-    python infra/loadtest/check_results.py infra/loadtest/results/results.jtl
+    python infra/loadtest/check_results.py
+
+Le fichier lu est toujours le même, à côté du script : aucun chemin n'est reçu de la ligne de commande (traversée de
+chemin, règle de sécurité pythonsecurity:S8707 de SonarQube).
 """
 
 import argparse
@@ -18,7 +22,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-RESULT_SUFFIXES = (".jtl", ".csv")
+# Écrit par JMeter (-l infra/loadtest/results/results.jtl, voir README.md et le job performance de la CI)
+RESULTS_FILE = Path(__file__).resolve().parent / "results" / "results.jtl"
 
 SHORT_REQUESTS = ("P2", "P3", "P5", "K2", "K3", "K4", "K5", "K6")  # lectures, suivi de l'analyse, commentaire
 UPLOAD = "P4"
@@ -53,19 +58,6 @@ def p95(times: list[int]) -> int:
     """95e centile par rang (comme le TP) : la valeur sous laquelle se trouvent 95 % des temps."""
     ordered = sorted(times)
     return ordered[math.ceil(0.95 * len(ordered)) - 1]
-
-
-def results_path(raw: str, root: str | None = None) -> Path | None:
-    """Fichier de résultats demandé, s'il est dans le dossier de travail et se termine par .jtl ou .csv ; sinon None.
-
-    Le chemin vient de la ligne de commande : il est résolu (.., liens symboliques), puis refusé s'il sort du dossier
-    de travail (traversée de chemin, alerte de sécurité de SonarQube). En CI, le dossier de travail est le dépôt.
-    """
-    base = os.path.realpath(root or os.getcwd())
-    path = os.path.realpath(os.path.join(base, raw))
-    if os.path.commonpath([base, path]) != base or not path.endswith(RESULT_SUFFIXES):
-        return None
-    return Path(path)
 
 
 def read_stats(jtl: Path) -> list[Stats]:
@@ -110,19 +102,16 @@ def markdown(verdicts: list[Verdict]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, jtl: Path | None = None) -> int:
+    """argv : options de seuil ; jtl : autre fichier de résultats, pour les tests seulement (défaut : RESULTS_FILE)."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("jtl", help="fichier de résultats de JMeter (CSV avec en-tête), dans le dossier de travail")
     parser.add_argument("--max-error-rate", type=float, default=0.01, help="par requête (défaut : 0.01, soit 1 %%)")
     parser.add_argument("--max-p95-ms", type=int, default=500, help="requêtes courtes (défaut : 500)")
     parser.add_argument("--max-p95-upload-ms", type=int, help="envoi d'une vidéo, P4 (défaut : non contrôlé)")
     parser.add_argument("--max-p95-total-ms", type=int, help="envoi puis analyse, T1 (défaut : non contrôlé)")
     args = parser.parse_args(argv)
 
-    jtl = results_path(args.jtl)
-    if jtl is None:
-        print(f"ÉCHEC  {args.jtl} refusé : fichier .jtl ou .csv du dossier de travail attendu", file=sys.stderr)
-        return 1
+    jtl = jtl or RESULTS_FILE
     if not jtl.is_file():
         print(f"ÉCHEC  {jtl} absent : JMeter n'a rien écrit", file=sys.stderr)
         return 1

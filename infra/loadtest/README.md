@@ -81,7 +81,7 @@ jmeter -n -t infra/loadtest/coach-kine.jmx -Jpatients=2 -Jkines=1 -Jduration=30 
 ## Vérifier les seuils (M1.34)
 
 ```bash
-python infra/loadtest/check_results.py infra/loadtest/results/results.jtl
+python infra/loadtest/check_results.py
 ```
 
 Seuils du TP intégrateur, requête par requête : au plus **1 % d'erreurs** pour toutes les requêtes, et un **P95 au plus
@@ -89,8 +89,9 @@ de 500 ms** pour les requêtes courtes (`P2`, `P3`, `P5`, `K2` à `K6`). Les con
 (`P4`) et le temps total jusqu'au résultat (`T1`) sont affichés sans seuil ; `--max-p95-upload-ms` et
 `--max-p95-total-ms` en ajoutent un. `--help` pour la liste des options.
 
-La commande se lance depuis la racine du dépôt : le script n'ouvre qu'un fichier `.jtl` ou `.csv` du dossier de
-travail, et refuse tout autre chemin (traversée de chemin, alerte de sécurité de SonarQube).
+Le script lit toujours `infra/loadtest/results/results.jtl`, là où la commande JMeter ci-dessus écrit ses résultats.
+Il ne reçoit aucun chemin en argument : SonarQube signale un chemin venu de la ligne de commande comme une traversée de
+chemin possible (règle `pythonsecurity:S8707`).
 
 JMeter n'écrit l'en-tête du `.jtl` que si `jmeter.save.saveservice.print_field_names=true` (valeur par défaut de
 JMeter 5.6, forcée par la CI avec `-J`).

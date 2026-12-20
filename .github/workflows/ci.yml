@@ -210,7 +210,8 @@ jobs:
             -Jjmeter.save.saveservice.output_format=csv -Jjmeter.save.saveservice.print_field_names=true \
             -j "$RESULTS/jmeter.log" -l "$RESULTS/results.jtl" -e -o "$RESULTS/report" -f
       - name: Vérifier les seuils (erreurs ≤ 1 %, P95 ≤ 500 ms)
-        run: python3 infra/loadtest/check_results.py "$RESULTS/results.jtl" --max-error-rate 0.01 --max-p95-ms 500
+        # Lit infra/loadtest/results/results.jtl, écrit ci-dessus par JMeter ($RESULTS)
+        run: python3 infra/loadtest/check_results.py --max-error-rate 0.01 --max-p95-ms 500
       - name: Journal de l'API
         if: always()
         run: docker compose logs backend --no-color > "$RESULTS/api.log" 2>&1 || true
