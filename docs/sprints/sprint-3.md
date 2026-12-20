@@ -27,7 +27,7 @@ Livrable : **vrai modèle en ligne, mesuré sur la VM**
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M1.19 | VM en `AI_MODE=local` : modèle MediaPipe sur la VM (`AI_POSE_MODEL`), registre DagsHub (`MLFLOW_TRACKING_URI`) dans le `.env` | M1.16, M4.15 | M1.20 |
+| [x] | M1.19 | VM en `AI_MODE=local` : modèle MediaPipe sur la VM (`AI_POSE_MODEL`), registre DagsHub (`MLFLOW_TRACKING_URI`) dans le `.env` (fait le 2026-12-20 sans attendre M4.15 : modèles chargés à la première analyse) | M1.16, M4.15 | M1.20 |
 | [ ] | M1.20 | Mesurer sur la VM, avec M2 et M3, le temps d'analyse d'une vidéo de 60 s et la mémoire (`docker stats`) ; noter le résultat dans la décision 0010 | M1.19 | — |
 | [ ] | M1.21 | Faire accepter la décision 0013 en équipe ; lever les réserves de la revue du Sprint 2 (#88 fusionnée sans approbation) | — | — |
 | [ ] | M1.22 | Revue de fin de sprint, `sprint-4.md` et démo interne de J24 | — | — |

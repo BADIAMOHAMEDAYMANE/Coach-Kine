@@ -49,7 +49,7 @@ Les secrets ne circulent jamais par message ni dans le code.
 | Plateforme | Variables (secrets en gras) | Où les saisir |
 |---|---|---|
 | Vercel | `NEXT_PUBLIC_API_URL` = adresse HTTPS de la VM (`https://coach-kine.francecentral.cloudapp.azure.com`), `NEXT_PUBLIC_MOCK` (`0` en Production depuis M1.16, `1` en Preview) | Vercel → Settings → Environment Variables (voir « Vercel » ci-dessous) |
-| Machine virtuelle Azure | `POSTGRES_USER`, **`POSTGRES_PASSWORD`**, `POSTGRES_DB`, **`DATABASE_URL`** (vers le conteneur `postgres`), **`JWT_SECRET`**, `ALLOWED_ORIGINS` = adresse Vercel, `AI_MODE`, `AI_ANNOTATED_VIDEO=0` (vidéo annotée coupée jusqu'à M4.16, voir `.env.example`), `STORAGE_BACKEND=local`, `STORAGE_DIR=/storage`, `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** | Fichier `/opt/coach-kine/.env` sur la VM, lisible par l'administrateur seul, jamais versionné |
+| Machine virtuelle Azure | `POSTGRES_USER`, **`POSTGRES_PASSWORD`**, `POSTGRES_DB`, **`DATABASE_URL`** (vers le conteneur `postgres`), **`JWT_SECRET`**, `ALLOWED_ORIGINS` = adresse Vercel, `AI_MODE=local` (vrais modèles depuis M1.19), `AI_ANNOTATED_VIDEO=0` (vidéo annotée coupée jusqu'à M4.16, voir `.env.example`), `STORAGE_BACKEND=local`, `STORAGE_DIR=/storage`, `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** | Fichier `/opt/coach-kine/.env` sur la VM, lisible par l'administrateur seul, jamais versionné |
 | GitHub Actions | Déploiement : **aucun secret** (l'exécuteur de la VM lit `/opt/coach-kine/.env` ; ni SSH ni clé de déploiement, décision 0013). `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** (jeton DagsHub de la VM, saisis à M1.12, inutilisés pour l'instant) | Dépôt → Settings → Secrets and variables → Actions |
 | PC de M2 / M3 | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** (jeton DagsHub personnel) | Variables du terminal (voir « DagsHub » ci-dessous) : les scripts d'entraînement lisent l'environnement, pas le fichier `.env` |
 
@@ -167,8 +167,10 @@ Tout se fait depuis le dossier du dépôt sur la VM, `/opt/coach-kine`, avec le 
 2. **`.env` de la VM** (`/opt/coach-kine/.env`, droits 600), à partir de `.env.example` : `API_DOMAIN` = nom DNS de
    la VM ; `POSTGRES_PASSWORD` et `JWT_SECRET` générés **sur la VM**, jamais recopiés ailleurs
    (`openssl rand -hex 24`, `openssl rand -base64 48`) ; `DATABASE_URL=postgresql+psycopg://<POSTGRES_USER>:<POSTGRES_PASSWORD>@postgres:5432/<POSTGRES_DB>` ;
-   `AI_MODE=stub` ; `MLFLOW_TRACKING_URI` = adresse DagsHub (lecture sans jeton, dépôt public) ; à M1.16 :
-   `ALLOWED_ORIGINS=https://coach-kine.vercel.app` et `DEMO_MODE=0`.
+   `AI_MODE=local` (vraie IA depuis M1.19 ; `stub` renvoie l'exemple fixe de C4 quelle que soit la vidéo) ;
+   `MLFLOW_TRACKING_URI` = adresse DagsHub (lecture sans jeton, dépôt public) ; à M1.16 :
+   `ALLOWED_ORIGINS=https://coach-kine.vercel.app` et `DEMO_MODE=0`. Un changement du `.env` n'est lu qu'à la
+   création du conteneur : `docker compose -f infra/docker-compose.prod.yml --env-file .env up -d --force-recreate --no-deps --wait backend`.
    **Piège :** PostgreSQL ne lit `POSTGRES_PASSWORD` qu'à la création du volume `pgdata`. Changer le mot de passe
    dans le `.env` ensuite ne change pas celui de la base : l'API ne peut plus se connecter. Pour repartir d'une base
    vide (aucune donnée à garder) : `docker compose ... down -v`, ce qui efface aussi les vidéos.
@@ -179,6 +181,10 @@ Tout se fait depuis le dossier du dépôt sur la VM, `/opt/coach-kine`, avec le 
    (image de 2,8 Go avec l'IA : environ 3 min la première fois).
 5. **Vérification** : `sudo infra/vm/check.sh`. « VM prête » = aucun `ÉCHEC` ; les `ATTENTION` (CORS, `DEMO_MODE`)
    sont réglées au premier déploiement (M1.16). À relancer après chaque déploiement et avant chaque démo.
+   En `AI_MODE=local`, vérifier aussi que les modèles de production se chargent (sinon l'IA applique les règles, sans
+   erreur visible, et `model_version` vaut `null`) ; attendu : `['squat-classifier@1', 'arm-abduction-classifier@1']`
+   (numéros des versions en `production`) :
+   `docker compose -f infra/docker-compose.prod.yml --env-file .env exec backend python -c "from ai.core.analyze import production_model; from coach_contracts.conventions import Exercise; print([production_model(e)[1] for e in Exercise])"`.
 
 ### Sauvegardes
 
@@ -331,7 +337,7 @@ coupe à 100 Mo.
 | Sprint 2 | M4 | Stockage des vidéos sur le volume de la VM (`STORAGE_BACKEND=local`) ; tables créées sur le PostgreSQL de la VM |
 | Sprint 2 | M2, M3 | `MLFLOW_TRACKING_URI` vers DagsHub ; modèles v1 publiés |
 | J17–J18 | M1, M5 | Premier déploiement (`AI_MODE=stub`), Vercel branché sur l'adresse HTTPS de la VM |
-| Sprint 3 | M1, M4, M3 | `AI_MODE=local` en ligne ; modèles chargés depuis DagsHub (alias `production`) ; temps d'analyse mesuré sur la VM |
+| Sprint 3 | M1, M4, M3 | `AI_MODE=local` en ligne (fait le 2026-12-20, M1.19) ; modèles chargés depuis DagsHub (alias `production`) ; temps d'analyse mesuré sur la VM |
 | Sprint 4 | M1 | Démarrer la VM et vérifier le crédit avant chaque démo ; sauvegarde ; plan B local prêt |
 
 ## Plans de secours
