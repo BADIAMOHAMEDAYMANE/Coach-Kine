@@ -1,0 +1,16 @@
+# Prometheus (M1.32, décision 0016 ; propriétaire : M1). Même fichier sur la VM (infra/docker-compose.prod.yml) et en
+# local (docker-compose.yml, profil monitoring) : /metrics de l'API est lu par le réseau interne de Docker.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # API FastAPI (M4.24) : requêtes par route, temps de réponse, mémoire du processus, analyses (modèle ou règles)
+  - job_name: coach-kine-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["backend:8000"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

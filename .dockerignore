@@ -7,6 +7,9 @@
 **/.pytest_cache
 **/.ruff_cache
 **/.ipynb_checkpoints
+**/.coverage
+**/coverage-*.xml
+frontend/coverage
 .venv
 venv
 .env

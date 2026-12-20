@@ -6,6 +6,7 @@ temps de réponse, débit, taux d'erreur, et délai entre l'envoi d'une vidéo e
 | Fichier | Rôle |
 |---|---|
 | `coach-kine.jmx` | Plan de test JMeter (5.6) |
+| `check_results.py` | Seuils de validation lus dans `results.jtl` : code de sortie 1 si un seuil est dépassé (M1.34) |
 | `sample.mp4` | Vidéo envoyée par les patients virtuels : **à créer**, jamais versionnée (`*.mp4` dans `.gitignore`) |
 | `results/` | Résultats et rapport HTML : créés par JMeter, jamais versionnés (seul `.gitkeep` l'est : JMeter exige que le dossier existe) |
 
@@ -76,6 +77,45 @@ jmeter -n -t infra/loadtest/coach-kine.jmx -Jpatients=2 -Jkines=1 -Jduration=30 
 | `scheme`, `host`, `port` | `http`, `localhost`, `8000` | Adresse de l'API |
 | `allow_remote` | 0 | `1` pour viser une autre machine que la machine locale (voir ci-dessous) |
 | `seed` | `../../contracts/examples/seed.json` | Comptes utilisés |
+
+## Vérifier les seuils (M1.34)
+
+```bash
+python infra/loadtest/check_results.py
+```
+
+Seuils du TP intégrateur, requête par requête : au plus **1 % d'erreurs** pour toutes les requêtes, et un **P95 au plus
+de 500 ms** pour les requêtes courtes (`P2`, `P3`, `P5`, `K2` à `K6`). Les connexions (`P1`, `K1`, bcrypt), l'envoi
+(`P4`) et le temps total jusqu'au résultat (`T1`) sont affichés sans seuil ; `--max-p95-upload-ms` et
+`--max-p95-total-ms` en ajoutent un. `--help` pour la liste des options.
+
+Le script lit toujours `infra/loadtest/results/results.jtl`, là où la commande JMeter ci-dessus écrit ses résultats.
+Il ne reçoit aucun chemin en argument : SonarQube signale un chemin venu de la ligne de commande comme une traversée de
+chemin possible (règle `pythonsecurity:S8707`).
+
+JMeter n'écrit l'en-tête du `.jtl` que si `jmeter.save.saveservice.print_field_names=true` (valeur par défaut de
+JMeter 5.6, forcée par la CI avec `-J`).
+
+## Dans la CI (M1.34)
+
+Le job `performance` de `.github/workflows/ci.yml` refait tout cela sur une machine GitHub :
+1. `.env` jetable (`AI_MODE=stub`, `DEMO_MODE=1`) ;
+2. `docker compose up postgres backend` ;
+3. vidéo grise de 3 s générée par ffmpeg ;
+4. JMeter 5.6.3, avec son empreinte vérifiée : 5 patients, 1 kiné, 60 s ;
+5. `check_results.py`.
+
+Le rapport HTML, `results.jtl` et le journal de l'API sont gardés dans les artefacts du run (onglet Actions → run →
+**Artifacts** → `performance`), et le tableau des seuils s'affiche dans le résumé du job. Le déploiement dépend de ce
+job.
+
+Sur une pull request, le test ne tourne qu'avec l'**étiquette `performance`**. L'image de l'API (2,8 Go) est
+reconstruite à chaque fois, et le dépôt privé n'a que 2 000 minutes d'Actions par mois. Sur `main`, il tourne
+toujours.
+
+Essai local du 2026-12-20 (API en `AI_MODE=stub` sur SQLite, 3 patients, 1 kiné, 30 s) : 90 requêtes, 0 erreur,
+P95 des requêtes courtes de 8 à 16 ms, `T1` à 1,1 s. Le précédent essai (2026-11-27) avait `P6` et `T1` en échec : les
+analyses ne finissaient pas en `done`.
 
 ## Lire le rapport
 

@@ -1,0 +1,11 @@
+# Source de données de Grafana (M1.32, décision 0016) : le service prometheus de Docker Compose
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false

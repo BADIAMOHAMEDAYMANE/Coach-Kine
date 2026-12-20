@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+  # labeled : poser l'étiquette « performance » sur une PR relance la CI avec le test de charge (M1.34)
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   # Bouton « Run workflow » de l'onglet Actions : relancer les tests puis le déploiement de main (M1.14)
   workflow_dispatch:
 
@@ -16,7 +18,9 @@ concurrency:
 # Pipeline en étapes : chaque étape ne démarre que si la précédente a réussi, pour échouer tôt.
 #   1. Qualité          lint (Ruff) ; journal (PR seulement, en parallèle, ne bloque pas la suite)
 #   2. Contrats         contracts (les formats partagés par tous les blocs)
-#   3. Tests et build   frontend, backend, ai (en parallèle entre eux)
+#   3. Tests et build   frontend, backend, ai ; model : modèles en production chargés et assez bons (M1.35) ;
+#                       performance : test de charge JMeter (M1.34) ;
+#                       sonarqube : analyse et Quality Gate, avec la couverture des tests (M1.38, décision 0009)
 #   4. Déploiement      deploy : seulement pour main, après l'étape 3, sur l'exécuteur de la VM (M1.14, décision 0013)
 jobs:
   # ---- Étape 1 : qualité
@@ -65,6 +69,17 @@ jobs:
       - run: npm run typecheck
       - name: Les types TypeScript suivent les contrats
         run: git diff --exit-code src/types/contracts.ts
+      # Tests Vitest (M1.37). Couverture (coverage/lcov.info, lue par SonarQube) dès que @vitest/coverage-v8 est installé
+      # par M5.20 ; d'ici là, tests sans couverture.
+      - name: Tests (Vitest)
+        run: |
+          if [ -d node_modules/@vitest/coverage-v8 ]; then npm test -- --coverage; else npm test; fi
+      - name: Garder le rapport de couverture
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-frontend
+          path: frontend/coverage/lcov.info
+          if-no-files-found: ignore
       - run: npm run build
         env:
           NEXT_PUBLIC_MOCK: "1"
@@ -84,12 +99,18 @@ jobs:
           cache-dependency-path: infra/backend-requirements.lock
       # Même fichier que l'image Docker : la CI teste les versions déployées
       - run: "pip install --only-binary=:all: --require-hashes --no-deps -r infra/backend-requirements.lock"
-      - run: "pip install --only-binary=:all: pytest==9.2.0"
-      # SQLite en mémoire et clé de test fixées par backend/tests/conftest.py : aucun service à démarrer
-      - run: pytest
+      - run: "pip install --only-binary=:all: pytest==9.2.0 pytest-cov==7.1.0"
+      # SQLite en mémoire et clé de test fixées par backend/tests/conftest.py : aucun service à démarrer.
+      # Couverture (M1.37) : rapport XML lu par le job sonarqube
+      - run: pytest --cov=app --cov-report=term --cov-report=xml:coverage-backend.xml
         working-directory: backend
         env:
           PYTHONPATH: ${{ github.workspace }}/contracts
+      - name: Garder le rapport de couverture
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-backend
+          path: backend/coverage-backend.xml
 
   ai:
     name: Tests du bloc IA
@@ -103,11 +124,140 @@ jobs:
           cache: pip
           cache-dependency-path: infra/ai-requirements.lock
       - run: "pip install --only-binary=:all: --require-hashes --no-deps -r infra/ai-requirements.lock"
-      - run: "pip install --only-binary=:all: pytest==9.2.0"
-      # REHAB26 et le modèle MediaPipe sont hors dépôt : les tests qui en ont besoin sont ignorés (skip), pas en échec
-      - run: pytest ai/tests -rs
+      - run: "pip install --only-binary=:all: pytest==9.2.0 pytest-cov==7.1.0"
+      # REHAB26 et le modèle MediaPipe sont hors dépôt : les tests qui en ont besoin sont ignorés (skip), pas en échec.
+      # Avec les tests des scripts de la CI (infra/tests : check_models.py, check_results.py), qui ont besoin des mêmes
+      # paquets. Couverture (M1.37) : un rapport XML pour ai/ et infra/, lu par le job sonarqube
+      - run: pytest ai/tests infra/tests -rs --cov=ai --cov=infra --cov-report=term --cov-report=xml:coverage-ai.xml
         env:
-          PYTHONPATH: ${{ github.workspace }}/contracts
+          PYTHONPATH: ${{ github.workspace }}/contracts:${{ github.workspace }}
+      - name: Garder le rapport de couverture
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-ai
+          path: coverage-ai.xml
+
+  # Modèles @production du registre DagsHub (M1.35, docs/sprints/plan-tp-integrateur.md) : chacun doit se charger comme
+  # dans l'API et atteindre son plancher de f1_macro, sinon pas de déploiement. Le registre se lit sans jeton :
+  # son adresse est une variable du dépôt (Settings > Secrets and variables > Actions > Variables), pas un secret.
+  model:
+    name: Modèles en production (MLflow)
+    needs: contracts
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/contracts:${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: infra/ai-requirements.lock
+      # Le script est testé dans le job ai (infra/tests), avec la couverture
+      - run: "pip install --only-binary=:all: --require-hashes --no-deps -r infra/ai-requirements.lock"
+      - name: Charger et vérifier les modèles @production
+        run: python infra/ci/check_models.py
+        env:
+          MLFLOW_TRACKING_URI: ${{ vars.MLFLOW_TRACKING_URI }}
+
+  # Test de charge JMeter (M1.34, partie 5 du TP) : l'API tourne comme en local (docker compose, AI_MODE=stub, comptes
+  # de démo de C7), sous une courte charge (5 patients, 1 kiné, 60 s) ; puis infra/loadtest/check_results.py : au plus
+  # 1 % d'erreurs par requête et P95 ≤ 500 ms pour les requêtes courtes. Rapport HTML dans les artefacts du run.
+  # Toujours sur main (le déploiement en dépend) ; sur une PR, seulement avec l'étiquette « performance » : l'image de
+  # l'API (2,8 Go) est reconstruite à chaque fois, et le dépôt privé n'a que 2 000 minutes d'Actions par mois.
+  performance:
+    name: Performance (JMeter)
+    needs: [backend, ai]
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'performance')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      JMETER_VERSION: "5.6.3"
+      # Empreinte publiée par Apache (apache-jmeter-5.6.3.tgz.sha512), vérifiée avant de décompresser
+      JMETER_SHA512: 5978a1a35edb5a7d428e270564ff49d2b1b257a65e17a759d259a9283fc17093e522fe46f474a043864aea6910683486340706d745fcdf3db1505fd71e689083
+      RESULTS: infra/loadtest/results
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      # .env jetable : clé tirée au hasard, comptes de démo (mots de passe publics de C7), IA en stub
+      - name: Préparer le .env de test
+        run: |
+          cp .env.example .env
+          secret="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+          sed -i -e "s/^JWT_SECRET=.*/JWT_SECRET=${secret}/" -e 's/^DEMO_MODE=.*/DEMO_MODE=1/' \
+            -e 's/^AI_MODE=.*/AI_MODE=stub/' .env
+      - name: Démarrer l'API (PostgreSQL et backend)
+        run: docker compose up -d --build --wait --wait-timeout 600 postgres backend
+      - name: Vidéo d'essai (3 s, grise)
+        run: |
+          command -v ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
+          ffmpeg -loglevel error -f lavfi -i color=c=gray:s=320x240:r=15:d=3 -c:v libx264 -pix_fmt yuv420p \
+            infra/loadtest/sample.mp4
+      - name: Installer JMeter
+        run: |
+          # HTTPS imposé, redirections comprises ; puis empreinte SHA-512 vérifiée
+          curl --proto '=https' --tlsv1.2 -fsSL -o jmeter.tgz \
+            "https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz"
+          echo "${JMETER_SHA512}  jmeter.tgz" | sha512sum -c -
+          tar -xzf jmeter.tgz -C "$RUNNER_TEMP"
+      - name: Test de charge (5 patients, 1 kiné, 60 s)
+        run: |
+          "$RUNNER_TEMP/apache-jmeter-${JMETER_VERSION}/bin/jmeter" -n -t infra/loadtest/coach-kine.jmx \
+            -Jpatients=5 -Jkines=1 -Jrampup=10 -Jduration=60 \
+            -Jjmeter.save.saveservice.output_format=csv -Jjmeter.save.saveservice.print_field_names=true \
+            -j "$RESULTS/jmeter.log" -l "$RESULTS/results.jtl" -e -o "$RESULTS/report" -f
+      - name: Vérifier les seuils (erreurs ≤ 1 %, P95 ≤ 500 ms)
+        # Lit infra/loadtest/results/results.jtl, écrit ci-dessus par JMeter ($RESULTS)
+        run: python3 infra/loadtest/check_results.py --max-error-rate 0.01 --max-p95-ms 500
+      - name: Journal de l'API
+        if: always()
+        run: docker compose logs backend --no-color > "$RESULTS/api.log" 2>&1 || true
+      - name: Garder les résultats et le rapport HTML
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: performance
+          path: infra/loadtest/results/
+          if-no-files-found: ignore
+      - name: Arrêter l'API
+        if: always()
+        run: docker compose down -v
+
+  # Analyse SonarQube Cloud par la CI (M1.38, décision 0009 révisée, sonar-project.properties) : elle lit la couverture
+  # des jobs frontend, backend et ai, puis attend la Quality Gate. Refusée, le job échoue et le déploiement n'a pas lieu,
+  # même sans protection de main (M1.30). Secret SONAR_TOKEN ; analyse automatique désactivée dans SonarQube Cloud.
+  # Sur main, la version analysée est le commit : avec la définition « Previous version » du nouveau code, la Quality
+  # Gate juge ce que la fusion apporte ; sur une PR, SonarQube Cloud juge les lignes de la PR.
+  sonarqube:
+    name: Qualité (SonarQube Cloud)
+    needs: [frontend, backend, ai]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # historique complet : nouveau code et auteur de chaque ligne
+      - name: Récupérer les rapports de couverture
+        uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+          path: coverage
+      # Vitest écrit des chemins relatifs à frontend/ ; SonarQube les lit depuis la racine du dépôt
+      - name: Chemins du rapport du frontend
+        run: |
+          if [ -f coverage/lcov.info ]; then sed -i -E 's#^SF:(src/)#SF:frontend/\1#' coverage/lcov.info; fi
+          ls -la coverage
+      # Action tierce fixée par son commit (pas par une étiquette, qui peut être déplacée) : v9.0.0
+      - name: Analyse SonarQube Cloud et Quality Gate
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: -Dsonar.projectVersion=${{ github.sha }}
 
   # Étape 1, en parallèle de lint. Aucun job n'en dépend : sur un push vers main il est ignoré (skipped), et un job
   # qui en dépendrait serait ignoré lui aussi.
@@ -136,7 +286,7 @@ jobs:
   # GitHub, aucun port à ouvrir. VM arrêtée : le job attend dans la file (24 h au plus) et part à son démarrage.
   deploy:
     name: Déploiement sur la VM
-    needs: [frontend, backend, ai]
+    needs: [frontend, backend, ai, model, performance, sonarqube]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: [self-hosted, coach-kine-vm]
     timeout-minutes: 30
@@ -159,6 +309,17 @@ jobs:
           $COMPOSE exec -T backend python -m app.check_connections </dev/null
           domain="$(grep -E '^API_DOMAIN=' .env | tail -n 1 | cut -d= -f2-)"
           curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "https://${domain:?API_DOMAIN vide dans .env}/health"
+      # En AI_MODE=local, les modèles doivent se charger dans le conteneur de l'API, sinon l'IA appliquerait ses règles
+      # sans le signaler (M1.19). infra/ n'est pas dans l'image : le script passe par l'entrée standard (M1.35).
+      - name: Vérifier les modèles en production (AI_MODE=local)
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          mode="$(grep -E '^AI_MODE=' .env | tail -n 1 | cut -d= -f2- | tr -d "\"' ")"
+          if [ "$mode" = local ]; then
+            $COMPOSE exec -T backend python - < infra/ci/check_models.py
+          else
+            echo "AI_MODE=${mode:-vide} : contrôle des modèles sauté"
+          fi
       # L'image précédente du backend (2,8 Go) ne sert plus : sans ce nettoyage, le disque de 30 Go se remplit
       - name: Supprimer les anciennes images
         if: always()

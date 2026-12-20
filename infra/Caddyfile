@@ -9,6 +9,10 @@
 		max_size 100MB
 	}
 
+	# /metrics de l'API : lu par Prometheus sur le réseau interne de Docker, jamais public (décision 0016)
+	@metrics path /metrics /metrics/*
+	respond @metrics 404
+
 	reverse_proxy backend:8000
 
 	header {

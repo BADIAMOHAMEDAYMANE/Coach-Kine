@@ -1,0 +1,131 @@
+# Alertes de Grafana (M1.33, décision 0016 ; propriétaire : M1), chargées au démarrage. Seuils du TP intégrateur, plus
+# une alerte propre au projet : une analyse faite par les règles (modèle non chargé, M1.19). Elles s'affichent dans
+# Alerting → Alert rules (dossier Coach-Kine) ; aucune notification n'est envoyée (pas de serveur de messagerie).
+# Chaque règle : A = requête Prometheus (valeur instantanée), C = seuil appliqué à A.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: coach-kine-api
+    folder: Coach-Kine
+    interval: 1m
+    rules:
+      - uid: coach-kine-api-down
+        title: API indisponible
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: up{job="coach-kine-api"}
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        for: 1m
+        noDataState: Alerting
+        execErrState: Error
+        labels: { severity: critical }
+        annotations:
+          summary: Prometheus ne lit plus /metrics de l'API depuis 1 minute
+          description: >-
+            API arrêtée, en redémarrage ou bloquée. Sur la VM : docker compose -f infra/docker-compose.prod.yml
+            --env-file .env ps, puis logs backend.
+
+      # Requêtes GET seulement : l'envoi d'une vidéo (POST /videos, jusqu'à 50 Mo) est lent par nature
+      - uid: coach-kine-api-latency
+        title: Latence élevée
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                histogram_quantile(0.95, sum by (le)
+                (rate(http_request_duration_seconds_bucket{job="coach-kine-api", method="GET"}[5m])))
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.5] }
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: P95 des requêtes GET au-dessus de 500 ms depuis 2 minutes
+          description: >-
+            Voir le tableau de bord (temps de réponse par route, mémoire). Une analyse en cours occupe le processeur
+            de la VM.
+
+      - uid: coach-kine-api-errors
+        title: Erreurs serveur
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                100 * sum(rate(http_requests_total{job="coach-kine-api", status=~"5.."}[5m]))
+                / sum(rate(http_requests_total{job="coach-kine-api"}[5m]))
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [5] }
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: critical }
+        annotations:
+          summary: Plus de 5 % de réponses 5xx depuis 2 minutes
+          description: Journal de l'API sur la VM (logs backend) ; les erreurs suivent le format ApiError (C5).
+
+      - uid: coach-kine-model-not-loaded
+        title: Modèle non chargé (analyses par les règles)
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(coach_analyses_total{source="rules"}[15m]))
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: Au moins une analyse des 15 dernières minutes a été faite par les règles, sans le vrai modèle
+          description: >-
+            Le modèle @production n'a pas pu être chargé depuis DagsHub (réseau, registre, alias). Contrôle :
+            docker compose -f infra/docker-compose.prod.yml --env-file .env exec -T backend python - <
+            infra/ci/check_models.py

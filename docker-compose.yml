@@ -55,6 +55,36 @@ services:
       retries: 5
       start_period: 20s
 
+  # Surveillance (décision 0016) : seulement avec « docker compose --profile monitoring up -d ». Mêmes fichiers que sur
+  # la VM. Grafana : http://localhost:3001 (admin, mot de passe GRAFANA_ADMIN_PASSWORD, admin s'il est vide) ;
+  # Prometheus : http://localhost:9090
+  prometheus:
+    image: prom/prometheus:v3.17.0-busybox
+    profiles: [monitoring]
+    volumes:
+      - ./infra/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:13.3.3
+    profiles: [monitoring]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./infra/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      - prometheus
+
   # n8n : en réserve (docs/decisions/0007), à réactiver si le professeur le demande
   # n8n:
   #   image: n8nio/n8n:1.64.0
@@ -77,3 +107,5 @@ volumes:
   pgdata:
   mlflow:
   videos:
+  prometheus_data:
+  grafana_data:
