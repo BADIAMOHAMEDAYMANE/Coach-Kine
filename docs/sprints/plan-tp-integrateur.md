@@ -101,7 +101,7 @@ La dernière alerte rend visible le retour silencieux aux règles constaté le 2
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M1.35 | Job `model` et même contrôle après le déploiement (détail ci-dessous) ; `deploy` dépend du job | — | M1.39 |
+| [x] | M1.35 | Job `model` et même contrôle après le déploiement (détail ci-dessous) ; `deploy` dépend du job | — | M1.39 |
 
 - **Job `model`.** Pour chaque exercice, la version `@production` se charge depuis DagsHub : la version doit être
   renseignée, sinon le modèle n'a pas été chargé. Son `f1_macro` doit atteindre un plancher fixé avec M2 et M3 (le squat

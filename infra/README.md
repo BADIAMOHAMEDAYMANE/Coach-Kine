@@ -50,7 +50,7 @@ Les secrets ne circulent jamais par message ni dans le code.
 |---|---|---|
 | Vercel | `NEXT_PUBLIC_API_URL` = adresse HTTPS de la VM (`https://coach-kine.francecentral.cloudapp.azure.com`), `NEXT_PUBLIC_MOCK` (`0` en Production depuis M1.16, `1` en Preview) | Vercel → Settings → Environment Variables (voir « Vercel » ci-dessous) |
 | Machine virtuelle Azure | `POSTGRES_USER`, **`POSTGRES_PASSWORD`**, `POSTGRES_DB`, **`DATABASE_URL`** (vers le conteneur `postgres`), **`JWT_SECRET`**, `ALLOWED_ORIGINS` = adresse Vercel, `AI_MODE=local` (vrais modèles depuis M1.19), `AI_ANNOTATED_VIDEO=0` (vidéo annotée coupée jusqu'à M4.16, voir `.env.example`), `STORAGE_BACKEND=local`, `STORAGE_DIR=/storage`, `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** | Fichier `/opt/coach-kine/.env` sur la VM, lisible par l'administrateur seul, jamais versionné |
-| GitHub Actions | Déploiement : **aucun secret** (l'exécuteur de la VM lit `/opt/coach-kine/.env` ; ni SSH ni clé de déploiement, décision 0013). `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** (jeton DagsHub de la VM, saisis à M1.12, inutilisés pour l'instant) | Dépôt → Settings → Secrets and variables → Actions |
+| GitHub Actions | Déploiement : **aucun secret** (l'exécuteur de la VM lit `/opt/coach-kine/.env` ; ni SSH ni clé de déploiement, décision 0013). Variable (onglet *Variables*, pas *Secrets*) `MLFLOW_TRACKING_URI` = adresse DagsHub, lue par le job `model` (M1.35). `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** (jeton DagsHub de la VM, saisis à M1.12, inutilisés pour l'instant) | Dépôt → Settings → Secrets and variables → Actions |
 | PC de M2 / M3 | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, **`MLFLOW_TRACKING_PASSWORD`** (jeton DagsHub personnel) | Variables du terminal (voir « DagsHub » ci-dessous) : les scripts d'entraînement lisent l'environnement, pas le fichier `.env` |
 
 `SUPABASE_URL` et `SUPABASE_SERVICE_KEY` ne servent plus.
@@ -182,9 +182,9 @@ Tout se fait depuis le dossier du dépôt sur la VM, `/opt/coach-kine`, avec le 
 5. **Vérification** : `sudo infra/vm/check.sh`. « VM prête » = aucun `ÉCHEC` ; les `ATTENTION` (CORS, `DEMO_MODE`)
    sont réglées au premier déploiement (M1.16). À relancer après chaque déploiement et avant chaque démo.
    En `AI_MODE=local`, vérifier aussi que les modèles de production se chargent (sinon l'IA applique les règles, sans
-   erreur visible, et `model_version` vaut `null`) ; attendu : `['squat-classifier@1', 'arm-abduction-classifier@1']`
-   (numéros des versions en `production`) :
-   `docker compose -f infra/docker-compose.prod.yml --env-file .env exec backend python -c "from ai.core.analyze import production_model; from coach_contracts.conventions import Exercise; print([production_model(e)[1] for e in Exercise])"`.
+   erreur visible, et `model_version` vaut `null`) et atteignent leur plancher de `f1_macro` ; attendu : une ligne
+   `ok` par exercice. Le job `deploy` fait le même contrôle après chaque déploiement (M1.35) :
+   `docker compose -f infra/docker-compose.prod.yml --env-file .env exec -T backend python - < infra/ci/check_models.py`.
 
 ### Sauvegardes
 
@@ -223,9 +223,9 @@ connexion sortante : **aucun port à ouvrir** (décision [0013](../docs/decision
 
 | | |
 |---|---|
-| Quand | à chaque fusion sur `main`, après les étapes 1 à 3 de la CI (qualité, contrats, tests et build) ; ou bouton **Run workflow** (onglet Actions → CI → branche `main`) |
+| Quand | à chaque fusion sur `main`, après les étapes 1 à 3 de la CI (qualité, contrats, tests et build, modèles en production) ; ou bouton **Run workflow** (onglet Actions → CI → branche `main`) |
 | Où | job `deploy` de `.github/workflows/ci.yml`, étiquette `coach-kine-vm` : seul ce job tourne sur la VM, jamais une pull request |
-| Ce qu'il fait | copie le code dans `/opt/coach-kine` (le `.env` n'est ni copié ni effacé) ; `docker compose ... up -d --build --wait` ; `app.check_connections` et `https://<API_DOMAIN>/health` ; supprime l'image précédente |
+| Ce qu'il fait | copie le code dans `/opt/coach-kine` (le `.env` n'est ni copié ni effacé) ; `docker compose ... up -d --build --wait` ; `app.check_connections` et `https://<API_DOMAIN>/health` ; en `AI_MODE=local`, modèles chargés dans le conteneur (`infra/ci/check_models.py`, M1.35) ; supprime l'image précédente |
 | Qui | utilisateur `deploy` de la VM (sans `sudo`, groupe `docker`), propriétaire de `/opt/coach-kine` ; ni secret GitHub, ni clé de déploiement |
 | VM arrêtée | le job attend dans la file (24 h au plus) et part au démarrage de la VM ; au-delà, il échoue : le relancer avec **Run workflow** |
 | Règle | ne jamais viser `self-hosted` ou `coach-kine-vm` ailleurs que dans le job `deploy` : depuis une pull request, ce serait exécuter du code sur la VM |
@@ -356,6 +356,8 @@ infra/
 ├── frontend.Dockerfile       à venir : build Next.js standalone, pour la démo complète en local (Vercel construit lui-même)
 ├── docker-compose.prod.yml   VM Azure : caddy, backend, postgres ; volumes pgdata, videos, caddy_data, caddy_config (M1.8)
 ├── Caddyfile                 HTTPS automatique pour API_DOMAIN, corps de requête limité à 100 Mo (50 Mo contrôlés par le backend), renvoi vers backend:8000 (M1.8)
+├── ci/check_models.py        modèles @production : chargés comme dans l'API et f1_macro au-dessus du plancher ; job model de la CI et fin du job deploy (M1.35)
+├── tests/                    tests des scripts de infra/ (pytest infra/tests), lancés par le job model
 ├── loadtest/                 test de charge JMeter de l'API, en local uniquement : plan coach-kine.jmx et mode d'emploi (README.md)
 └── vm/                       préparation et exploitation de la VM (M1.11) :
     ├── setup.sh              réglages du système (sudo, sans effet si déjà faits) : Docker au démarrage, unattended-upgrades, minuteur de sauvegarde

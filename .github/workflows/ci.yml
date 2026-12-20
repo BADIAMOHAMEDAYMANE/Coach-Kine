@@ -16,7 +16,7 @@ concurrency:
 # Pipeline en étapes : chaque étape ne démarre que si la précédente a réussi, pour échouer tôt.
 #   1. Qualité          lint (Ruff) ; journal (PR seulement, en parallèle, ne bloque pas la suite)
 #   2. Contrats         contracts (les formats partagés par tous les blocs)
-#   3. Tests et build   frontend, backend, ai (en parallèle entre eux)
+#   3. Tests et build   frontend, backend, ai ; model : modèles en production chargés et assez bons (M1.35)
 #   4. Déploiement      deploy : seulement pour main, après l'étape 3, sur l'exécuteur de la VM (M1.14, décision 0013)
 jobs:
   # ---- Étape 1 : qualité
@@ -109,6 +109,31 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/contracts
 
+  # Modèles @production du registre DagsHub (M1.35, docs/sprints/plan-tp-integrateur.md) : chacun doit se charger comme
+  # dans l'API et atteindre son plancher de f1_macro, sinon pas de déploiement. Le registre se lit sans jeton :
+  # son adresse est une variable du dépôt (Settings > Secrets and variables > Actions > Variables), pas un secret.
+  model:
+    name: Modèles en production (MLflow)
+    needs: contracts
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/contracts:${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: infra/ai-requirements.lock
+      - run: "pip install --only-binary=:all: --require-hashes --no-deps -r infra/ai-requirements.lock"
+      - run: "pip install --only-binary=:all: pytest==9.2.0"
+      - name: Tests des scripts de la CI (infra/tests)
+        run: pytest infra/tests
+      - name: Charger et vérifier les modèles @production
+        run: python infra/ci/check_models.py
+        env:
+          MLFLOW_TRACKING_URI: ${{ vars.MLFLOW_TRACKING_URI }}
+
   # Étape 1, en parallèle de lint. Aucun job n'en dépend : sur un push vers main il est ignoré (skipped), et un job
   # qui en dépendrait serait ignoré lui aussi.
   journal:
@@ -136,7 +161,7 @@ jobs:
   # GitHub, aucun port à ouvrir. VM arrêtée : le job attend dans la file (24 h au plus) et part à son démarrage.
   deploy:
     name: Déploiement sur la VM
-    needs: [frontend, backend, ai]
+    needs: [frontend, backend, ai, model]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: [self-hosted, coach-kine-vm]
     timeout-minutes: 30
@@ -159,6 +184,17 @@ jobs:
           $COMPOSE exec -T backend python -m app.check_connections </dev/null
           domain="$(grep -E '^API_DOMAIN=' .env | tail -n 1 | cut -d= -f2-)"
           curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "https://${domain:?API_DOMAIN vide dans .env}/health"
+      # En AI_MODE=local, les modèles doivent se charger dans le conteneur de l'API, sinon l'IA appliquerait ses règles
+      # sans le signaler (M1.19). infra/ n'est pas dans l'image : le script passe par l'entrée standard (M1.35).
+      - name: Vérifier les modèles en production (AI_MODE=local)
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          mode="$(grep -E '^AI_MODE=' .env | tail -n 1 | cut -d= -f2- | tr -d "\"' ")"
+          if [ "$mode" = local ]; then
+            $COMPOSE exec -T backend python - < infra/ci/check_models.py
+          else
+            echo "AI_MODE=${mode:-vide} : contrôle des modèles sauté"
+          fi
       # L'image précédente du backend (2,8 Go) ne sert plus : sans ce nettoyage, le disque de 30 Go se remplit
       - name: Supprimer les anciennes images
         if: always()
