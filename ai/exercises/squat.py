@@ -67,10 +67,13 @@ PROFILE_VIEW_DEG = 60.0
 # Modèle squat-classifier (M2.11, branché en M2.13) : une classe par répétition, dans cet ordre
 CORRECT = "CORRECT"
 CLASSES = (CORRECT, *RULES)
-# Une erreur n'est annoncée que si sa probabilité dépasse ce seuil (et celle de CORRECT). 0 : classe la plus probable,
-# comme évalué en M2.11 ; un seuil plus haut donne moins de fausses alertes mais laisse passer plus d'erreurs. Valeur
-# à choisir au Sprint 3 sur la vidéo de calibration (notebook M2.11, section 7).
-CONFIDENCE_THRESHOLD = 0.0
+# Règle de décision (M2.15, avec M3 pour M3.14 : chaque exercice garde la sienne) : l'erreur la plus probable est
+# annoncée dès que la probabilité de CORRECT passe sous CONFIDENCE_THRESHOLD. Seuil choisi par
+# `python -m ai.training.squat.compare_rules` (essai MLflow « rule_comparison », tâche M2.15) : le plus d'erreurs
+# repérées avec au plus 15 % de fausses alertes sur REHAB26 (chaque personne jugée sans elle), vérifié sur la vidéo
+# de calibration p1. Recopié ici à la main : le module ne lit jamais MLflow.
+DECISION_RULE = "p_correct"
+CONFIDENCE_THRESHOLD = 0.10
 
 
 def _p(points: np.ndarray, name: str) -> np.ndarray:
@@ -268,14 +271,13 @@ def rule_errors(summary: dict[str, float], profile: bool = False) -> list[str]:
 
 
 def classify(probabilities: pd.DataFrame, threshold: float | None = None) -> pd.Series:
-    """Classe annoncée pour chaque répétition (une ligne de probabilités par répétition, colonnes CLASSES) : l'erreur
-    la plus probable si sa probabilité dépasse `threshold` et celle de CORRECT, sinon CORRECT (égalité : pas d'erreur
-    annoncée). threshold = 0 : classe la plus probable ; None : CONFIDENCE_THRESHOLD, lu au moment de l'appel."""
+    """Classe annoncée pour chaque répétition (une ligne de probabilités par répétition, colonnes CLASSES), règle
+    DECISION_RULE : l'erreur la plus probable si la probabilité de CORRECT est strictement sous `threshold`, sinon
+    CORRECT. Un seuil plus bas donne moins de fausses alertes mais laisse passer plus d'erreurs. None :
+    CONFIDENCE_THRESHOLD, lu au moment de l'appel."""
     threshold = CONFIDENCE_THRESHOLD if threshold is None else threshold
     errors = probabilities.drop(columns=CORRECT)
-    best, confidence = errors.idxmax(axis=1), errors.max(axis=1)
-    sure = (confidence > threshold) & (confidence > probabilities[CORRECT])
-    return best.where(sure, CORRECT)
+    return errors.idxmax(axis=1).where(probabilities[CORRECT] < threshold, CORRECT)
 
 
 def repetition_summaries(world: np.ndarray, image: np.ndarray,

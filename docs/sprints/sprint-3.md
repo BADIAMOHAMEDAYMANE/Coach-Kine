@@ -38,7 +38,7 @@ Livrable : **module du squat réglé sur la calibration**
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M2.15 | Seuil de confiance du squat (`CONFIDENCE_THRESHOLD`) réglé sur la calibration p1 | M3.14 | — |
+| [x] | M2.15 | Seuil de confiance du squat (`CONFIDENCE_THRESHOLD`) réglé sur la calibration p1 | M3.14 | — |
 | [ ] | M2.16 | Reprendre `LIFTED_HEELS` et le seuil « debout » sur la calibration p1 (décision 0012) | — | — |
 
 ## M3 — IA bras & analyse

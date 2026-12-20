@@ -4,7 +4,10 @@ Le champion est la version de squat-classifier qui porte l'alias production (cel
 publiée par train.py --publish devient le challenger (alias challenger) et ne prend la place du champion que si elle
 réussit les quatre contrôles :
 1. mesures sur REHAB26 (une personne de côté) : au moins +GATE_MIN_F1_GAIN de F1 macro, au plus
-   +GATE_MAX_FALSE_ALARM_RISE de fausses alertes ;
+   +GATE_MAX_FALSE_ALARM_RISE de fausses alertes. Le champion est rejugé avec la règle de décision et le seuil actuels
+   du module (ses probabilités « une personne de côté » sont dans son essai, probabilities.csv) : les deux modèles
+   sont comparés tels qu'ils serviraient aujourd'hui. Essai sans ce tableau (avant M2.15) : contrôles 1 et 2
+   impossibles ; republier une fois le modèle en production (train --publish --force) pour en faire la référence ;
 2. personnes : au plus MAX_PEOPLE_DOWN personne(s) où le F1 macro recule de plus de PERSON_DROP (un modèle meilleur en
    moyenne peut être nettement pire pour quelqu'un) ;
 3. calibration : sur la vidéo de calibration (squats corrects), pas plus de fausses alertes que le champion ; les
@@ -26,7 +29,7 @@ from io import StringIO
 
 import pandas as pd
 
-from ai.exercises.squat import CLASSES, CORRECT, MODEL_FEATURES, model_probabilities
+from ai.exercises.squat import CLASSES, CORRECT, MODEL_FEATURES, classify, model_probabilities
 from coach_contracts.conventions import Exercise
 from coach_contracts.mlflow_conventions import PRODUCTION_ALIAS, REGISTERED_MODEL, model_version_string
 
@@ -78,19 +81,26 @@ def check_people(challenger: pd.DataFrame, champion: pd.DataFrame | None) -> Che
                                    f"(au plus {MAX_PEOPLE_DOWN})")
 
 
-def calibration_false_alarms(model, videos_dir=None) -> tuple[int, int]:
-    """Répétitions signalées fausses par `model` sur les vidéos de calibration dont tous les squats sont corrects
-    (vérité terrain), et nombre de répétitions comptées : (fausses alertes, total). Comme analyze() : extraction de
-    pose, comptage et règle de décision du module (train.video_repetitions)."""
+def calibration_videos(videos_dir=None) -> list:
+    """Chemins des vidéos de calibration dont tous les squats sont corrects (vérité terrain). Jamais de vidéo de
+    test : elles ne servent qu'à l'évaluation finale."""
     from ai.core.real_videos import default_videos_dir, video_path
-    from ai.training.squat import train
     from ai.training.squat.real_videos import load_ground_truth
 
     truth = load_ground_truth()
     correct = truth[(truth["group"] == "calibration") & (truth["error"].fillna("") == "")]
+    return [video_path(videos_dir or default_videos_dir(), video) for video in correct["video"]]
+
+
+def calibration_false_alarms(model, videos_dir=None) -> tuple[int, int]:
+    """Répétitions signalées fausses par `model` sur les vidéos de calibration (calibration_videos), et nombre de
+    répétitions comptées : (fausses alertes, total). Comme analyze() : extraction de pose, comptage et règle de
+    décision du module (train.video_repetitions)."""
+    from ai.training.squat import train
+
     flagged = total = 0
-    for row in correct.to_dict("records"):
-        reps = train.video_repetitions(model, video_path(videos_dir or default_videos_dir(), row["video"]))
+    for path in calibration_videos(videos_dir):
+        reps = train.video_repetitions(model, path)
         flagged += int((reps["predicted"] != CORRECT).sum())
         total += len(reps)
     return flagged, total
@@ -149,34 +159,51 @@ def champion(client) -> tuple[str | None, str | None]:
     return version.version, version.run_id
 
 
-def per_person_table(client, run_id: str) -> pd.DataFrame | None:
-    """Tableau per_person.csv d'un essai d'entraînement (index = personne), None s'il n'existe pas."""
+def champion_judged(run_id: str, table: pd.DataFrame) -> tuple[dict | None, pd.DataFrame | None, str]:
+    """Mesures et tableau par personne du champion, rejugé avec la règle et le seuil actuels du module
+    (squat.classify) à partir des probabilités « une personne de côté » de son essai. `table` : la table de
+    l'entraînement en cours (dataset.feature_table). Rend (mesures, par personne, "") ou (None, None, raison)."""
     import mlflow
 
+    from ai.training.squat import train
+
     try:
-        text = mlflow.artifacts.load_text(f"runs:/{run_id}/per_person.csv")
-    except Exception:  # noqa: BLE001 (essai sans ce tableau)
-        return None
-    return pd.read_csv(StringIO(text), index_col=0)
+        text = mlflow.artifacts.load_text(f"runs:/{run_id}/probabilities.csv")
+    except Exception:  # noqa: BLE001 (essai d'avant M2.15, sans ce tableau)
+        return None, None, ("essai du champion sans probabilities.csv (avant M2.15) : republier une fois le modèle "
+                            "en production (train --publish --force) pour en faire la référence")
+    stored = pd.read_csv(StringIO(text), index_col=0)
+    keys = list(train.PROBABILITY_KEYS)
+    same = len(stored) == len(table) and stored[keys].astype(str).to_numpy().tolist() == \
+        table[keys].astype(str).to_numpy().tolist()
+    if not same:
+        return None, None, "répétitions du champion différentes de celles de cet entraînement (autre jeu de données ?)"
+    predicted = classify(stored[list(CLASSES)].set_axis(table.index))
+    return train.summary(table, predicted), train.per_person(table, predicted), ""
 
 
-def promote(logged, metrics: dict[str, float], people: pd.DataFrame, publishable: bool, force: bool = False,
-            calibration: Callable[..., tuple[int, int]] | None = None) -> tuple[bool, str, list[Check]]:
+def promote(logged, metrics: dict[str, float], people: pd.DataFrame, publishable: bool, table: pd.DataFrame,
+            force: bool = False, calibration: Callable[..., tuple[int, int]] | None = None
+            ) -> tuple[bool, str, list[Check]]:
     """La version publiée par train.log_run(publish=True) devient le challenger, passe les quatre contrôles et, si
-    elle les réussit (ou avec `force`, sauf la compatibilité), devient le champion. Rend la décision, sa raison et le
-    résultat de chaque contrôle, aussi notés sur la version."""
+    elle les réussit (ou avec `force`, sauf la compatibilité), devient le champion. `metrics` et `people` : mesures du
+    challenger avec la règle actuelle ; `table` : table de l'entraînement, pour rejuger le champion. Rend la
+    décision, sa raison et le résultat de chaque contrôle, aussi notés sur la version."""
     import mlflow
 
     client = mlflow.MlflowClient()
     version = str(logged.registered_model_version)
     client.set_registered_model_alias(NAME, CHALLENGER_ALIAS, version)
     champion_version, champion_run = champion(client)
-    champion_metrics = client.get_run(champion_run).data.metrics if champion_run else None
+    champion_metrics = champion_people = None
+    missing = ""
+    if champion_run:
+        champion_metrics, champion_people, missing = champion_judged(champion_run, table)
     champion_model = mlflow.sklearn.load_model(f"models:/{NAME}/{champion_version}") if champion_version else None
     challenger_model = mlflow.sklearn.load_model(f"runs:/{logged.run_id}/model") if publishable else None
     checks = [
-        check_metrics(metrics, champion_metrics),
-        check_people(people, per_person_table(client, champion_run) if champion_run else None),
+        Check("metrics", None, missing) if missing else check_metrics(metrics, champion_metrics),
+        Check("people", None, missing) if missing else check_people(people, champion_people),
         check_calibration(challenger_model, champion_model, calibration) if publishable
         else Check("calibration", None, "candidat non publiable"),
         check_compatibility(version, publishable,

@@ -28,7 +28,8 @@ def few_trees(monkeypatch):
 
 
 def fake_table(per_class: int = 6, seed: int = 0) -> pd.DataFrame:
-    """Une ligne par répétition : 55 variables de bruit, la variable de référence de l'erreur décalée de +4."""
+    """Une ligne par répétition : clés (séquence, caméra, personne), 55 variables de bruit, la variable de référence
+    de l'erreur décalée de +4."""
     rng = np.random.default_rng(seed)
     rows = []
     for person in PEOPLE:
@@ -37,7 +38,8 @@ def fake_table(per_class: int = 6, seed: int = 0) -> pd.DataFrame:
                 row = dict(zip(MODEL_FEATURES, rng.normal(size=len(MODEL_FEATURES)), strict=True))
                 if label != train.CORRECT:
                     row[KEY_VARIABLES[label]] += 4.0
-                rows.append({"person": person, "type": label, "errors": [] if label == train.CORRECT else [label],
+                rows.append({"seq": len(rows) // 3, "cam": len(rows) % 3, "person": person, "type": label,
+                             "errors": [] if label == train.CORRECT else [label],
                              "view_angle": rng.uniform(0, 90), **row})
     return pd.DataFrame(rows)
 
@@ -92,11 +94,11 @@ def test_probabilities_and_threshold_trade_false_alarms_for_missed_errors():
     result = train.cross_validate(table, grid=ONE)
     assert list(result.probabilities.columns) == list(train.CLASSES)
     assert np.allclose(result.probabilities.sum(axis=1), 1)
-    assert list(train.with_threshold(result.probabilities, 0.0)) == list(
-        result.probabilities.idxmax(axis=1))  # seuil nul : classe la plus probable
-    assert (train.with_threshold(result.probabilities, 1.0) == train.CORRECT).all()  # jamais assez sûr
-    flagged = [(train.with_threshold(result.probabilities, t) != train.CORRECT).sum() for t in (0.0, 0.5, 0.9)]
-    assert flagged == sorted(flagged, reverse=True)
+    assert (train.with_threshold(result.probabilities, 0.0) == train.CORRECT).all()  # P(correct) jamais sous 0
+    flagged = [(train.with_threshold(result.probabilities, t) != train.CORRECT).sum() for t in (0.1, 0.5, 0.9)]
+    assert flagged == sorted(flagged)  # seuil plus haut : plus d'erreurs annoncées (et plus de fausses alertes)
+    below = result.probabilities[train.CORRECT] < 0.5
+    assert (train.with_threshold(result.probabilities, 0.5) != train.CORRECT).eq(below).all()
 
 
 def test_tune_picks_the_best_point_of_the_grid():
