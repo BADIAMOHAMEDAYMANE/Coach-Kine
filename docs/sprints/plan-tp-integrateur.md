@@ -128,7 +128,7 @@ La dernière alerte rend visible le retour silencieux aux règles constaté le 2
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M1.39 | Expériences de la partie 11 sur une PR brouillon, jamais fusionnée (`exp/tp-partie-11`) : une modification par commit, avec le lien du run noté dans le tableau ci-dessous ; captures pour le rapport | M1.33 à M1.36, M1.38 | — |
+| [ ] | M1.39 | Expériences de la partie 11 sur une PR brouillon, jamais fusionnée (`exp/tp-partie-11`) : une modification par push, avec le lien du run noté dans le tableau ci-dessous ; captures pour le rapport | M1.33 à M1.36, M1.38 | — |
 
 | Modification | Chez nous | Résultat attendu |
 |---|---|---|
@@ -145,6 +145,10 @@ La dernière alerte rend visible le retour silencieux aux règles constaté le 2
 
 Le job `deploy` ne tourne jamais sur une pull request. Sur la PR d'essai, le blocage se lit donc dans les jobs en
 échec ; la fusion finale sur `main` montre la chaîne complète jusqu'à la mise en ligne.
+
+**Procédure pas à pas, fichiers de faute et tableau des résultats :**
+[experiences-tp-partie-11.md](experiences-tp-partie-11.md). Une faute par push, et non une par commit : la première
+faute arrêterait les jobs suivants.
 
 ## Ordre conseillé (Sprint 4, J25–J30)
 

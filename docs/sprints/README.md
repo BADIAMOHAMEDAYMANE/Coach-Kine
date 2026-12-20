@@ -14,6 +14,8 @@ de sprint y est notée.
 
 [plan-tp-integrateur.md](plan-tp-integrateur.md) compare le projet au TP intégrateur MLOps (CI/CD, performance,
 surveillance) et propose les tâches M1.31 à M1.39, M4.24 et M5.20, à reprendre dans `sprint-4.md` (M1.22).
+La procédure des expériences de la partie 11 (M1.39) est dans
+[experiences-tp-partie-11.md](experiences-tp-partie-11.md).
 
 ## Améliorations futures
 
