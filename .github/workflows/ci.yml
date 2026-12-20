@@ -19,7 +19,8 @@ concurrency:
 #   1. Qualité          lint (Ruff) ; journal (PR seulement, en parallèle, ne bloque pas la suite)
 #   2. Contrats         contracts (les formats partagés par tous les blocs)
 #   3. Tests et build   frontend, backend, ai ; model : modèles en production chargés et assez bons (M1.35) ;
-#                       performance : test de charge JMeter (M1.34)
+#                       performance : test de charge JMeter (M1.34) ;
+#                       sonarqube : analyse et Quality Gate, avec la couverture des tests (M1.38, décision 0009)
 #   4. Déploiement      deploy : seulement pour main, après l'étape 3, sur l'exécuteur de la VM (M1.14, décision 0013)
 jobs:
   # ---- Étape 1 : qualité
@@ -223,6 +224,39 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  # Analyse SonarQube Cloud par la CI (M1.38, décision 0009 révisée, sonar-project.properties) : elle lit la couverture
+  # des jobs frontend, backend et ai, puis attend la Quality Gate. Refusée, le job échoue et le déploiement n'a pas lieu,
+  # même sans protection de main (M1.30). Secret SONAR_TOKEN ; analyse automatique désactivée dans SonarQube Cloud.
+  # Sur main, la version analysée est le commit : avec la définition « Previous version » du nouveau code, la Quality
+  # Gate juge ce que la fusion apporte ; sur une PR, SonarQube Cloud juge les lignes de la PR.
+  sonarqube:
+    name: Qualité (SonarQube Cloud)
+    needs: [frontend, backend, ai]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # historique complet : nouveau code et auteur de chaque ligne
+      - name: Récupérer les rapports de couverture
+        uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+          path: coverage
+      # Vitest écrit des chemins relatifs à frontend/ ; SonarQube les lit depuis la racine du dépôt
+      - name: Chemins du rapport du frontend
+        run: |
+          if [ -f coverage/lcov.info ]; then sed -i -E 's#^SF:(src/)#SF:frontend/\1#' coverage/lcov.info; fi
+          ls -la coverage
+      # Action tierce fixée par son commit (pas par une étiquette, qui peut être déplacée) : v9.0.0
+      - name: Analyse SonarQube Cloud et Quality Gate
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: -Dsonar.projectVersion=${{ github.sha }}
+
   # Étape 1, en parallèle de lint. Aucun job n'en dépend : sur un push vers main il est ignoré (skipped), et un job
   # qui en dépendrait serait ignoré lui aussi.
   journal:
@@ -250,7 +284,7 @@ jobs:
   # GitHub, aucun port à ouvrir. VM arrêtée : le job attend dans la file (24 h au plus) et part à son démarrage.
   deploy:
     name: Déploiement sur la VM
-    needs: [frontend, backend, ai, model, performance]
+    needs: [frontend, backend, ai, model, performance, sonarqube]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: [self-hosted, coach-kine-vm]
     timeout-minutes: 30

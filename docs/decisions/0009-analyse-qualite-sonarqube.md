@@ -85,3 +85,38 @@ Tri des 15 alertes (tâches dans `docs/sprints/sprint-1.md`) :
   privés jusqu'à 50 000 lignes ; 19 942 utilisées sur 2 projets). Perdus au passage : groupes, modèles de permissions
   et jetons d'organisation personnalisés, inutilisés ici (analyse automatique, aucun `SONAR_TOKEN`). Cette pull request
   sert aussi à relancer l'analyse : le contrôle `SonarCloud Code Analysis` doit repasser au vert.
+
+## Révision — Analyse par la CI (2026-12-20, M1.38, proposée)
+
+**Contexte.** Le TP intégrateur du module (`docs/sprints/plan-tp-integrateur.md`) demande une Quality Gate qui bloque
+le déploiement, avec la couverture des tests. L'analyse automatique ne mesure pas la couverture. La protection de
+`main` reste impossible sur ce dépôt privé (M1.30).
+
+**Changement.**
+- L'analyse passe par le job `sonarqube` de `.github/workflows/ci.yml` (`SonarSource/sonarqube-scan-action`, fixée par
+  son commit, secret `SONAR_TOKEN`). C'est l'alternative écartée plus haut, reprise pour la couverture.
+- `sonar-project.properties` remplace `.sonarcloud.properties`. Mêmes réglages, avec en plus :
+  - les rapports de couverture des jobs `backend` et `ai` (`pytest-cov`, M1.37) et `frontend` (Vitest, M5.20) ;
+  - l'attente de la Quality Gate (`sonar.qualitygate.wait=true`).
+- Le job `deploy` dépend de `sonarqube` : une Quality Gate refusée empêche la mise en ligne, même sans protection de
+  `main`.
+- Quality Gate par défaut, « Sonar way », sur le nouveau code : au moins 80 % de couverture, au plus 3 % de
+  duplication, aucune nouvelle alerte, points sensibles revus. SonarQube ignore les conditions de couverture et de
+  duplication quand le nouveau code compte moins de 20 lignes.
+- Sur `main`, le job donne le commit comme version analysée (`sonar.projectVersion`). Avec la définition « Previous
+  version » du nouveau code, chaque analyse de `main` juge donc ce que la dernière fusion apporte.
+
+**Réglages à faire une fois dans SonarQube Cloud, avant de fusionner** (M1) :
+1. **Administration → Analysis Method** : désactiver l'analyse automatique. Les deux méthodes ne peuvent pas tourner
+   ensemble sur un même projet, et le job échouerait.
+2. **Administration → New Code** : choisir **Previous version**.
+3. **My Account → Security** : créer un jeton, puis le saisir dans GitHub, secret **`SONAR_TOKEN`** (Settings →
+   Secrets and variables → Actions → Secrets). L'offre Free garde les jetons personnels.
+
+**Conséquences.**
+- Chaque changement de plus de 20 lignes doit venir avec ses tests, ou la Quality Gate le refuse.
+- Le code qu'aucun test de la CI ne peut exécuter peut aller dans `sonar.coverage.exclusions`, avec la raison en
+  commentaire, comme le TP le fait pour son script d'entraînement. C'est le cas des carnets Jupyter, et des scripts
+  d'entraînement qui ont besoin de REHAB26.
+- La case SonarQube du modèle de PR reste valable : elle se lit désormais dans le job `sonarqube`.
+- Retour en arrière : réactiver l'analyse automatique, remettre `.sonarcloud.properties` et retirer le job.
