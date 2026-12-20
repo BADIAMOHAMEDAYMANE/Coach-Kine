@@ -67,15 +67,25 @@ def missing_frames(sequences: list[np.ndarray], reps: pd.DataFrame) -> pd.DataFr
     for seq, points in enumerate(sequences):
         meta = reps[reps["seq"] == seq].iloc[0]
         missing = np.isnan(points).all(axis=(1, 2))
-        rows.append({"seq": seq, "person": meta["person"], "cam": meta["cam"], "frames": len(points),
-                     "missing": int(missing.sum()), "missing_pct": round(100 * missing.mean(), 2)})
+        rows.append(
+            {
+                "seq": seq,
+                "person": meta["person"],
+                "cam": meta["cam"],
+                "frames": len(points),
+                "missing": int(missing.sum()),
+                "missing_pct": round(100 * missing.mean(), 2),
+            }
+        )
     return pd.DataFrame(rows)
 
 
 def knee_angle(points: np.ndarray) -> np.ndarray:
     """Angle moyen des deux genoux (hanche → genou → cheville), en degrés, image par image."""
-    sides = [joint_angle(points[:, INDEX[f"{s}_hip"]], points[:, INDEX[f"{s}_knee"]], points[:, INDEX[f"{s}_ankle"]])
-             for s in ("left", "right")]
+    sides = [
+        joint_angle(points[:, INDEX[f"{s}_hip"]], points[:, INDEX[f"{s}_knee"]], points[:, INDEX[f"{s}_ankle"]])
+        for s in ("left", "right")
+    ]
     with warnings.catch_warnings():  # image sans personne : moyenne de NaN → NaN, attendu
         warnings.simplefilter("ignore", RuntimeWarning)
         return np.nanmean(sides, axis=0)
@@ -97,10 +107,19 @@ def repetition_checks(sequences: list[np.ndarray], reps: pd.DataFrame) -> pd.Dat
             lowest = int(np.nanargmin(angles))
             edges = np.nanmedian(np.r_[angles[:5], angles[-5:]])
             dip = float(edges - np.nanmin(angles))
-            row = {"seq": seq, "person": rep.person, "cam": rep.cam, "view_angle": rep.view_angle,
-                   "view_kind": rep.view_kind, "label": rep.label, "type": rep.errors[0] if rep.errors else "CORRECT",
-                   "duration_s": (rep.end - rep.start + 1) / FPS, "knee_min": float(np.nanmin(angles)), "dip": dip,
-                   "clear_dip": bool(0 < lowest < len(angles) - 1 and dip >= MIN_DIP_DEG)}
+            row = {
+                "seq": seq,
+                "person": rep.person,
+                "cam": rep.cam,
+                "view_angle": rep.view_angle,
+                "view_kind": rep.view_kind,
+                "label": rep.label,
+                "type": rep.errors[0] if rep.errors else "CORRECT",
+                "duration_s": (rep.end - rep.start + 1) / FPS,
+                "knee_min": float(np.nanmin(angles)),
+                "dip": dip,
+                "clear_dip": bool(0 < lowest < len(angles) - 1 and dip >= MIN_DIP_DEG),
+            }
             for name, joints in SQUAT_JOINTS.items():
                 row[f"vis_{name}"] = float(np.nanmean(points[window][:, [INDEX[j] for j in joints], 3]))
             rows.append(row)
@@ -120,34 +139,48 @@ def annotation_shift(sequences: list[np.ndarray], reps: pd.DataFrame, max_shift:
         mask = np.zeros(len(knee))
         seq_reps = reps[reps["seq"] == seq]
         for rep in seq_reps.itertuples():
-            mask[rep.start:rep.end + 1] = 1
+            mask[rep.start : rep.end + 1] = 1
         shifts = np.arange(-max_shift, max_shift + 1)
         scores = [np.dot(np.roll(mask, s), flexion) for s in shifts]
         best = int(shifts[int(np.argmax(scores))])
-        rows.append({"seq": seq, "person": seq_reps["person"].iloc[0], "cam": seq_reps["cam"].iloc[0],
-                     "best_shift_frames": best, "best_shift_s": round(best / FPS, 2)})
+        rows.append(
+            {
+                "seq": seq,
+                "person": seq_reps["person"].iloc[0],
+                "cam": seq_reps["cam"].iloc[0],
+                "best_shift_frames": best,
+                "best_shift_s": round(best / FPS, 2),
+            }
+        )
     return pd.DataFrame(rows)
 
 
 def run(datasets_dir: str | Path) -> dict[str, pd.DataFrame]:
     """Charge le squat de REHAB26 et calcule tous les contrôles."""
     sequences, reps = load_rehab26("squat", datasets_dir)
-    return {"inventory": inventory(reps), "missing": missing_frames(sequences, reps),
-            "repetitions": repetition_checks(sequences, reps), "shift": annotation_shift(sequences, reps)}
+    return {
+        "inventory": inventory(reps),
+        "missing": missing_frames(sequences, reps),
+        "repetitions": repetition_checks(sequences, reps),
+        "shift": annotation_shift(sequences, reps),
+    }
 
 
 def summary(results: dict[str, pd.DataFrame]) -> str:
     """Résumé texte des contrôles (sortie du script)."""
     reps, missing, shift = results["repetitions"], results["missing"], results["shift"]
-    by_view = reps.groupby("view_kind").agg(clear_dip=("clear_dip", "mean"), vis_genoux=("vis_genoux", "median"),
-                                            vis_talons=("vis_talons", "median"))
+    by_view = reps.groupby("view_kind").agg(
+        clear_dip=("clear_dip", "mean"), vis_genoux=("vis_genoux", "median"), vis_talons=("vis_talons", "median")
+    )
     lines = [
         f"Répétitions : {len(reps) // reps['cam'].nunique()} (x {reps['cam'].nunique()} caméras = {len(reps)} lignes)",
         f"Images sans personne : {missing['missing'].sum()} ({missing['missing_pct'].max()} % au plus par séquence)",
         f"Décalage des annotations : {shift['best_shift_frames'].min()} à {shift['best_shift_frames'].max()} images",
         f"Creux du genou net : {reps['clear_dip'].mean():.1%} des répétitions",
-        "Par vue :", by_view.round(3).to_string(),
-        "Profondeur médiane du creux (°) :", reps.groupby("type")["dip"].median().round(1).to_string(),
+        "Par vue :",
+        by_view.round(3).to_string(),
+        "Profondeur médiane du creux (°) :",
+        reps.groupby("type")["dip"].median().round(1).to_string(),
         "Durée des répétitions (s) :",
         reps.groupby("label")["duration_s"].describe()[["min", "50%", "max"]].round(2).to_string(),
     ]

@@ -30,15 +30,18 @@ def load(name):
     return json.loads((EXAMPLES / name).read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("name, model", [
-    ("analysis_result_done.json", AnalysisResult),
-    ("analysis_result_done_arm_abduction.json", AnalysisResult),
-    ("analysis_result_failed.json", AnalysisResult),
-    ("video_detail.json", VideoDetail),
-    ("webhook_analysis_completed.json", AnalysisCompleted),
-    ("webhook_weekly_report.json", WeeklyUsageReport),
-    ("seed.json", SeedData),
-])
+@pytest.mark.parametrize(
+    "name, model",
+    [
+        ("analysis_result_done.json", AnalysisResult),
+        ("analysis_result_done_arm_abduction.json", AnalysisResult),
+        ("analysis_result_failed.json", AnalysisResult),
+        ("video_detail.json", VideoDetail),
+        ("webhook_analysis_completed.json", AnalysisCompleted),
+        ("webhook_weekly_report.json", WeeklyUsageReport),
+        ("seed.json", SeedData),
+    ],
+)
 def test_examples_match_schema(name, model):
     model.model_validate(load(name))
 

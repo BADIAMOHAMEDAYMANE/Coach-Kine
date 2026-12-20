@@ -153,8 +153,12 @@ def read_video_info(video_path: str) -> VideoInfo:
     duration_s = frame_count / fps
     if round(duration_s, 1) > MAX_VIDEO_SECONDS:
         shown = f"{duration_s:.1f}".replace(".", ",")
-        raise AnalysisFailed(FailureCode.VIDEO_TOO_LONG, f"Vidéo de {shown} s : {MAX_VIDEO_SECONDS} s au maximum.",
-                             fps=fps, duration_s=duration_s)
+        raise AnalysisFailed(
+            FailureCode.VIDEO_TOO_LONG,
+            f"Vidéo de {shown} s : {MAX_VIDEO_SECONDS} s au maximum.",
+            fps=fps,
+            duration_s=duration_s,
+        )
     return VideoInfo(fps=fps, frame_count=frame_count, duration_s=duration_s, width=width, height=height)
 
 
@@ -169,37 +173,59 @@ def check_person(world: np.ndarray, required_points: tuple[str, ...], fps: float
     detected = ~np.isnan(world).all(axis=(1, 2))
     missing = 1.0 - detected.mean() if len(world) else 1.0
     if missing > MAX_MISSING_RATIO:
-        raise AnalysisFailed(FailureCode.NO_PERSON_DETECTED,
-                             f"Aucune personne détectée sur {round(100 * missing)} % des images.",
-                             fps=fps, duration_s=duration_s)
+        raise AnalysisFailed(
+            FailureCode.NO_PERSON_DETECTED,
+            f"Aucune personne détectée sur {round(100 * missing)} % des images.",
+            fps=fps,
+            duration_s=duration_s,
+        )
 
     visibility = world[detected][:, [INDEX[name] for name in required_points], 3]  # (images, points utiles)
     visible = np.nan_to_num(visibility, nan=0.0) >= MIN_VISIBILITY
     usable = visible.all(axis=1).mean()
     if usable < MIN_VISIBLE_RATIO:
         worst = required_points[int(np.argmin(visible.mean(axis=0)))]
-        raise AnalysisFailed(FailureCode.LOW_VISIBILITY,
-                             f"Corps mal visible : les points utiles à l'exercice sont cachés sur "
-                             f"{round(100 * (1 - usable))} % des images (le plus caché : {worst}).",
-                             fps=fps, duration_s=duration_s)
+        raise AnalysisFailed(
+            FailureCode.LOW_VISIBILITY,
+            f"Corps mal visible : les points utiles à l'exercice sont cachés sur "
+            f"{round(100 * (1 - usable))} % des images (le plus caché : {worst}).",
+            fps=fps,
+            duration_s=duration_s,
+        )
 
 
 # Squelette factice (M3.5) : personne debout, face à la caméra, dans l'espace « world » de C8 (mètres, origine entre
 # les hanches, x vers la droite de l'image donc vers la gauche de la personne, y vers le bas, z négatif = plus près de
 # la caméra). Le bras droit est recalculé à chaque image (_FAKE_RIGHT_ARM).
 _FAKE_BODY = {
-    "nose": (0.0, -0.62, -0.10), "mouth_left": (0.025, -0.59, -0.09), "mouth_right": (-0.025, -0.59, -0.09),
-    "left_eye_inner": (0.015, -0.65, -0.09), "left_eye": (0.03, -0.65, -0.09), "left_eye_outer": (0.045, -0.65, -0.08),
-    "right_eye_inner": (-0.015, -0.65, -0.09), "right_eye": (-0.03, -0.65, -0.09),
-    "right_eye_outer": (-0.045, -0.65, -0.08), "left_ear": (0.075, -0.63, -0.02), "right_ear": (-0.075, -0.63, -0.02),
-    "left_shoulder": (0.18, -0.48, 0.0), "right_shoulder": (-0.18, -0.48, 0.0),
-    "left_elbow": (0.20, -0.20, 0.0), "left_wrist": (0.21, 0.05, 0.0),
-    "left_pinky": (0.215, 0.13, 0.0), "left_index": (0.205, 0.14, 0.0), "left_thumb": (0.19, 0.11, -0.02),
-    "left_hip": (0.10, 0.0, 0.0), "right_hip": (-0.10, 0.0, 0.0),
-    "left_knee": (0.10, 0.42, 0.0), "right_knee": (-0.10, 0.42, 0.0),
-    "left_ankle": (0.10, 0.82, 0.03), "right_ankle": (-0.10, 0.82, 0.03),
-    "left_heel": (0.10, 0.86, 0.07), "right_heel": (-0.10, 0.86, 0.07),
-    "left_foot_index": (0.11, 0.88, -0.08), "right_foot_index": (-0.11, 0.88, -0.08),
+    "nose": (0.0, -0.62, -0.10),
+    "mouth_left": (0.025, -0.59, -0.09),
+    "mouth_right": (-0.025, -0.59, -0.09),
+    "left_eye_inner": (0.015, -0.65, -0.09),
+    "left_eye": (0.03, -0.65, -0.09),
+    "left_eye_outer": (0.045, -0.65, -0.08),
+    "right_eye_inner": (-0.015, -0.65, -0.09),
+    "right_eye": (-0.03, -0.65, -0.09),
+    "right_eye_outer": (-0.045, -0.65, -0.08),
+    "left_ear": (0.075, -0.63, -0.02),
+    "right_ear": (-0.075, -0.63, -0.02),
+    "left_shoulder": (0.18, -0.48, 0.0),
+    "right_shoulder": (-0.18, -0.48, 0.0),
+    "left_elbow": (0.20, -0.20, 0.0),
+    "left_wrist": (0.21, 0.05, 0.0),
+    "left_pinky": (0.215, 0.13, 0.0),
+    "left_index": (0.205, 0.14, 0.0),
+    "left_thumb": (0.19, 0.11, -0.02),
+    "left_hip": (0.10, 0.0, 0.0),
+    "right_hip": (-0.10, 0.0, 0.0),
+    "left_knee": (0.10, 0.42, 0.0),
+    "right_knee": (-0.10, 0.42, 0.0),
+    "left_ankle": (0.10, 0.82, 0.03),
+    "right_ankle": (-0.10, 0.82, 0.03),
+    "left_heel": (0.10, 0.86, 0.07),
+    "right_heel": (-0.10, 0.86, 0.07),
+    "left_foot_index": (0.11, 0.88, -0.08),
+    "right_foot_index": (-0.11, 0.88, -0.08),
 }
 # Bras droit : distance à l'épaule le long du bras, décalage sur le côté (même plan), profondeur ; en mètres
 _FAKE_RIGHT_ARM = {
@@ -273,8 +299,14 @@ def production_model(exercise: Exercise) -> tuple[object | None, str | None]:
         return _load_production_model(uri, kind)
     except Exception:  # serveur absent ou trop lent, modèle non publié ou illisible : les règles prennent le relais
         _failures[(uri, kind)] = time.monotonic()
-        logger.warning("Modèle %s@%s indisponible : règles pour %s, nouvel essai dans %.0f s au plus tôt",
-                       REGISTERED_MODEL[kind], PRODUCTION_ALIAS, kind.value, RETRY_AFTER_S, exc_info=True)
+        logger.warning(
+            "Modèle %s@%s indisponible : règles pour %s, nouvel essai dans %.0f s au plus tôt",
+            REGISTERED_MODEL[kind],
+            PRODUCTION_ALIAS,
+            kind.value,
+            RETRY_AFTER_S,
+            exc_info=True,
+        )
         return None, None
 
 
@@ -294,8 +326,9 @@ def _load_production_model(uri: str, exercise: Exercise) -> tuple[object, str]:
     return model, model_version_string(exercise, version)
 
 
-def _repetitions(fn: ExerciseFn, world: np.ndarray, image: np.ndarray, fps: float, model,
-                 model_version: str | None) -> tuple[list[Repetition], str | None]:
+def _repetitions(
+    fn: ExerciseFn, world: np.ndarray, image: np.ndarray, fps: float, model, model_version: str | None
+) -> tuple[list[Repetition], str | None]:
     """Répétitions étiquetées par le modèle publié et sa version ; si le modèle échoue sur cette vidéo, ou s'il n'y en
     a pas, par les règles du module (version None)."""
     if model is not None:
@@ -340,27 +373,49 @@ def _annotated_video(video_path: str, image: np.ndarray, reps: list[Repetition],
     try:
         overlay.render(video_path, image, reps, str(out), exercise=exercise)
     except Exception:  # ffmpeg absent, disque plein… : la vidéo annotée est un plus, jamais une raison d'échouer
-        logger.warning("Vidéo annotée impossible pour %s : résultat sans vidéo annotée", Path(video_path).name,
-                       exc_info=True)
+        logger.warning(
+            "Vidéo annotée impossible pour %s : résultat sans vidéo annotée", Path(video_path).name, exc_info=True
+        )
         out.unlink(missing_ok=True)
         return None
     return out.name
 
 
-def _done_result(exercise: Exercise, fps: float, duration_s: float, reps: list[Repetition],
-                 model_version: str | None = None, annotated_video: str | None = None) -> AnalysisResult:
+def _done_result(
+    exercise: Exercise,
+    fps: float,
+    duration_s: float,
+    reps: list[Repetition],
+    model_version: str | None = None,
+    annotated_video: str | None = None,
+) -> AnalysisResult:
     """Résultat « done » du contrat C4, avec la version du modèle qui a étiqueté les répétitions (None : règles) et
     le nom de la vidéo annotée (None : pas de vidéo annotée)."""
     correct = sum(rep.label == RepLabel.CORRECT for rep in reps)
-    return AnalysisResult(exercise=exercise, status=Status.DONE, fps=fps, duration_s=duration_s,
-                          repetitions=len(reps), correct=correct, reps=reps, model_version=model_version,
-                          annotated_video=annotated_video)
+    return AnalysisResult(
+        exercise=exercise,
+        status=Status.DONE,
+        fps=fps,
+        duration_s=duration_s,
+        repetitions=len(reps),
+        correct=correct,
+        reps=reps,
+        model_version=model_version,
+        annotated_video=annotated_video,
+    )
 
 
 def _failed_result(exercise: Exercise, failed: AnalysisFailed) -> AnalysisResult:
     """Résultat « failed » du contrat C4 : ni modèle, ni répétition, ni vidéo annotée."""
-    return AnalysisResult(exercise=exercise, status=Status.FAILED, fps=failed.fps, duration_s=failed.duration_s,
-                          repetitions=0, correct=0, failure=failed.failure)
+    return AnalysisResult(
+        exercise=exercise,
+        status=Status.FAILED,
+        fps=failed.fps,
+        duration_s=failed.duration_s,
+        repetitions=0,
+        correct=0,
+        failure=failed.failure,
+    )
 
 
 def analyze(video_path: str, exercise: Exercise) -> AnalysisResult:
@@ -392,16 +447,25 @@ def analyze(video_path: str, exercise: Exercise) -> AnalysisResult:
         timer.lap("module")
         annotated = _annotated_video(video_path, image, reps, exercise)
         timer.lap("vidéo annotée")
-        logger.info("Analyse de %s (%s, %d images de %dx%d, %.1f s) : %s", Path(video_path).name, exercise.value,
-                    len(world), info.width, info.height, duration_s, timer)
+        logger.info(
+            "Analyse de %s (%s, %d images de %dx%d, %.1f s) : %s",
+            Path(video_path).name,
+            exercise.value,
+            len(world),
+            info.width,
+            info.height,
+            duration_s,
+            timer,
+        )
         return _done_result(exercise, fps, duration_s, reps, model_version, annotated)
     except AnalysisFailed as failed:
         return _failed_result(exercise, failed)
     except Exception as error:  # filet de sécurité : le backend ne reçoit jamais d'exception
         logger.exception("Analyse interrompue : %s (%s)", video_path, exercise.value)
         detail = f"Erreur interne pendant l'analyse ({type(error).__name__})."
-        failed = AnalysisFailed(FailureCode.INTERNAL_ERROR, detail, fps=fps if fps > 0 else float(FPS),
-                                duration_s=duration_s)
+        failed = AnalysisFailed(
+            FailureCode.INTERNAL_ERROR, detail, fps=fps if fps > 0 else float(FPS), duration_s=duration_s
+        )
         return _failed_result(exercise, failed)
 
 

@@ -26,22 +26,40 @@ from coach_contracts.conventions import Exercise, RepLabel
 from coach_contracts.keypoints import INDEX
 
 # Segments dessinés (noms C8) : tronc et bas du corps, ceux qui servent à juger un squat
-SKELETON = tuple((INDEX[a], INDEX[b]) for a, b in (
-    ("left_shoulder", "right_shoulder"), ("left_shoulder", "left_hip"), ("right_shoulder", "right_hip"),
-    ("left_hip", "right_hip"),
-    ("left_hip", "left_knee"), ("left_knee", "left_ankle"), ("left_ankle", "left_heel"),
-    ("left_heel", "left_foot_index"), ("left_ankle", "left_foot_index"),
-    ("right_hip", "right_knee"), ("right_knee", "right_ankle"), ("right_ankle", "right_heel"),
-    ("right_heel", "right_foot_index"), ("right_ankle", "right_foot_index"),
-))
+SKELETON = tuple(
+    (INDEX[a], INDEX[b])
+    for a, b in (
+        ("left_shoulder", "right_shoulder"),
+        ("left_shoulder", "left_hip"),
+        ("right_shoulder", "right_hip"),
+        ("left_hip", "right_hip"),
+        ("left_hip", "left_knee"),
+        ("left_knee", "left_ankle"),
+        ("left_ankle", "left_heel"),
+        ("left_heel", "left_foot_index"),
+        ("left_ankle", "left_foot_index"),
+        ("right_hip", "right_knee"),
+        ("right_knee", "right_ankle"),
+        ("right_ankle", "right_heel"),
+        ("right_heel", "right_foot_index"),
+        ("right_ankle", "right_foot_index"),
+    )
+)
 # Bras (M3.13) : tronc, bras et ligne des oreilles, ceux qui servent à juger une abduction du bras
-ARM_SKELETON = tuple((INDEX[a], INDEX[b]) for a, b in (
-    ("left_shoulder", "right_shoulder"), ("left_shoulder", "left_hip"), ("right_shoulder", "right_hip"),
-    ("left_hip", "right_hip"),
-    ("right_shoulder", "right_elbow"), ("right_elbow", "right_wrist"),
-    ("left_shoulder", "left_elbow"), ("left_elbow", "left_wrist"),
-    ("left_ear", "right_ear"),
-))
+ARM_SKELETON = tuple(
+    (INDEX[a], INDEX[b])
+    for a, b in (
+        ("left_shoulder", "right_shoulder"),
+        ("left_shoulder", "left_hip"),
+        ("right_shoulder", "right_hip"),
+        ("left_hip", "right_hip"),
+        ("right_shoulder", "right_elbow"),
+        ("right_elbow", "right_wrist"),
+        ("left_shoulder", "left_elbow"),
+        ("left_elbow", "left_wrist"),
+        ("left_ear", "right_ear"),
+    )
+)
 SKELETONS = {Exercise.SQUAT: SKELETON, Exercise.ARM_ABDUCTION: ARM_SKELETON}
 # Couleurs en RVB (les images sont converties de BGR à RVB avant le dessin)
 CORRECT_COLOR = (46, 204, 64)  # vert
@@ -101,15 +119,25 @@ def _banner(text: str, height: int):
     return banner
 
 
-def draw(frame, points: np.ndarray, color: tuple[int, int, int], thickness: int,
-         skeleton: tuple[tuple[int, int], ...] = SKELETON) -> None:
+def draw(
+    frame,
+    points: np.ndarray,
+    color: tuple[int, int, int],
+    thickness: int,
+    skeleton: tuple[tuple[int, int], ...] = SKELETON,
+) -> None:
     """Dessine les segments de `skeleton` (celui du squat par défaut) sur une image (Pillow, RVB) : points en pixels
     (33, 2), NaN = point absent. Un segment n'est tracé que si ses deux extrémités sont connues et dans l'image."""
     from PIL import ImageDraw
 
     width, height = frame.size
-    inside = np.isfinite(points).all(axis=1) & (points[:, 0] >= 0) & (points[:, 0] <= width - 1) \
-        & (points[:, 1] >= 0) & (points[:, 1] <= height - 1)
+    inside = (
+        np.isfinite(points).all(axis=1)
+        & (points[:, 0] >= 0)
+        & (points[:, 0] <= width - 1)
+        & (points[:, 1] >= 0)
+        & (points[:, 1] <= height - 1)
+    )
     pen = ImageDraw.Draw(frame)
     for a, b in skeleton:
         if inside[a] and inside[b]:
@@ -121,8 +149,13 @@ def draw(frame, points: np.ndarray, color: tuple[int, int, int], thickness: int,
             pen.ellipse([x - radius, y - radius, x + radius, y + radius], fill=color)
 
 
-def render(video_path: str, image_points: np.ndarray, reps: list[Repetition], out_path: str,
-           exercise: Exercise = Exercise.SQUAT) -> str:
+def render(
+    video_path: str,
+    image_points: np.ndarray,
+    reps: list[Repetition],
+    out_path: str,
+    exercise: Exercise = Exercise.SQUAT,
+) -> str:
     """Écrit la vidéo annotée dans out_path (MP4 H.264) et renvoie ce chemin. `exercise` choisit le squelette dessiné
     et les libellés du bandeau (squat par défaut).
 
@@ -149,9 +182,15 @@ def render(video_path: str, image_points: np.ndarray, reps: list[Repetition], ou
     banners: dict[str, Image.Image] = {}  # un bandeau par texte, dessiné une seule fois
 
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
-    writer = imageio_ffmpeg.write_frames(str(out_path), (width, height), fps=fps, codec="libx264",
-                                         pix_fmt_out="yuv420p", macro_block_size=1,
-                                         output_params=["-movflags", "+faststart", "-preset", "veryfast"])
+    writer = imageio_ffmpeg.write_frames(
+        str(out_path),
+        (width, height),
+        fps=fps,
+        codec="libx264",
+        pix_fmt_out="yuv420p",
+        macro_block_size=1,
+        output_params=["-movflags", "+faststart", "-preset", "veryfast"],
+    )
     writer.send(None)  # démarre ffmpeg
     index = 0
     try:

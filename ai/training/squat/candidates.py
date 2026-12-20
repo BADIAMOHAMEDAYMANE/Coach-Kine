@@ -32,8 +32,9 @@ def make_gradient_boosting(**params) -> HistGradientBoostingClassifier:
 
 def make_logistic_regression(C: float = 1.0):  # noqa: N803 (nom du paramètre de scikit-learn)
     """Régression logistique : valeurs manquantes remplacées par la moyenne, variables mises à la même échelle."""
-    return make_pipeline(SimpleImputer(), StandardScaler(),
-                         LogisticRegression(C=C, class_weight="balanced", max_iter=3000))
+    return make_pipeline(
+        SimpleImputer(), StandardScaler(), LogisticRegression(C=C, class_weight="balanced", max_iter=3000)
+    )
 
 
 class EncodedXGBoost(ClassifierMixin, BaseEstimator):
@@ -51,10 +52,17 @@ class EncodedXGBoost(ClassifierMixin, BaseEstimator):
         self.encoder_ = LabelEncoder().fit(labels)
         self.classes_ = self.encoder_.classes_
         self.feature_names_in_ = np.asarray(features.columns, dtype=object)
-        self.model_ = XGBClassifier(max_depth=self.max_depth, learning_rate=self.learning_rate,
-                                    n_estimators=self.n_estimators, tree_method="hist", random_state=SEED, n_jobs=-1)
-        self.model_.fit(features, self.encoder_.transform(labels),
-                        sample_weight=compute_sample_weight("balanced", labels))
+        self.model_ = XGBClassifier(
+            max_depth=self.max_depth,
+            learning_rate=self.learning_rate,
+            n_estimators=self.n_estimators,
+            tree_method="hist",
+            random_state=SEED,
+            n_jobs=-1,
+        )
+        self.model_.fit(
+            features, self.encoder_.transform(labels), sample_weight=compute_sample_weight("balanced", labels)
+        )
         return self
 
     def predict_proba(self, features: pd.DataFrame) -> np.ndarray:
@@ -80,15 +88,22 @@ def candidates() -> dict[str, Candidate]:
     """Les candidats, chacun avec une grille de 4 réglages. XGBoost seulement s'il est installé."""
     found = {
         "random_forest": Candidate("random_forest", "RandomForestClassifier", None, None, True),
-        "gradient_boosting": Candidate("gradient_boosting", "HistGradientBoostingClassifier", make_gradient_boosting,
-                                       {"learning_rate": (0.05, 0.1), "max_leaf_nodes": (15, 31)}, True),
-        "logistic_regression": Candidate("logistic_regression", "LogisticRegression", make_logistic_regression,
-                                         {"C": (0.03, 0.1, 0.3, 1.0)}, True),
+        "gradient_boosting": Candidate(
+            "gradient_boosting",
+            "HistGradientBoostingClassifier",
+            make_gradient_boosting,
+            {"learning_rate": (0.05, 0.1), "max_leaf_nodes": (15, 31)},
+            True,
+        ),
+        "logistic_regression": Candidate(
+            "logistic_regression", "LogisticRegression", make_logistic_regression, {"C": (0.03, 0.1, 0.3, 1.0)}, True
+        ),
     }
     try:
         import xgboost  # noqa: F401
     except ImportError:
         return found
-    found["xgboost"] = Candidate("xgboost", "XGBClassifier", EncodedXGBoost,
-                                 {"max_depth": (3, 6), "learning_rate": (0.05, 0.1)}, False)
+    found["xgboost"] = Candidate(
+        "xgboost", "XGBClassifier", EncodedXGBoost, {"max_depth": (3, 6), "learning_rate": (0.05, 0.1)}, False
+    )
     return found

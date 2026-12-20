@@ -28,13 +28,32 @@ logger = logging.getLogger(__name__)
 
 # Points utilisés par le squat (noms C8) : analyze() s'en sert pour décider LOW_VISIBILITY (C4)
 REQUIRED_POINTS = (
-    "left_shoulder", "right_shoulder", "left_hip", "right_hip", "left_knee", "right_knee",
-    "left_ankle", "right_ankle", "left_heel", "right_heel", "left_foot_index", "right_foot_index",
+    "left_shoulder",
+    "right_shoulder",
+    "left_hip",
+    "right_hip",
+    "left_knee",
+    "right_knee",
+    "left_ankle",
+    "right_ankle",
+    "left_heel",
+    "right_heel",
+    "left_foot_index",
+    "right_foot_index",
 )
 UP = np.array([0.0, -1.0, 0.0])  # y vers le bas dans l'espace « world »
 FEATURES = [
-    "knee_angle", "knee_angle_left", "knee_angle_right", "hip_angle", "hip_above_knee",
-    "knee_ankle_ratio", "knee_forward", "heel_lift", "trunk_side_tilt", "shoulder_tilt", "trunk_forward_lean",
+    "knee_angle",
+    "knee_angle_left",
+    "knee_angle_right",
+    "hip_angle",
+    "hip_above_knee",
+    "knee_ankle_ratio",
+    "knee_forward",
+    "heel_lift",
+    "trunk_side_tilt",
+    "shoulder_tilt",
+    "trunk_forward_lean",
 ]
 REP_STATS = ("bottom", "min", "max", "delta", "maxdev")
 # Variables d'entrée du modèle squat-classifier (M2.11), dans cet ordre : clés de repetition_features
@@ -138,23 +157,26 @@ def squat_features(world: np.ndarray, image: np.ndarray | None = None) -> pd.Dat
         hip_r = joint_angle(_p(pts, "right_shoulder"), _p(pts, "right_hip"), _p(pts, "right_knee"))
         knee_gap = np.sum((_p(pts, "left_knee") - _p(pts, "right_knee")) * lateral, axis=1)
         ankle_gap = np.sum((_p(pts, "left_ankle") - _p(pts, "right_ankle")) * lateral, axis=1)
-        knee_fwd = [np.sum((_p(pts, f"{s}_knee") - _p(pts, f"{s}_foot_index")) * forward, axis=1)
-                    for s in ("left", "right")]
+        knee_fwd = [
+            np.sum((_p(pts, f"{s}_knee") - _p(pts, f"{s}_foot_index")) * forward, axis=1) for s in ("left", "right")
+        ]
         shoulders = _p(pts, "left_shoulder") - _p(pts, "right_shoulder")
         heel = [(_p(pts, f"{s}_heel") - _p(pts, f"{s}_foot_index")) @ UP for s in ("left", "right")]
-        features = pd.DataFrame({
-            "knee_angle": np.nanmean([knee_l, knee_r], axis=0),
-            "knee_angle_left": knee_l,
-            "knee_angle_right": knee_r,
-            "hip_angle": np.nanmean([hip_l, hip_r], axis=0),
-            "hip_above_knee": (hips - knees) @ UP,
-            "knee_ankle_ratio": np.abs(knee_gap) / np.abs(ankle_gap),
-            "knee_forward": np.nanmax(knee_fwd, axis=0),
-            "heel_lift": np.nanmax(heel, axis=0),
-            "trunk_side_tilt": np.degrees(np.arctan2(np.sum(trunk * lateral, axis=1), trunk @ UP)),
-            "shoulder_tilt": np.degrees(np.arctan2(shoulders @ UP, np.sum(shoulders * lateral, axis=1))),
-            "trunk_forward_lean": np.degrees(np.arctan2(np.sum(trunk * forward, axis=1), trunk @ UP)),
-        })
+        features = pd.DataFrame(
+            {
+                "knee_angle": np.nanmean([knee_l, knee_r], axis=0),
+                "knee_angle_left": knee_l,
+                "knee_angle_right": knee_r,
+                "hip_angle": np.nanmean([hip_l, hip_r], axis=0),
+                "hip_above_knee": (hips - knees) @ UP,
+                "knee_ankle_ratio": np.abs(knee_gap) / np.abs(ankle_gap),
+                "knee_forward": np.nanmax(knee_fwd, axis=0),
+                "heel_lift": np.nanmax(heel, axis=0),
+                "trunk_side_tilt": np.degrees(np.arctan2(np.sum(trunk * lateral, axis=1), trunk @ UP)),
+                "shoulder_tilt": np.degrees(np.arctan2(shoulders @ UP, np.sum(shoulders * lateral, axis=1))),
+                "trunk_forward_lean": np.degrees(np.arctan2(np.sum(trunk * forward, axis=1), trunk @ UP)),
+            }
+        )
         if image is not None:
             features["hip_y_image"] = np.nanmean(image[:, [INDEX["left_hip"], INDEX["right_hip"]], 1], axis=1)
     return features
@@ -170,8 +192,9 @@ def estimated_view_angle(world: np.ndarray) -> float:
     return float(np.degrees(np.arctan2(side, depth)))
 
 
-def repetition_features(features: pd.DataFrame, start: int, end: int,
-                        baseline_at_end: bool = False) -> dict[str, float]:
+def repetition_features(
+    features: pd.DataFrame, start: int, end: int, baseline_at_end: bool = False
+) -> dict[str, float]:
     """Résumé d'une répétition (images start..end incluses), pour chaque variable de FEATURES :
     - bottom : valeur au point le plus bas du squat (angle du genou minimal) ; min, max ;
     - delta : bottom moins la valeur de départ (médiane des BASELINE_FRAMES premières images, personne debout) ;
@@ -180,7 +203,7 @@ def repetition_features(features: pd.DataFrame, start: int, end: int,
     indispensables pour KNEES_INSIDE et TORSO_TO_SIDE (notebook M2.7).
     `baseline_at_end` : posture de référence prise sur les dernières images, pour une répétition qui ne commence
     pas debout (vidéo lancée pendant la descente, M2.8)."""
-    window = features.iloc[start:end + 1]
+    window = features.iloc[start : end + 1]
     if window["knee_angle"].notna().any():
         bottom = window.loc[window["knee_angle"].idxmin()]
     else:
@@ -224,8 +247,9 @@ def depth_signal(features: pd.DataFrame) -> np.ndarray:
     return depth if depth is not None else np.full(len(features), np.nan)
 
 
-def count_repetitions(depth: np.ndarray, fps: float, high: float = DEPTH_HIGH,
-                      low: float = DEPTH_LOW) -> list[tuple[int, int]]:
+def count_repetitions(
+    depth: np.ndarray, fps: float, high: float = DEPTH_HIGH, low: float = DEPTH_LOW
+) -> list[tuple[int, int]]:
     """Machine à états à deux seuils sur la profondeur : (première image, dernière image) de chaque répétition.
 
     DEBOUT -> BAS quand la profondeur atteint `high`, BAS -> DEBOUT quand elle repasse sous `low` ; les bornes sont
@@ -249,8 +273,8 @@ def count_repetitions(depth: np.ndarray, fps: float, high: float = DEPTH_HIGH,
     for k, (a, b) in enumerate(cores):
         before = max(previous_end + 1, a - edge)
         after = min(cores[k + 1][0] - 1 if k + 1 < len(cores) else len(depth) - 1, b + edge)
-        a -= int(np.nanargmin(depth[before:a + 1][::-1]))  # minimum le plus proche du mouvement, en remontant
-        b += int(np.nanargmin(depth[b:after + 1]))
+        a -= int(np.nanargmin(depth[before : a + 1][::-1]))  # minimum le plus proche du mouvement, en remontant
+        b += int(np.nanargmin(depth[b : after + 1]))
         previous_end = b
         duration = (b - a + 1) / fps
         if duration < MIN_REP_S:
@@ -298,8 +322,9 @@ def model_threshold(model) -> float:
     return threshold
 
 
-def repetition_summaries(world: np.ndarray, image: np.ndarray,
-                         fps: float) -> tuple[list[tuple[int, int]], pd.DataFrame, bool]:
+def repetition_summaries(
+    world: np.ndarray, image: np.ndarray, fps: float
+) -> tuple[list[tuple[int, int]], pd.DataFrame, bool]:
     """Ce que le module sait d'une vidéo, avant toute étiquette : bornes de chaque répétition (images), résumé de
     chacune (une ligne, colonnes MODEL_FEATURES) et vue de profil ou non. Tableaux bruts de pose.extract(), nettoyés
     ici (toolkit.clean)."""
@@ -308,8 +333,10 @@ def repetition_summaries(world: np.ndarray, image: np.ndarray,
     depth = depth_signal(features)
     profile = estimated_view_angle(world) > PROFILE_VIEW_DEG
     bounds = count_repetitions(depth, fps)
-    rows = [repetition_features(features, start, end, baseline_at_end=bool(depth[start] > DEPTH_LOW))
-            for start, end in bounds]
+    rows = [
+        repetition_features(features, start, end, baseline_at_end=bool(depth[start] > DEPTH_LOW))
+        for start, end in bounds
+    ]
     return bounds, pd.DataFrame(rows, columns=list(MODEL_FEATURES)), profile
 
 
@@ -318,8 +345,9 @@ def model_probabilities(model, summaries: pd.DataFrame, profile: bool = False) -
     passées dans l'ordre que le modèle a appris (feature_names_in_). De profil, les erreurs latérales sont retirées
     (probabilité 0), comme pour les règles : elles ne se voient pas."""
     columns = list(getattr(model, "feature_names_in_", MODEL_FEATURES))
-    probabilities = pd.DataFrame(model.predict_proba(summaries[columns]), columns=list(model.classes_),
-                                 index=summaries.index)
+    probabilities = pd.DataFrame(
+        model.predict_proba(summaries[columns]), columns=list(model.classes_), index=summaries.index
+    )
     probabilities = probabilities.reindex(columns=list(CLASSES), fill_value=0.0)
     if profile:
         probabilities[list(LATERAL_CODES)] = 0.0
@@ -347,11 +375,17 @@ def analyze_squat(world: np.ndarray, image: np.ndarray, fps: float, model=None) 
         all_errors = [rule_errors(summary, profile=profile) for summary in summaries.to_dict("records")]
     reps = []
     for index, ((start, end), summary, errors) in enumerate(
-            zip(bounds, summaries.to_dict("records"), all_errors, strict=True), start=1):
+        zip(bounds, summaries.to_dict("records"), all_errors, strict=True), start=1
+    ):
         knee = summary["knee_angle_bottom"]
-        reps.append(Repetition(
-            index=index, start_s=round(start / fps, 1), end_s=round((end + 1) / fps, 1),
-            label=RepLabel.INCORRECT if errors else RepLabel.CORRECT, errors=errors,
-            key_angle_deg=round(float(np.clip(knee, 0, 180)), 1) if np.isfinite(knee) else None,
-        ))
+        reps.append(
+            Repetition(
+                index=index,
+                start_s=round(start / fps, 1),
+                end_s=round((end + 1) / fps, 1),
+                label=RepLabel.INCORRECT if errors else RepLabel.CORRECT,
+                errors=errors,
+                key_angle_deg=round(float(np.clip(knee, 0, 180)), 1) if np.isfinite(knee) else None,
+            )
+        )
     return reps

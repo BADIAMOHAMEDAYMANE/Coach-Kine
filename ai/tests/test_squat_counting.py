@@ -83,8 +83,10 @@ def test_knee_angle_is_used_when_image_points_are_missing():
 def test_rules_follow_the_catalog_and_skip_lateral_errors_in_profile():
     catalog = list(load_catalog(REPO / "data" / "catalogs" / "squat.csv"))
     assert list(RULES) == catalog
-    every_error = {column: (threshold + 1 if direction == ">" else threshold - 1)
-                   for column, direction, threshold in RULES.values()}
+    every_error = {
+        column: (threshold + 1 if direction == ">" else threshold - 1)
+        for column, direction, threshold in RULES.values()
+    }
     assert rule_errors(every_error) == catalog
     assert rule_errors(every_error, profile=True) == [c for c in catalog if c not in LATERAL_CODES]
     assert rule_errors({column: np.nan for column in every_error}) == []

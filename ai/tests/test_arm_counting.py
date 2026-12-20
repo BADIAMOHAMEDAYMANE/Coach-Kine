@@ -99,12 +99,22 @@ def test_view_angle_is_estimated_from_the_skeleton(view):
 
 
 def test_rules_follow_the_catalog_and_skip_side_errors_in_profile():
-    everything = {"arm_trunk_angle_peak": 90.0, "arm_forward_max": 60.0, "elbow_angle_min": 40.0,
-                  "ear_shoulder_gap_min": 0.1, "head_tilt_peak": 20.0}
+    everything = {
+        "arm_trunk_angle_peak": 90.0,
+        "arm_forward_max": 60.0,
+        "elbow_angle_min": 40.0,
+        "ear_shoulder_gap_min": 0.1,
+        "head_tilt_peak": 20.0,
+    }
     assert rule_errors(everything) == list(RULES)
     assert rule_errors(everything, profile=True) == [code for code in RULES if code not in SIDE_CODES]
-    good = {"arm_trunk_angle_peak": 155.0, "arm_forward_max": 10.0, "elbow_angle_min": 150.0,
-            "ear_shoulder_gap_min": 0.3, "head_tilt_peak": 1.0}
+    good = {
+        "arm_trunk_angle_peak": 155.0,
+        "arm_forward_max": 10.0,
+        "elbow_angle_min": 150.0,
+        "ear_shoulder_gap_min": 0.3,
+        "head_tilt_peak": 1.0,
+    }
     assert rule_errors(good) == [] and rule_errors({}) == []  # valeur manquante : aucune règle
     assert rule_errors(good, rules={"LOW_ABDUCTION": ("arm_trunk_angle_peak", "<", 160.0)}) == ["LOW_ABDUCTION"]
 
@@ -112,11 +122,13 @@ def test_rules_follow_the_catalog_and_skip_side_errors_in_profile():
 @pytest.fixture
 def fake_points(monkeypatch):
     """Squelette factice de M3.5 (bras droit levé de 10 à 160° toutes les 3 s) pour une vidéo de `seconds` secondes."""
+
     def make(seconds):
         frames = round(seconds * FPS)
         info = VideoInfo(fps=FPS, frame_count=frames, duration_s=frames / FPS)
         monkeypatch.setattr(analysis, "read_video_info", lambda path: info)
         return "video.mp4"
+
     return make
 
 

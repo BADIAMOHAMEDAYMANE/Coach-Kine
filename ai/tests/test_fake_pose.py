@@ -79,8 +79,9 @@ def test_fake_arm_goes_from_rest_to_almost_vertical(video):
     assert angle.max() == pytest.approx(160.0, abs=0.5)  # abduction complète (pic correct dans REHAB26 : 157°)
 
 
-@pytest.mark.parametrize(("value", "fake"), [(None, False), ("", False), ("mediapipe", False), ("fake", True),
-                                             (" FAKE ", True)])
+@pytest.mark.parametrize(
+    ("value", "fake"), [(None, False), ("", False), ("mediapipe", False), ("fake", True), (" FAKE ", True)]
+)
 def test_fake_pose_only_with_ai_pose_fake(monkeypatch, value, fake):
     if value is None:
         monkeypatch.delenv(POSE_ENV, raising=False)

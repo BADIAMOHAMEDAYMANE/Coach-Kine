@@ -46,10 +46,16 @@ def command_line(store, tmp_path, monkeypatch):
     table = fake_table()
     table["view_angle"] = table["view_angle"].round()  # angles entiers, comme les caméras de REHAB26 (VIEW_BINS)
     monkeypatch.setattr(train, "PARAM_GRID", ONE)
-    one_point = {name: candidates.Candidate(c.name, c.model_type, c.factory,
-                                            c.grid and {key: values[:1] for key, values in c.grid.items()},
-                                            c.publishable)
-                 for name, c in candidates.candidates().items()}
+    one_point = {
+        name: candidates.Candidate(
+            c.name,
+            c.model_type,
+            c.factory,
+            c.grid and {key: values[:1] for key, values in c.grid.items()},
+            c.publishable,
+        )
+        for name, c in candidates.candidates().items()
+    }
     monkeypatch.setattr(train, "candidates", lambda: one_point)
     monkeypatch.setattr(dataset, "feature_table", lambda datasets: table)
     monkeypatch.setattr(counting, "rules_leave_one_person_out", lambda t: t["errors"])
@@ -138,10 +144,14 @@ def test_both_rules_of_decision():
 
 
 def test_the_threshold_is_the_most_errors_found_under_the_cap():
-    measured = pd.DataFrame({"rule": ["p_correct"] * 4 + ["plus_probable"],
-                             "threshold": [0.05, 0.10, 0.15, 0.20, 0.0],
-                             "recall_incorrect": [0.49, 0.62, 0.69, 0.75, 0.99],
-                             "false_alarms": [0.06, 0.13, 0.187, 0.25, 0.01]})
+    measured = pd.DataFrame(
+        {
+            "rule": ["p_correct"] * 4 + ["plus_probable"],
+            "threshold": [0.05, 0.10, 0.15, 0.20, 0.0],
+            "recall_incorrect": [0.49, 0.62, 0.69, 0.75, 0.99],
+            "false_alarms": [0.06, 0.13, 0.187, 0.25, 0.01],
+        }
+    )
     assert compare_rules.choose(measured, 0.15)["threshold"] == 0.10  # 0,15 dépasse le plafond
     assert compare_rules.choose(measured, 0.20)["threshold"] == 0.15
     assert compare_rules.choose(measured, 0.13)["threshold"] == 0.10  # plafond atteint tout juste : admis
@@ -154,8 +164,7 @@ def test_calibration_counts_false_alarms_of_each_rule(monkeypatch):
     from ai.tests.test_squat_counting import squat_video
 
     world, image = squat_video([60, 150, 240])
-    monkeypatch.setattr(analysis, "pose_extractor", lambda: (lambda path: {"world": world, "image": image,
-                                                                            "fps": 30.0}))
+    monkeypatch.setattr(analysis, "pose_extractor", lambda: lambda path: {"world": world, "image": image, "fps": 30.0})
     model, _ = train.fit_final(fake_table(), grid=ONE)
     result = compare_rules.calibration(model, 0.0, ["p1.mp4"])  # seuil 0 : la règle p_correct n'annonce rien
     assert list(result["rule"]) == ["plus_probable", "p_correct"] and (result["squats"] == 3).all()
@@ -165,8 +174,9 @@ def test_calibration_counts_false_alarms_of_each_rule(monkeypatch):
 def test_rule_comparison_logs_both_curves_and_the_chosen_threshold(store):
     table = fake_table()
     probabilities = train.cross_validate(table, grid=ONE).probabilities
-    calibrated = pd.DataFrame([{"video": "p1.mp4", "rule": "p_correct", "threshold": 0.1, "squats": 5,
-                                "false_alarms": 0, "labels": ""}])
+    calibrated = pd.DataFrame(
+        [{"video": "p1.mp4", "rule": "p_correct", "threshold": 0.1, "squats": 5, "false_alarms": 0, "labels": ""}]
+    )
     run_id, measured, chosen = compare_rules.run(table, probabilities, cap=1.0, calibrated=calibrated)
     assert len(measured) == sum(len(t) for t in compare_rules.THRESHOLDS.values())
     run = store.get_run(run_id)
@@ -182,8 +192,9 @@ def test_rule_comparison_logs_both_curves_and_the_chosen_threshold(store):
     assert zero["f1_macro"] == train.summary(table, compare_rules.most_probable(probabilities, 0.0))["f1_macro"]
     assert run.data.tags["candidate"] == "random_forest" and run.info.run_name == "regles-de-decision"
     other = candidates.candidates()["logistic_regression"]  # le seuil d'un autre modèle, sous le même plafond
-    run_id, _, _ = compare_rules.run(table, probabilities, cap=1.0, calibration_note="impossible : vidéo absente",
-                                     candidate=other)
+    run_id, _, _ = compare_rules.run(
+        table, probabilities, cap=1.0, calibration_note="impossible : vidéo absente", candidate=other
+    )
     run = store.get_run(run_id)
     assert run.data.tags["calibration"] == "impossible : vidéo absente"
     assert run.data.tags["candidate"] == "logistic_regression" and run.info.run_name.endswith("logistic_regression")
@@ -192,8 +203,9 @@ def test_rule_comparison_logs_both_curves_and_the_chosen_threshold(store):
 def test_without_a_threshold_under_the_cap_the_run_is_still_logged(store):
     table = fake_table()
     probabilities = train.cross_validate(table, grid=ONE).probabilities
-    run_id, measured, chosen = compare_rules.run(table, probabilities, cap=-1.0,
-                                                 calibration_note="non faite : aucun seuil sous le plafond")
+    run_id, measured, chosen = compare_rules.run(
+        table, probabilities, cap=-1.0, calibration_note="non faite : aucun seuil sous le plafond"
+    )
     assert chosen is None and not measured.empty
     run = store.get_run(run_id)
     assert run.data.tags["chosen_threshold"] == "aucun"
@@ -235,8 +247,12 @@ def test_the_arm_gate_finds_what_it_imports_and_reads_the_per_person_table(store
         per_person_table,
     )
 
-    assert (Check, check_metrics, check_people, per_person_table) == \
-        (gate.Check, gate.check_metrics, gate.check_people, gate.per_person_table)
+    assert (Check, check_metrics, check_people, per_person_table) == (
+        gate.Check,
+        gate.check_metrics,
+        gate.check_people,
+        gate.per_person_table,
+    )
     assert (CHALLENGER_ALIAS, PREVIOUS_ALIAS, MAX_MODEL_MB) == ("challenger", "previous", 100)
     assert (GATE_MAX_FALSE_ALARM_RISE, TOLERANCE) == (gate.GATE_MAX_FALSE_ALARM_RISE, gate.TOLERANCE)
     people = pd.DataFrame({"f1_macro": [0.5, 0.4]}, index=["p1", "p2"])

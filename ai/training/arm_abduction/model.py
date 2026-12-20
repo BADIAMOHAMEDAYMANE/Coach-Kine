@@ -110,14 +110,22 @@ def make_model(params: dict | None = None, n_trees: int | None = None, candidate
     telles quelles. Gradient boosting (M3.15) : GB_SETTINGS complétés par `params` (`n_trees` sans effet), classes
     équilibrées, sans arrêt anticipé. Les deux gèrent les valeurs manquantes. ValueError pour un autre candidat."""
     if candidate == "gradient_boosting":
-        return HistGradientBoostingClassifier(class_weight="balanced", early_stopping=False, random_state=0,
-                                              **(GB_SETTINGS | (params or {})))
+        return HistGradientBoostingClassifier(
+            class_weight="balanced", early_stopping=False, random_state=0, **(GB_SETTINGS | (params or {}))
+        )
     if candidate != DEFAULT_CANDIDATE:
         raise ValueError(f"candidat inconnu : {candidate!r} (attendu : {', '.join(CANDIDATES)})")
     settings = DEFAULT_PARAMS | (params or {})
     leaf, share = settings.pop("min_samples_leaf"), settings.pop("max_features")
-    return RandomForestClassifier(n_estimators=n_trees or N_TREES, min_samples_leaf=leaf, max_features=share,
-                                  class_weight="balanced_subsample", random_state=0, n_jobs=-1, **settings)
+    return RandomForestClassifier(
+        n_estimators=n_trees or N_TREES,
+        min_samples_leaf=leaf,
+        max_features=share,
+        class_weight="balanced_subsample",
+        random_state=0,
+        n_jobs=-1,
+        **settings,
+    )
 
 
 def as_errors(types: pd.Series) -> pd.Series:
@@ -125,14 +133,20 @@ def as_errors(types: pd.Series) -> pd.Series:
     return types.map(lambda kind: [] if kind == CORRECT else [kind])
 
 
-def _fit_predict(train: pd.DataFrame, test: pd.DataFrame, params: dict, n_trees: int | None = None,
-                 candidate: str = DEFAULT_CANDIDATE) -> np.ndarray:
+def _fit_predict(
+    train: pd.DataFrame,
+    test: pd.DataFrame,
+    params: dict,
+    n_trees: int | None = None,
+    candidate: str = DEFAULT_CANDIDATE,
+) -> np.ndarray:
     model = make_model(params, n_trees, candidate)
     return model.fit(train[MODEL_FEATURES], train["type"]).predict(test[MODEL_FEATURES])
 
 
-def person_out_types(table: pd.DataFrame, params: dict, n_trees: int | None = None,
-                     candidate: str = DEFAULT_CANDIDATE) -> pd.Series:
+def person_out_types(
+    table: pd.DataFrame, params: dict, n_trees: int | None = None, candidate: str = DEFAULT_CANDIDATE
+) -> pd.Series:
     """Type prédit pour chaque répétition de `table` par un modèle entraîné sans la personne de cette répétition."""
     predicted = pd.Series(pd.NA, index=table.index, dtype=object)
     for train, test in participant_split(table["person"].to_numpy()):
@@ -145,19 +159,22 @@ def default_grid(candidate: str = DEFAULT_CANDIDATE) -> tuple[dict, ...]:
     return GB_GRID if candidate == "gradient_boosting" else PARAM_GRID
 
 
-def choose_params(table: pd.DataFrame, grid: tuple[dict, ...] | None = None,
-                  candidate: str = DEFAULT_CANDIDATE) -> dict:
+def choose_params(
+    table: pd.DataFrame, grid: tuple[dict, ...] | None = None, candidate: str = DEFAULT_CANDIDATE
+) -> dict:
     """Réglages de `grid` (default_grid par défaut) au meilleur F1 moyen des erreurs, chaque personne de `table` jugée
     par un modèle entraîné sans elle (forêts de SELECTION_TREES arbres) ; à égalité, le premier de la grille."""
     grid = grid or default_grid(candidate)
-    scores = [rules_summary(table["errors"], as_errors(person_out_types(table, params, SELECTION_TREES,
-                                                                        candidate)))["f1_macro"]
-              for params in grid]
+    scores = [
+        rules_summary(table["errors"], as_errors(person_out_types(table, params, SELECTION_TREES, candidate)))[
+            "f1_macro"
+        ]
+        for params in grid
+    ]
     return dict(grid[int(np.argmax(scores))])
 
 
-def cross_validated_types(table: pd.DataFrame,
-                          grid: tuple[dict, ...] | None = None) -> tuple[pd.Series, pd.DataFrame]:
+def cross_validated_types(table: pd.DataFrame, grid: tuple[dict, ...] | None = None) -> tuple[pd.Series, pd.DataFrame]:
     """Validation croisée imbriquée par participant. Pour chaque personne : réglages choisis sur les autres
     (choose_params), modèle entraîné sur les autres, puis jugé sur elle. Rend le type prédit pour chaque répétition
     et les réglages retenus pour chaque personne jugée."""
@@ -191,8 +208,9 @@ def rules_baseline(table: pd.DataFrame) -> dict[str, float]:
     return _scores(table, rules_leave_one_person_out(table))
 
 
-def fit_final(table: pd.DataFrame, grid: tuple[dict, ...] | None = None,
-              candidate: str = DEFAULT_CANDIDATE) -> tuple[object, dict]:
+def fit_final(
+    table: pd.DataFrame, grid: tuple[dict, ...] | None = None, candidate: str = DEFAULT_CANDIDATE
+) -> tuple[object, dict]:
     """Modèle livré : réglages choisis par participant sur toutes les personnes, puis entraînement sur toutes. Son
     seuil de confiance est rangé avec lui (THRESHOLD_ATTRIBUTE, fiche 0015) : choose_threshold sur toutes les
     personnes pour le gradient boosting, CONFIDENCE_THRESHOLD pour le Random Forest."""
@@ -245,8 +263,9 @@ def choose_threshold(table: pd.DataFrame, params: dict, thresholds: tuple[float,
     return float(min(tried, key=lambda item: (item[1]["false_alarms"], item[0]))[0])
 
 
-def candidate_evaluation(table: pd.DataFrame, candidate: str = DEFAULT_CANDIDATE,
-                         grid: tuple[dict, ...] | None = None) -> tuple[pd.Series, pd.DataFrame, pd.DataFrame]:
+def candidate_evaluation(
+    table: pd.DataFrame, candidate: str = DEFAULT_CANDIDATE, grid: tuple[dict, ...] | None = None
+) -> tuple[pd.Series, pd.DataFrame, pd.DataFrame]:
     """Un candidat jugé comme le module décide (M3.15), par validation croisée imbriquée par participant. Pour chaque
     personne : réglages choisis sur les autres (choose_params), seuil aussi pour le gradient boosting
     (choose_threshold ; Random Forest : CONFIDENCE_THRESHOLD), modèle entraîné sur les autres, puis probabilités de
@@ -259,8 +278,7 @@ def candidate_evaluation(table: pd.DataFrame, candidate: str = DEFAULT_CANDIDATE
     for train, test in participant_split(table["person"].to_numpy()):
         train_table, judged = table.iloc[train], table.iloc[test]
         params = choose_params(train_table, grid, candidate) if len(grid) > 1 else dict(grid[0])
-        threshold = (choose_threshold(train_table, params) if candidate == "gradient_boosting"
-                     else CONFIDENCE_THRESHOLD)
+        threshold = choose_threshold(train_table, params) if candidate == "gradient_boosting" else CONFIDENCE_THRESHOLD
         model = make_model(params, candidate=candidate).fit(train_table[MODEL_FEATURES], train_table["type"])
         probabilities.loc[judged.index] = masked_probabilities(model, judged)
         predicted.loc[judged.index] = classify(probabilities.loc[judged.index], threshold)
@@ -271,8 +289,10 @@ def candidate_evaluation(table: pd.DataFrame, candidate: str = DEFAULT_CANDIDATE
 def per_person_scores(table: pd.DataFrame, predicted: pd.Series) -> pd.DataFrame:
     """Mesures de chaque personne (index = personne) : F1 moyen des erreurs, erreurs repérées, fausses alertes.
     C'est le tableau per_person.csv d'un essai, que lit le contrôle « personnes » de la porte."""
-    rows = {person: rules_summary(group["errors"], as_errors(predicted[group.index]))
-            for person, group in table.groupby("person")}
+    rows = {
+        person: rules_summary(group["errors"], as_errors(predicted[group.index]))
+        for person, group in table.groupby("person")
+    }
     return pd.DataFrame(rows).T[["f1_macro", "recall_incorrect", "false_alarms"]].rename_axis("person")
 
 
@@ -289,15 +309,15 @@ def person_out_probabilities(table: pd.DataFrame, chosen: pd.DataFrame) -> pd.Da
         judged = table.iloc[test]
         if record["person"] != ", ".join(sorted(judged["person"].unique())):
             raise ValueError(f"réglages de {record['person']} donnés pour un autre découpage")
-        params = {key: value for key, value in record.items()
-                  if key not in ("person", "threshold") and pd.notna(value)}
+        params = {key: value for key, value in record.items() if key not in ("person", "threshold") and pd.notna(value)}
         model = make_model(params).fit(table.iloc[train][MODEL_FEATURES], table.iloc[train]["type"])
         probabilities.loc[judged.index] = masked_probabilities(model, judged)
     return probabilities
 
 
-def threshold_tradeoff(table: pd.DataFrame, probabilities: pd.DataFrame,
-                       thresholds: tuple[float, ...] | None = None) -> pd.DataFrame:
+def threshold_tradeoff(
+    table: pd.DataFrame, probabilities: pd.DataFrame, thresholds: tuple[float, ...] | None = None
+) -> pd.DataFrame:
     """Effet du seuil de confiance du module (classify) : une ligne par seuil (THRESHOLDS par défaut) et les mesures
     TRADEOFF_MEASURES (F1 moyen des erreurs, aussi avec le cadrage conseillé ; répétitions incorrectes repérées ;
     répétitions correctes signalées à tort ; F1 de LOW_ABDUCTION), pour les probabilités de chaque répétition de
@@ -332,13 +352,26 @@ def environment() -> dict[str, str]:
     l'identique."""
     import sklearn
 
-    return {"python_version": platform.python_version(), "numpy_version": np.__version__,
-            "pandas_version": pd.__version__, "sklearn_version": sklearn.__version__}
+    return {
+        "python_version": platform.python_version(),
+        "numpy_version": np.__version__,
+        "pandas_version": pd.__version__,
+        "sklearn_version": sklearn.__version__,
+    }
 
 
-def log_run(scores: dict[str, float], rep_count_mae: float, model, params: dict, chosen: pd.DataFrame, rows: int,
-            publish: bool = False, tracking_uri: str | None = None, candidate: str = DEFAULT_CANDIDATE,
-            people: pd.DataFrame | None = None):
+def log_run(
+    scores: dict[str, float],
+    rep_count_mae: float,
+    model,
+    params: dict,
+    chosen: pd.DataFrame,
+    rows: int,
+    publish: bool = False,
+    tracking_uri: str | None = None,
+    candidate: str = DEFAULT_CANDIDATE,
+    people: pd.DataFrame | None = None,
+):
     """Enregistre un essai du candidat `candidate` dans l'expérience arm-abduction-classifier du serveur MLflow
     `tracking_uri` (par défaut MLFLOW_TRACKING_URI, sinon la base locale mlruns/ du squat) : métriques et tags C8,
     versions des bibliothèques, réglages retenus pour chaque personne et mesures de chaque personne (`people`, CSV
@@ -356,29 +389,54 @@ def log_run(scores: dict[str, float], rep_count_mae: float, model, params: dict,
         mlflow.create_experiment(name, artifact_location=artifacts.as_uri())
     mlflow.set_experiment(name)
     registered = REGISTERED_MODEL[Exercise.ARM_ABDUCTION] if publish else None
-    fixed = ({"n_estimators": N_TREES, "class_weight": "balanced_subsample"} if candidate == DEFAULT_CANDIDATE
-             else {**GB_SETTINGS, "class_weight": "balanced"})
+    fixed = (
+        {"n_estimators": N_TREES, "class_weight": "balanced_subsample"}
+        if candidate == DEFAULT_CANDIDATE
+        else {**GB_SETTINGS, "class_weight": "balanced"}
+    )
     threshold = model_threshold(model)
     with mlflow.start_run(run_name=candidate.replace("_", "-")):
-        mlflow.set_tags({"owner": OWNER, "dataset": DATASET, "split": SPLIT_TAG_VALUE, "task": "M3.15",
-                         "run_kind": "training", "candidate": candidate, "model_type": type(model).__name__,
-                         **environment()})
-        mlflow.log_params({**params, **fixed, "confidence_threshold": CONFIDENCE_THRESHOLD if threshold is None
-                           else threshold, "features": len(MODEL_FEATURES), "rows": rows})
+        mlflow.set_tags(
+            {
+                "owner": OWNER,
+                "dataset": DATASET,
+                "split": SPLIT_TAG_VALUE,
+                "task": "M3.15",
+                "run_kind": "training",
+                "candidate": candidate,
+                "model_type": type(model).__name__,
+                **environment(),
+            }
+        )
+        mlflow.log_params(
+            {
+                **params,
+                **fixed,
+                "confidence_threshold": CONFIDENCE_THRESHOLD if threshold is None else threshold,
+                "features": len(MODEL_FEATURES),
+                "rows": rows,
+            }
+        )
         mlflow.log_metrics({**mlflow_metrics(scores, rep_count_mae), "model_size_mb": model_size_mb(model)})
         mlflow.log_text(chosen.to_csv(index=False), "reglages_par_personne.csv")
         if people is not None:
             mlflow.log_text(people.to_csv(), "per_person.csv")
         example = pd.DataFrame([np.zeros(len(MODEL_FEATURES))], columns=MODEL_FEATURES)
-        logged = mlflow.sklearn.log_model(model, name="model", input_example=example,
-                                          skops_trusted_types=trusted_types(model), registered_model_name=registered)
+        logged = mlflow.sklearn.log_model(
+            model,
+            name="model",
+            input_example=example,
+            skops_trusted_types=trusted_types(model),
+            registered_model_name=registered,
+        )
     if publish:
         mlflow.MlflowClient().set_registered_model_alias(registered, CHALLENGER_ALIAS, logged.registered_model_version)
     return logged
 
 
-def calibration_check(model: RandomForestClassifier, videos_dir: str | Path | None = None,
-                      ground_truth: str | Path | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+def calibration_check(
+    model: RandomForestClassifier, videos_dir: str | Path | None = None, ground_truth: str | Path | None = None
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Le modèle sur les vidéos de calibration de M3.9 (la seule personne dont on peut regarder les résultats), passé
     au module du bras comme le fait analyze(). Rend deux tableaux. Par vidéo : répétitions comptées et types
     annoncés, à côté de la vérité terrain. Par répétition, de quoi régler les seuils (Sprint 3) : angle maximal
@@ -398,8 +456,14 @@ def calibration_check(model: RandomForestClassifier, videos_dir: str | Path | No
         fps = float(points.get("fps") or analysis.read_video_info(path).fps)
         reps = analyze_arm_abduction(points["world"], points["image"], fps, model=model)
         expected, types = row["error"] or CORRECT, [rep.errors[0] if rep.errors else CORRECT for rep in reps]
-        videos.append({"vidéo": row["video"], "attendu": f"{row['repetitions']} × {expected}", "comptées": len(types),
-                       "prédit": ", ".join(f"{kind} ×{n}" for kind, n in Counter(types).most_common()) or "—"})
+        videos.append(
+            {
+                "vidéo": row["video"],
+                "attendu": f"{row['repetitions']} × {expected}",
+                "comptées": len(types),
+                "prédit": ", ".join(f"{kind} ×{n}" for kind, n in Counter(types).most_common()) or "—",
+            }
+        )
         if not reps:
             continue
         _, inputs, view = repetition_summaries(points["world"], points["image"], fps)
@@ -407,10 +471,19 @@ def calibration_check(model: RandomForestClassifier, videos_dir: str | Path | No
         chances = model_probabilities(model, inputs, profile).to_dict("records")
         for rep, kind, summary, chance in zip(reps, types, inputs.to_dict("records"), chances, strict=True):
             peak = summary["arm_trunk_angle_peak"]
-            repetitions.append({"vidéo": Path(row["video"]).name, "rép.": rep.index, "attendu": expected,
-                                "angle max (°)": peak, "marge LOW_ABDUCTION (°)": low_limit - peak,
-                                "P(CORRECT)": chance[CORRECT], "P(attendu)": chance[expected], "modèle": kind,
-                                "règles": ", ".join(rule_errors(summary, profile=profile)) or CORRECT})
+            repetitions.append(
+                {
+                    "vidéo": Path(row["video"]).name,
+                    "rép.": rep.index,
+                    "attendu": expected,
+                    "angle max (°)": peak,
+                    "marge LOW_ABDUCTION (°)": low_limit - peak,
+                    "P(CORRECT)": chance[CORRECT],
+                    "P(attendu)": chance[expected],
+                    "modèle": kind,
+                    "règles": ", ".join(rule_errors(summary, profile=profile)) or CORRECT,
+                }
+            )
     return pd.DataFrame(videos), pd.DataFrame(repetitions)
 
 
@@ -426,10 +499,15 @@ def highest_threshold(repetitions: pd.DataFrame) -> float:
 
 def comparison(scores: dict[str, float], rules: dict[str, float], label: str = "Random Forest") -> pd.DataFrame:
     """Tableau règles (M3.8) / modèle (colonne `label`), mêmes mesures."""
-    names = ["f1_macro", "framing_f1_macro", "recall_incorrect", "false_alarms", "accuracy",
-             *(f"f1_{code}" for code in RULES)]
-    return pd.DataFrame({"règles (M3.8)": [rules[n] for n in names], label: [scores[n] for n in names]},
-                        index=names)
+    names = [
+        "f1_macro",
+        "framing_f1_macro",
+        "recall_incorrect",
+        "false_alarms",
+        "accuracy",
+        *(f"f1_{code}" for code in RULES),
+    ]
+    return pd.DataFrame({"règles (M3.8)": [rules[n] for n in names], label: [scores[n] for n in names]}, index=names)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -438,8 +516,9 @@ def main(argv: list[str] | None = None) -> int:
     --mlflow, enregistre l'essai et le modèle livré ; avec --publish, publie aussi ce modèle avec l'alias challenger
     (M3.15 : la porte, promotion.py, décide de la production) ; avec --calibration, mesure l'effet du seuil de
     confiance sur REHAB26 et applique le modèle livré aux vidéos de calibration, répétition par répétition."""
-    parser = argparse.ArgumentParser(description="Modèles candidats du bras (M3.10, M3.15), appris et mesurés sur "
-                                                 "REHAB26.")
+    parser = argparse.ArgumentParser(
+        description="Modèles candidats du bras (M3.10, M3.15), appris et mesurés sur REHAB26."
+    )
     parser.add_argument("datasets", nargs="?", default=None, help="dossier des jeux (défaut : KINE_DATASETS)")
     parser.add_argument("--model", choices=CANDIDATES, default=DEFAULT_CANDIDATE, help="modèle candidat")
     parser.add_argument("--mlflow", action="store_true", help="enregistrer l'essai et le modèle dans MLflow")
@@ -450,8 +529,10 @@ def main(argv: list[str] | None = None) -> int:
     table = feature_table(datasets)
     predicted, chosen, probabilities = candidate_evaluation(table, args.model)
     scores, people = evaluate(table, predicted), per_person_scores(table, predicted)
-    print(f"{len(table)} répétitions × caméras, {table['person'].nunique()} personnes, chaque personne jugée par un "
-          "modèle entraîné sans elle :")
+    print(
+        f"{len(table)} répétitions × caméras, {table['person'].nunique()} personnes, chaque personne jugée par un "
+        "modèle entraîné sans elle :"
+    )
     print(comparison(scores, rules_baseline(table), LABELS[args.model]).to_string())
     print("\nRéglages retenus pour chaque personne jugée :\n" + chosen.to_string(index=False))
     print("\nMesures de chaque personne :\n" + people.to_string(float_format="{:.3f}".format))
@@ -459,24 +540,41 @@ def main(argv: list[str] | None = None) -> int:
         model, params = fit_final(table, candidate=args.model)
         print(f"\nModèle final (toutes les personnes) : {params}, seuil de confiance {model_threshold(model)}")
         if args.mlflow or args.publish:
-            logged = log_run(scores, counting_mae(datasets), model, params, chosen, len(table), publish=args.publish,
-                             candidate=args.model, people=people)
+            logged = log_run(
+                scores,
+                counting_mae(datasets),
+                model,
+                params,
+                chosen,
+                len(table),
+                publish=args.publish,
+                candidate=args.model,
+                people=people,
+            )
             print("Essai MLflow :", logged.run_id)
             if args.publish:
                 version = model_version_string(Exercise.ARM_ABDUCTION, int(logged.registered_model_version))
-                print(f"Modèle publié : {version} (alias {CHALLENGER_ALIAS}). La porte décide de la production, dans "
-                      f"Docker : python -m ai.training.arm_abduction.promotion {logged.registered_model_version} "
-                      "--champion-run <essai du champion> (README du bras)")
+                print(
+                    f"Modèle publié : {version} (alias {CHALLENGER_ALIAS}). La porte décide de la production, dans "
+                    f"Docker : python -m ai.training.arm_abduction.promotion {logged.registered_model_version} "
+                    "--champion-run <essai du champion> (README du bras)"
+                )
         if args.calibration:
             tradeoff = threshold_tradeoff(table, probabilities)
-            print("\nSeuil de confiance du module sur REHAB26 (chaque personne jugée par un modèle entraîné sans "
-                  "elle) :\n" + tradeoff.to_string(float_format="{:.3f}".format))
+            print(
+                "\nSeuil de confiance du module sur REHAB26 (chaque personne jugée par un modèle entraîné sans "
+                "elle) :\n" + tradeoff.to_string(float_format="{:.3f}".format)
+            )
             videos, repetitions = calibration_check(model)
             print("\nVidéos de calibration :\n" + videos.to_string(index=False))
-            print("\nRépétitions des vidéos de calibration :\n"
-                  + repetitions.to_string(index=False, float_format="{:.2f}".format))
-            print("Erreurs attendues toutes annoncées tant que le seuil de confiance reste sous "
-                  f"{highest_threshold(repetitions):.2f}")
+            print(
+                "\nRépétitions des vidéos de calibration :\n"
+                + repetitions.to_string(index=False, float_format="{:.2f}".format)
+            )
+            print(
+                "Erreurs attendues toutes annoncées tant que le seuil de confiance reste sous "
+                f"{highest_threshold(repetitions):.2f}"
+            )
     return 0
 
 

@@ -46,8 +46,10 @@ def feature_table(datasets_dir: str | Path) -> pd.DataFrame:
     for seq, group in reps.groupby("seq", sort=True):
         world = clean(world_seqs[seq])
         features = arm_features(world, clean(image_seqs[seq]))
-        views = {view: signed_view_angle(world[int(block["start"].min()):int(block["end"].max()) + 1])
-                 for view, block in group.groupby("view")}
+        views = {
+            view: signed_view_angle(world[int(block["start"].min()) : int(block["end"].max()) + 1])
+            for view, block in group.groupby("view")
+        }
         rows += [_table_row(rep, features, views[rep.view]) for rep in group.itertuples()]
     return pd.DataFrame(rows)
 
@@ -56,11 +58,18 @@ def _table_row(rep, features: pd.DataFrame, view_estimated: float) -> dict:
     """Une ligne de la table : répétition, vue de la caméra (réelle et estimée sur le squelette du bloc), étiquette,
     type d'erreur et variables résumées."""
     return {
-        "seq": rep.seq, "person": rep.person, "cam": rep.cam, "view_angle": rep.view_angle,
-        "view_angle_signed": rep.view_angle_signed, "view_angle_estimated": view_estimated,
-        "view_kind": rep.view_kind, "label": rep.label,
-        "type": rep.errors[0] if rep.errors else "CORRECT", "errors": rep.errors,
-        "duration_s": (rep.end - rep.start + 1) / FPS, **repetition_features(features, rep.start, rep.end),
+        "seq": rep.seq,
+        "person": rep.person,
+        "cam": rep.cam,
+        "view_angle": rep.view_angle,
+        "view_angle_signed": rep.view_angle_signed,
+        "view_angle_estimated": view_estimated,
+        "view_kind": rep.view_kind,
+        "label": rep.label,
+        "type": rep.errors[0] if rep.errors else "CORRECT",
+        "errors": rep.errors,
+        "duration_s": (rep.end - rep.start + 1) / FPS,
+        **repetition_features(features, rep.start, rep.end),
     }
 
 

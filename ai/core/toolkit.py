@@ -52,12 +52,19 @@ def load_rehab26(exercise: str, datasets_dir: str, space: str = "world") -> tupl
             sequences.append(points)
             for rep in reps.sort_values("first_frame").itertuples():
                 correct = rep.correctness_score == 1
-                rows.append({
-                    "seq": seq, "person": person, "cam": cam, "view": int(rep.person_orientation),
-                    "rep": int(rep.repetition_number), "start": int(rep.first_frame), "end": int(rep.last_frame),
-                    "label": (RepLabel.CORRECT if correct else RepLabel.INCORRECT).value,
-                    "errors": [] if correct else _error_codes(rep.error_description, rep.additional_errors),
-                })
+                rows.append(
+                    {
+                        "seq": seq,
+                        "person": person,
+                        "cam": cam,
+                        "view": int(rep.person_orientation),
+                        "rep": int(rep.repetition_number),
+                        "start": int(rep.first_frame),
+                        "end": int(rep.last_frame),
+                        "label": (RepLabel.CORRECT if correct else RepLabel.INCORRECT).value,
+                        "errors": [] if correct else _error_codes(rep.error_description, rep.additional_errors),
+                    }
+                )
     return sequences, pd.DataFrame(rows, columns=REPETITION_COLUMNS)
 
 

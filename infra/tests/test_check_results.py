@@ -47,8 +47,11 @@ def test_error_rate_fails(tmp_path):
 
 
 def test_login_upload_and_total_are_not_limited_by_default(tmp_path):
-    rows = [("P1 POST /auth/login (patient)", 2000, True), ("P4 POST /videos (envoi)", 3000, True),
-            ("T1 Vidéo envoyée puis analysée (temps total)", 9000, True)]
+    rows = [
+        ("P1 POST /auth/login (patient)", 2000, True),
+        ("P4 POST /videos (envoi)", 3000, True),
+        ("T1 Vidéo envoyée puis analysée (temps total)", 9000, True),
+    ]
     jtl = write_jtl(tmp_path, rows)
     assert check_results.main([], jtl=jtl) == 0
     assert check_results.main(["--max-p95-upload-ms", "1000"], jtl=jtl) == 1

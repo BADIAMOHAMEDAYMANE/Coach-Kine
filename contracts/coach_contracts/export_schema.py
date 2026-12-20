@@ -33,10 +33,26 @@ from .seed import SeedData
 from .webhook import AnalysisCompleted, WeeklyUsageReport
 
 MODELS = [
-    AnalysisResult, Repetition, AnalysisFailure,
-    ApiError, LoginRequest, TokenResponse, UserOut, PatientCreate, ProgramItem, Program,
-    Feedback, CommentIn, CommentOut, VideoOut, VideoDetail, UsageStats,
-    CatalogEntry, SeedData, AnalysisCompleted, WeeklyUsageReport,
+    AnalysisResult,
+    Repetition,
+    AnalysisFailure,
+    ApiError,
+    LoginRequest,
+    TokenResponse,
+    UserOut,
+    PatientCreate,
+    ProgramItem,
+    Program,
+    Feedback,
+    CommentIn,
+    CommentOut,
+    VideoOut,
+    VideoDetail,
+    UsageStats,
+    CatalogEntry,
+    SeedData,
+    AnalysisCompleted,
+    WeeklyUsageReport,
 ]
 OUTPUT = Path(__file__).resolve().parents[1] / "schemas" / "coach_contracts.schema.json"
 

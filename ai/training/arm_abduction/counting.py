@@ -52,22 +52,30 @@ def sequence_features(datasets_dir: str | Path) -> tuple[list[pd.DataFrame], lis
 def arm_blocks(reps: pd.DataFrame, visible: list[np.ndarray]) -> pd.DataFrame:
     """Blocs du squat (M2.8), plus `analysable` : points du bras visibles sur au moins la moitié des images."""
     table = blocks(reps)
-    table["analysable"] = [bool(visible[b.seq][b.first:b.last + 1].mean() >= 0.5) for b in table.itertuples()]
+    table["analysable"] = [bool(visible[b.seq][b.first : b.last + 1].mean() >= 0.5) for b in table.itertuples()]
     return table
 
 
-def block_counts(features: list[pd.DataFrame], table: pd.DataFrame, height: float = PEAK_HEIGHT,
-                 prominence: float = PEAK_PROMINENCE) -> pd.Series:
+def block_counts(
+    features: list[pd.DataFrame], table: pd.DataFrame, height: float = PEAK_HEIGHT, prominence: float = PEAK_PROMINENCE
+) -> pd.Series:
     """Nombre de répétitions compté sur chaque bloc, comme sur une vidéo qui ne contiendrait que ce bloc."""
-    counts = [len(count_repetitions(features[b.seq]["arm_trunk_angle"].to_numpy()[b.first:b.last + 1], FPS,
-                                    height, prominence)) for b in table.itertuples()]
+    counts = [
+        len(
+            count_repetitions(
+                features[b.seq]["arm_trunk_angle"].to_numpy()[b.first : b.last + 1], FPS, height, prominence
+            )
+        )
+        for b in table.itertuples()
+    ]
     return pd.Series(counts, index=table.index)
 
 
 def count_grid(features: list[pd.DataFrame], table: pd.DataFrame) -> pd.DataFrame:
     """Nombre compté sur chaque bloc pour chaque couple (hauteur, proéminence) de la grille."""
-    return pd.DataFrame({(h, p): block_counts(features, table, h, p)
-                         for h, p in product(GRID_HEIGHT, GRID_PROMINENCE) if p <= h})
+    return pd.DataFrame(
+        {(h, p): block_counts(features, table, h, p) for h, p in product(GRID_HEIGHT, GRID_PROMINENCE) if p <= h}
+    )
 
 
 def fit_rules(table: pd.DataFrame, max_false_alarms: float = MAX_FALSE_ALARMS) -> dict[str, tuple[str, str, float]]:
@@ -81,28 +89,33 @@ def fit_rules(table: pd.DataFrame, max_false_alarms: float = MAX_FALSE_ALARMS) -
     return rules
 
 
-def predict_rules(table: pd.DataFrame, rules: dict[str, tuple[str, str, float]],
-                  view_gating: bool = True) -> pd.Series:
+def predict_rules(table: pd.DataFrame, rules: dict[str, tuple[str, str, float]], view_gating: bool = True) -> pd.Series:
     """Codes de chaque répétition avec la règle du module (rule_errors) ; de profil (vue réelle de la caméra), les
     erreurs de côté ne sont pas cherchées si `view_gating`."""
     profile = (table["view_angle"].abs() > PROFILE_VIEW_DEG) & view_gating
     rows = table.to_dict("records")
-    return pd.Series([rule_errors(row, bool(side), rules) for row, side in zip(rows, profile, strict=True)],
-                     index=table.index)
+    return pd.Series(
+        [rule_errors(row, bool(side), rules) for row, side in zip(rows, profile, strict=True)], index=table.index
+    )
 
 
 def rules_leave_one_person_out(table: pd.DataFrame, view_gating: bool = True) -> pd.Series:
     """Codes prédits pour chaque répétition, avec des seuils réglés sans la personne de cette répétition."""
-    parts = [predict_rules(group, fit_rules(table[table["person"] != person]), view_gating)
-             for person, group in table.groupby("person")]
+    parts = [
+        predict_rules(group, fit_rules(table[table["person"] != person]), view_gating)
+        for person, group in table.groupby("person")
+    ]
     return pd.concat(parts).loc[table.index]
 
 
 def rules_summary(true_errors: pd.Series, predicted: pd.Series) -> dict[str, float]:
     """Correct / incorrect (exactitude, rappel des incorrects, fausses alertes) et F1 de chaque code."""
     incorrect, flagged = true_errors.map(bool), predicted.map(bool)
-    scores = {"accuracy": (incorrect == flagged).mean(), "recall_incorrect": flagged[incorrect].mean(),
-              "false_alarms": flagged[~incorrect].mean()}
+    scores = {
+        "accuracy": (incorrect == flagged).mean(),
+        "recall_incorrect": flagged[incorrect].mean(),
+        "false_alarms": flagged[~incorrect].mean(),
+    }
     for code in RULES:
         truth, guess = (codes.map(lambda e, c=code: c in e) for codes in (true_errors, predicted))
         scores[f"f1_{code}"] = f1_score(truth, guess, zero_division=0)

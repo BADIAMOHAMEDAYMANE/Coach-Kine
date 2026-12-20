@@ -42,11 +42,25 @@ logger = logging.getLogger(__name__)
 # oriente l'axe avant), épaules et hanches (axes du corps, hauteur du tronc), coude et poignet droits (angle
 # bras / tronc, BENT_ARM, ARM_FORWARD).
 REQUIRED_POINTS = (
-    "nose", "left_ear", "right_ear", "left_shoulder", "right_shoulder", "right_elbow", "right_wrist",
-    "left_hip", "right_hip",
+    "nose",
+    "left_ear",
+    "right_ear",
+    "left_shoulder",
+    "right_shoulder",
+    "right_elbow",
+    "right_wrist",
+    "left_hip",
+    "right_hip",
 )
-FEATURES = ["arm_trunk_angle", "elbow_angle", "arm_forward", "ear_shoulder_gap", "head_tilt", "shoulder_tilt",
-            "head_offset"]
+FEATURES = [
+    "arm_trunk_angle",
+    "elbow_angle",
+    "arm_forward",
+    "ear_shoulder_gap",
+    "head_tilt",
+    "shoulder_tilt",
+    "head_offset",
+]
 REP_STATS = ("peak", "min", "max", "delta", "maxdev")
 BASELINE_FRAMES = 5  # début de la répétition (bras le long du corps) : posture de référence de la personne
 SUMMARY_COLUMNS = [f"{name}_{stat}" for name in FEATURES for stat in REP_STATS]  # résumé d'une répétition
@@ -162,15 +176,17 @@ def arm_features(world: np.ndarray, image: np.ndarray) -> pd.DataFrame:
         gap = (_p(image, "right_shoulder")[:, 1] - _p(image, "right_ear")[:, 1]) / scale
         tilt = (_p(image, "left_shoulder")[:, 1] - _p(image, "right_shoulder")[:, 1]) / scale
         offset = -_dot(_p(world, "nose") - _mid(world, "left_shoulder", "right_shoulder"), lateral) / shoulder_width
-        return pd.DataFrame({
-            "arm_trunk_angle": np.degrees(np.arccos(np.clip(_dot(upper_arm, -up), -1.0, 1.0))),
-            "elbow_angle": joint_angle(shoulder, elbow, wrist),
-            "arm_forward": np.degrees(np.arcsin(np.clip(_dot(upper_arm, forward), -1.0, 1.0))),
-            "ear_shoulder_gap": gap,
-            "head_tilt": np.degrees(np.arctan2(_dot(ears, up), _dot(ears, lateral))),
-            "shoulder_tilt": tilt,
-            "head_offset": offset,
-        })
+        return pd.DataFrame(
+            {
+                "arm_trunk_angle": np.degrees(np.arccos(np.clip(_dot(upper_arm, -up), -1.0, 1.0))),
+                "elbow_angle": joint_angle(shoulder, elbow, wrist),
+                "arm_forward": np.degrees(np.arcsin(np.clip(_dot(upper_arm, forward), -1.0, 1.0))),
+                "ear_shoulder_gap": gap,
+                "head_tilt": np.degrees(np.arctan2(_dot(ears, up), _dot(ears, lateral))),
+                "shoulder_tilt": tilt,
+                "head_offset": offset,
+            }
+        )
 
 
 def repetition_features(features: pd.DataFrame, start: int, end: int) -> dict[str, float]:
@@ -179,7 +195,7 @@ def repetition_features(features: pd.DataFrame, start: int, end: int) -> dict[st
     - delta : peak moins la valeur de départ (médiane des BASELINE_FRAMES premières images, bras le long du corps) ;
     - maxdev : plus grand écart, en valeur absolue, à la valeur de départ pendant la répétition.
     delta et maxdev effacent la posture propre à chaque personne (épaules ou tête un peu penchées au repos)."""
-    window = features.iloc[start:end + 1]
+    window = features.iloc[start : end + 1]
     if window["arm_trunk_angle"].notna().any():
         peak = window.loc[window["arm_trunk_angle"].idxmax()]
     else:
@@ -236,7 +252,7 @@ def _merge_shallow_dips(level: np.ndarray, peaks: np.ndarray, prominence: float)
     font qu'une répétition : on garde le plus haut (tremblements au sommet, bras qui fléchit pendant le maintien)."""
     kept: list[int] = []
     for peak in map(int, peaks):
-        if kept and level[kept[-1]:peak + 1].min() > min(level[kept[-1]], level[peak]) - prominence:
+        if kept and level[kept[-1] : peak + 1].min() > min(level[kept[-1]], level[peak]) - prominence:
             if level[peak] > level[kept[-1]]:
                 kept[-1] = peak
             continue
@@ -250,7 +266,7 @@ def _rest_before(level: np.ndarray, peak: int, first: int, edge: int) -> int:
     i = peak
     while i > first and level[i - 1] > REST_LEVEL:
         i -= 1
-    before = level[max(first, i - edge):i + 1]
+    before = level[max(first, i - edge) : i + 1]
     return i - int(np.argmin(before[::-1]))  # à valeur égale, l'image la plus proche du mouvement
 
 
@@ -259,11 +275,12 @@ def _rest_after(level: np.ndarray, peak: int, last: int, edge: int) -> int:
     i = peak
     while i < last and level[i + 1] > REST_LEVEL:
         i += 1
-    return i + int(np.argmin(level[i:min(last, i + edge) + 1]))
+    return i + int(np.argmin(level[i : min(last, i + edge) + 1]))
 
 
-def count_repetitions(angle: np.ndarray, fps: float, height: float = PEAK_HEIGHT,
-                      prominence: float = PEAK_PROMINENCE) -> list[tuple[int, int]]:
+def count_repetitions(
+    angle: np.ndarray, fps: float, height: float = PEAK_HEIGHT, prominence: float = PEAK_PROMINENCE
+) -> list[tuple[int, int]]:
     """Une répétition par pic de l'angle bras / tronc : (première image, dernière image) de chaque répétition.
 
     Un pic compte s'il monte à `height` du niveau du bras et s'il dépasse d'au moins `prominence` les creux qui
@@ -291,8 +308,9 @@ def count_repetitions(angle: np.ndarray, fps: float, height: float = PEAK_HEIGHT
     return reps
 
 
-def rule_errors(summary: dict[str, float], profile: bool = False,
-                rules: dict[str, tuple[str, str, float]] | None = None) -> list[str]:
+def rule_errors(
+    summary: dict[str, float], profile: bool = False, rules: dict[str, tuple[str, str, float]] | None = None
+) -> list[str]:
     """Codes C5 déclenchés par la baseline par règles (`rules`, RULES par défaut), dans l'ordre du catalogue ; valeur
     manquante : rien. De profil (`profile`), les règles des erreurs de côté (SIDE_CODES) ne s'appliquent pas."""
     codes = []
@@ -305,8 +323,9 @@ def rule_errors(summary: dict[str, float], profile: bool = False,
     return codes
 
 
-def repetition_summaries(world: np.ndarray, image: np.ndarray,
-                         fps: float) -> tuple[list[tuple[int, int]], pd.DataFrame, float]:
+def repetition_summaries(
+    world: np.ndarray, image: np.ndarray, fps: float
+) -> tuple[list[tuple[int, int]], pd.DataFrame, float]:
     """Ce que le module sait d'une vidéo avant toute étiquette : bornes de chaque répétition (images), entrées du
     modèle pour chacune (une ligne, colonnes MODEL_FEATURES : résumé de la répétition et angle de vue signé de toute
     la vidéo) et cet angle de vue. Tableaux bruts de pose.extract(), nettoyés ici (toolkit.clean) ; mêmes entrées
@@ -380,9 +399,14 @@ def analyze_arm_abduction(world: np.ndarray, image: np.ndarray, fps: float, mode
     reps = []
     for index, ((start, end), summary, errors) in enumerate(zip(bounds, summaries, all_errors, strict=True), start=1):
         peak = summary["arm_trunk_angle_peak"]
-        reps.append(Repetition(
-            index=index, start_s=round(start / fps, 1), end_s=round((end + 1) / fps, 1),
-            label=RepLabel.INCORRECT if errors else RepLabel.CORRECT, errors=errors,
-            key_angle_deg=round(float(np.clip(peak, 0, 180)), 1) if np.isfinite(peak) else None,
-        ))
+        reps.append(
+            Repetition(
+                index=index,
+                start_s=round(start / fps, 1),
+                end_s=round((end + 1) / fps, 1),
+                label=RepLabel.INCORRECT if errors else RepLabel.CORRECT,
+                errors=errors,
+                key_angle_deg=round(float(np.clip(peak, 0, 180)), 1) if np.isfinite(peak) else None,
+            )
+        )
     return reps

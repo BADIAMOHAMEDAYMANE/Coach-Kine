@@ -30,8 +30,10 @@ def load_catalog(path: str | Path) -> dict[str, CatalogEntry]:
         reader = csv.DictReader(f, delimiter=CSV_SEPARATOR)
         if tuple(reader.fieldnames or ()) != CSV_COLUMNS:
             raise ValueError(f"colonnes attendues {CSV_COLUMNS}, reçues {reader.fieldnames}")
-        entries = [CatalogEntry(**{**row, "validated_by_kine": row["validated_by_kine"].strip().lower() == "true"})
-                   for row in reader]
+        entries = [
+            CatalogEntry(**{**row, "validated_by_kine": row["validated_by_kine"].strip().lower() == "true"})
+            for row in reader
+        ]
     codes = [e.code for e in entries]
     if len(codes) != len(set(codes)):
         raise ValueError(f"codes en double dans {path}")

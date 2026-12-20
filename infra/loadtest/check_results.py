@@ -78,8 +78,13 @@ def p95_limit(label: str, max_p95_ms: int, max_upload_ms: int | None, max_total_
     return {UPLOAD: max_upload_ms, TOTAL: max_total_ms}.get(rid)
 
 
-def judge(stats: list[Stats], max_error_rate: float, max_p95_ms: int, max_upload_ms: int | None = None,
-          max_total_ms: int | None = None) -> list[Verdict]:
+def judge(
+    stats: list[Stats],
+    max_error_rate: float,
+    max_p95_ms: int,
+    max_upload_ms: int | None = None,
+    max_total_ms: int | None = None,
+) -> list[Verdict]:
     verdicts = []
     for item in stats:
         limit = p95_limit(item.label, max_p95_ms, max_upload_ms, max_total_ms)
@@ -97,8 +102,10 @@ def markdown(verdicts: list[Verdict]) -> str:
     for v in verdicts:
         limit = "—" if v.max_p95_ms is None else str(v.max_p95_ms)
         result = "ok" if not v.problems else "**ÉCHEC** : " + " ; ".join(v.problems)
-        lines.append(f"| {v.stats.label} | {v.stats.samples} | {v.stats.error_rate:.1%} | {v.stats.p95_ms} | {limit} "
-                     f"| {result} |")
+        lines.append(
+            f"| {v.stats.label} | {v.stats.samples} | {v.stats.error_rate:.1%} | {v.stats.p95_ms} | {limit} "
+            f"| {result} |"
+        )
     return "\n".join(lines) + "\n"
 
 
