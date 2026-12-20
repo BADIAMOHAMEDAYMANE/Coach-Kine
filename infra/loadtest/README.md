@@ -89,6 +89,9 @@ de 500 ms** pour les requêtes courtes (`P2`, `P3`, `P5`, `K2` à `K6`). Les con
 (`P4`) et le temps total jusqu'au résultat (`T1`) sont affichés sans seuil ; `--max-p95-upload-ms` et
 `--max-p95-total-ms` en ajoutent un. `--help` pour la liste des options.
 
+La commande se lance depuis la racine du dépôt : le script n'ouvre qu'un fichier `.jtl` ou `.csv` du dossier de
+travail, et refuse tout autre chemin (traversée de chemin, alerte de sécurité de SonarQube).
+
 JMeter n'écrit l'en-tête du `.jtl` que si `jmeter.save.saveservice.print_field_names=true` (valeur par défaut de
 JMeter 5.6, forcée par la CI avec `-J`).
 

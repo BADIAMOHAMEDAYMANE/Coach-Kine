@@ -198,7 +198,9 @@ jobs:
             infra/loadtest/sample.mp4
       - name: Installer JMeter
         run: |
-          curl -fsSL "https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz" -o jmeter.tgz
+          # HTTPS imposé, redirections comprises ; puis empreinte SHA-512 vérifiée
+          curl --proto '=https' --tlsv1.2 -fsSL -o jmeter.tgz \
+            "https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz"
           echo "${JMETER_SHA512}  jmeter.tgz" | sha512sum -c -
           tar -xzf jmeter.tgz -C "$RUNNER_TEMP"
       - name: Test de charge (5 patients, 1 kiné, 60 s)

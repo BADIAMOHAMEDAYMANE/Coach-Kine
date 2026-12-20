@@ -18,6 +18,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+RESULT_SUFFIXES = (".jtl", ".csv")
+
 SHORT_REQUESTS = ("P2", "P3", "P5", "K2", "K3", "K4", "K5", "K6")  # lectures, suivi de l'analyse, commentaire
 UPLOAD = "P4"
 TOTAL = "T1"
@@ -51,6 +53,19 @@ def p95(times: list[int]) -> int:
     """95e centile par rang (comme le TP) : la valeur sous laquelle se trouvent 95 % des temps."""
     ordered = sorted(times)
     return ordered[math.ceil(0.95 * len(ordered)) - 1]
+
+
+def results_path(raw: str, root: str | None = None) -> Path | None:
+    """Fichier de résultats demandé, s'il est dans le dossier de travail et se termine par .jtl ou .csv ; sinon None.
+
+    Le chemin vient de la ligne de commande : il est résolu (.., liens symboliques), puis refusé s'il sort du dossier
+    de travail (traversée de chemin, alerte de sécurité de SonarQube). En CI, le dossier de travail est le dépôt.
+    """
+    base = os.path.realpath(root or os.getcwd())
+    path = os.path.realpath(os.path.join(base, raw))
+    if os.path.commonpath([base, path]) != base or not path.endswith(RESULT_SUFFIXES):
+        return None
+    return Path(path)
 
 
 def read_stats(jtl: Path) -> list[Stats]:
@@ -97,19 +112,23 @@ def markdown(verdicts: list[Verdict]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("jtl", type=Path, help="fichier de résultats de JMeter (CSV avec en-tête)")
+    parser.add_argument("jtl", help="fichier de résultats de JMeter (CSV avec en-tête), dans le dossier de travail")
     parser.add_argument("--max-error-rate", type=float, default=0.01, help="par requête (défaut : 0.01, soit 1 %%)")
     parser.add_argument("--max-p95-ms", type=int, default=500, help="requêtes courtes (défaut : 500)")
     parser.add_argument("--max-p95-upload-ms", type=int, help="envoi d'une vidéo, P4 (défaut : non contrôlé)")
     parser.add_argument("--max-p95-total-ms", type=int, help="envoi puis analyse, T1 (défaut : non contrôlé)")
     args = parser.parse_args(argv)
 
-    if not args.jtl.is_file():
-        print(f"ÉCHEC  {args.jtl} absent : JMeter n'a rien écrit", file=sys.stderr)
+    jtl = results_path(args.jtl)
+    if jtl is None:
+        print(f"ÉCHEC  {args.jtl} refusé : fichier .jtl ou .csv du dossier de travail attendu", file=sys.stderr)
         return 1
-    stats = read_stats(args.jtl)
+    if not jtl.is_file():
+        print(f"ÉCHEC  {jtl} absent : JMeter n'a rien écrit", file=sys.stderr)
+        return 1
+    stats = read_stats(jtl)
     if not stats:
-        print(f"ÉCHEC  {args.jtl} vide : aucun résultat", file=sys.stderr)
+        print(f"ÉCHEC  {jtl} vide : aucun résultat", file=sys.stderr)
         return 1
     verdicts = judge(stats, args.max_error_rate, args.max_p95_ms, args.max_p95_upload_ms, args.max_p95_total_ms)
     table = markdown(verdicts)
