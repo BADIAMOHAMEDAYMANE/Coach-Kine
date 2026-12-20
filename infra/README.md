@@ -383,7 +383,7 @@ infra/
 ├── Caddyfile                 HTTPS automatique pour API_DOMAIN, corps de requête limité à 100 Mo (50 Mo contrôlés par le backend), /metrics refusé (404), renvoi vers backend:8000 (M1.8, M1.32)
 ├── monitoring/               surveillance (décision 0016) : prometheus.yml ; grafana/ : source de données, tableau de bord et alertes chargés au démarrage (M1.32, M1.33)
 ├── ci/check_models.py        modèles @production : chargés comme dans l'API et f1_macro au-dessus du plancher ; job model de la CI et fin du job deploy (M1.35)
-├── tests/                    tests des scripts de infra/ (check_models.py, check_results.py) : pytest infra/tests, lancés par le job model
+├── tests/                    tests des scripts de infra/ (check_models.py, check_results.py) : pytest infra/tests, lancés par le job ai de la CI, avec la couverture
 ├── loadtest/                 test de charge JMeter de l'API (jamais contre la VM) : plan coach-kine.jmx, seuils check_results.py, mode d'emploi (README.md) ; job performance de la CI (M1.34)
 └── vm/                       préparation et exploitation de la VM (M1.11) :
     ├── setup.sh              réglages du système (sudo, sans effet si déjà faits) : Docker au démarrage, unattended-upgrades, minuteur de sauvegarde

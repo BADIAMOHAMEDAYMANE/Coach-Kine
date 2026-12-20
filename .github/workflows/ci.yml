@@ -126,10 +126,11 @@ jobs:
       - run: "pip install --only-binary=:all: --require-hashes --no-deps -r infra/ai-requirements.lock"
       - run: "pip install --only-binary=:all: pytest==9.2.0 pytest-cov==7.1.0"
       # REHAB26 et le modèle MediaPipe sont hors dépôt : les tests qui en ont besoin sont ignorés (skip), pas en échec.
-      # Couverture (M1.37) : rapport XML lu par le job sonarqube
-      - run: pytest ai/tests -rs --cov=ai --cov-report=term --cov-report=xml:coverage-ai.xml
+      # Avec les tests des scripts de la CI (infra/tests : check_models.py, check_results.py), qui ont besoin des mêmes
+      # paquets. Couverture (M1.37) : un rapport XML pour ai/ et infra/, lu par le job sonarqube
+      - run: pytest ai/tests infra/tests -rs --cov=ai --cov=infra --cov-report=term --cov-report=xml:coverage-ai.xml
         env:
-          PYTHONPATH: ${{ github.workspace }}/contracts
+          PYTHONPATH: ${{ github.workspace }}/contracts:${{ github.workspace }}
       - name: Garder le rapport de couverture
         uses: actions/upload-artifact@v7
         with:
@@ -152,10 +153,8 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: infra/ai-requirements.lock
+      # Le script est testé dans le job ai (infra/tests), avec la couverture
       - run: "pip install --only-binary=:all: --require-hashes --no-deps -r infra/ai-requirements.lock"
-      - run: "pip install --only-binary=:all: pytest==9.2.0"
-      - name: Tests des scripts de la CI (infra/tests)
-        run: pytest infra/tests
       - name: Charger et vérifier les modèles @production
         run: python infra/ci/check_models.py
         env:
