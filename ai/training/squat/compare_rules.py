@@ -9,15 +9,14 @@ M3 : chaque exercice garde la sienne). Deux règles, chacune sur toute la plage 
   le seuil.
 Probabilités : celles d'un modèle de candidates.py (--model, le Random Forest de M2.11 par défaut), chaque personne
 jugée par un modèle qui ne l'a jamais vue (REHAB26). Le seuil dépend du modèle (chacun place P(CORRECT) à sa façon) :
-le critère commun est le plafond de fausses alertes. Un modèle candidat à la production est comparé à son propre
-seuil sous ce plafond ; s'il est promu, son seuil est recopié dans squat.CONFIDENCE_THRESHOLD dans la même PR.
+le critère commun est le plafond de fausses alertes. Chaque modèle est donc jugé à son propre seuil sous ce plafond :
+train.py le choisit de la même façon (train.own_threshold) et le pose sur le modèle publié, que le module relit.
 
 Choix du seuil (M2.15) : pour la règle p_correct, le seuil qui repère le plus d'erreurs avec au plus FALSE_ALARM_CAP de
-fausses alertes (choose), sur une grille au pas de 0,05 (pas plus fin : cinq personnes) ; en bas de la grille, pas
-de 0,01 (de 0,01 à 0,04) pour les modèles qui placent P(CORRECT) bas. Le seuil retenu est vérifié sur la vidéo de
-calibration p1 (squats corrects : aucune fausse alerte attendue), jamais sur les vidéos de test, puis recopié à la
-main dans squat.CONFIDENCE_THRESHOLD : le module ne lit jamais MLflow. Aucun seuil sous le plafond : l'essai est
-enregistré quand même (tag chosen_threshold « aucun », pas de calibration).
+fausses alertes (choose, sur la grille train.THRESHOLDS : pas de 0,05, et de 0,01 en bas de la grille). Cette commande
+montre pourquoi ce seuil (courbes des deux règles) et le vérifie sur la vidéo de calibration p1 (squats corrects :
+aucune fausse alerte attendue), jamais sur les vidéos de test. Aucun seuil sous le plafond : l'essai est enregistré
+quand même (tag chosen_threshold « aucun », pas de calibration).
 
 Dans MLflow, un essai : courbes (CSV), graphique « erreurs repérées en fonction des fausses alertes » avec le point
 retenu, mesures de chaque règle à chaque seuil (métriques <règle>_<mesure>, seuil × 100 en étape : l'interface les
@@ -43,11 +42,10 @@ from ai.training.squat.candidates import DEFAULT, Candidate, candidates
 from ai.training.squat.tracking import REPO, experiment_run, log_tables
 
 TASK = "M2.15"
-FALSE_ALARM_CAP = 0.15  # au plus 15 % de squats corrects signalés faux (niveau des règles simples, M2.8)
-TOLERANCE = 1e-9
+FALSE_ALARM_CAP = train.FALSE_ALARM_CAP  # au plus 15 % de squats corrects signalés faux (niveau des règles, M2.8)
 CURVE_COLUMNS = ["f1_macro", "recall_incorrect", "false_alarms", "accuracy"]
 THRESHOLDS = {"plus_probable": np.round(np.arange(0.0, 0.95, 0.05), 2),
-              "p_correct": np.round(np.r_[0.01:0.05:0.01, np.arange(0.05, 1.0, 0.05)], 2)}
+              "p_correct": train.THRESHOLDS}  # même grille que le seuil posé sur le modèle par train.py
 COLORS = {"plus_probable": "#257de0", "p_correct": "#f47230"}  # palette validée (contraste : étiquettes directes)
 MARKERS = {"plus_probable": "o", "p_correct": "s"}
 # Nom de chaque courbe : près du point aux fausses alertes données, du côté où l'autre courbe ne passe pas
@@ -75,10 +73,10 @@ def curves(table: pd.DataFrame, probabilities: pd.DataFrame) -> pd.DataFrame:
 def choose(measured: pd.DataFrame, cap: float = FALSE_ALARM_CAP, rule: str = DECISION_RULE) -> pd.Series:
     """Point retenu pour `rule` : le seuil qui repère le plus d'erreurs avec au plus `cap` de fausses alertes (à
     égalité, le moins de fausses alertes). ValueError si aucun seuil ne tient sous le plafond."""
-    allowed = measured[(measured["rule"] == rule) & (measured["false_alarms"] <= cap + TOLERANCE)]
-    if allowed.empty:
+    chosen = train.choose_threshold(measured[measured["rule"] == rule], cap)  # même choix que train.own_threshold
+    if chosen is None:
         raise ValueError(f"aucun seuil de la règle {rule} ne tient sous {cap:.0%} de fausses alertes")
-    return allowed.sort_values(["recall_incorrect", "false_alarms"], ascending=[False, True]).iloc[0]
+    return chosen
 
 
 def at_equal_false_alarms(table: pd.DataFrame) -> pd.DataFrame:
@@ -241,9 +239,8 @@ def main(argv: list[str] | None = None) -> str:
           f"{chosen['threshold']:.2f} — fausses alertes {chosen['false_alarms']:.3f}, erreurs repérées "
           f"{chosen['recall_incorrect']:.3f}, F1 macro {chosen['f1_macro']:.3f}")
     print(calibrated.to_string(index=False) if calibrated is not None else f"Calibration : {note}")
-    if abs(float(chosen["threshold"]) - CONFIDENCE_THRESHOLD) > TOLERANCE:
-        print(f"Différent de squat.CONFIDENCE_THRESHOLD ({CONFIDENCE_THRESHOLD}) : à recopier si ce modèle est (ou "
-              "devient) celui en production")
+    print("train --publish pose ce seuil sur le modèle publié (squat.model_threshold) ; squat.CONFIDENCE_THRESHOLD "
+          f"({CONFIDENCE_THRESHOLD}) ne sert qu'aux modèles qui n'en portent pas")
     print(f"Essai MLflow : {run_id}")
     return run_id
 

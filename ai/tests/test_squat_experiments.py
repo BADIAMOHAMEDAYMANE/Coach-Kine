@@ -1,18 +1,20 @@
 """Tests du suivi des expériences du squat : tracking.py, candidates.py, compare_models.py, compare_rules.py,
-promotion.py (porte champion / challenger).
+promotion.py et ai/training/gate.py (porte champion / challenger).
 
 Table fabriquée (test_squat_train.fake_table), base MLflow temporaire : rien ne part sur DagsHub.
 """
 
 import os
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from ai.exercises import squat
-from ai.exercises.squat import CLASSES, CONFIDENCE_THRESHOLD, CORRECT, MODEL_FEATURES
+from ai.exercises.squat import CLASSES, CORRECT, MODEL_FEATURES
 from ai.tests.test_squat_train import ONE, fake_table
+from ai.training import gate
 from ai.training.squat import candidates, compare_models, compare_rules, promotion, train
 from ai.training.squat.tracking import RUN_KINDS, experiment_run, git_state
 from coach_contracts.mlflow_conventions import PRODUCTION_ALIAS, REQUIRED_METRICS, REQUIRED_TAGS
@@ -104,11 +106,13 @@ def test_each_model_is_a_training_run_and_the_comparison_cites_them(command_line
     assert comparison.data.tags["best_candidate"] in trained and comparison.data.tags["same_commit"] == "true"
     paths = [item.path for item in store.list_artifacts(comparison_id)]
     assert "synthese.csv" in paths and "comparaison.png" in paths
-    # Entraînements faits à un autre seuil, ou avec une autre règle de décision : pas comparables, écartés et signalés
+    for name, run_id in trained.items():  # chaque modèle à son propre seuil, donné dans la synthèse
+        assert summary.loc[name, "threshold"] == float(store.get_run(run_id).data.params["threshold"])
+    # Entraînements faits sous un autre plafond, ou avec une autre règle de décision : pas comparables, écartés
     experiment = store.get_experiment_by_name("squat-classifier").experiment_id
-    summary, set_aside = compare_models.latest_trainings(store, experiment, threshold=0.5)
-    assert summary.empty and len(set_aside) == 2 and all(f"seuil {CONFIDENCE_THRESHOLD}" in x for x in set_aside)
-    summary, set_aside = compare_models.latest_trainings(store, experiment, CONFIDENCE_THRESHOLD, rule="plus_probable")
+    summary, set_aside = compare_models.latest_trainings(store, experiment, cap=0.5)
+    assert summary.empty and len(set_aside) == 2 and all(f"plafond {train.FALSE_ALARM_CAP}" in x for x in set_aside)
+    summary, set_aside = compare_models.latest_trainings(store, experiment, rule="plus_probable")
     assert summary.empty and all("règle p_correct" in line for line in set_aside)
     with pytest.raises(ValueError, match="aucun entraînement"):
         compare_models.run(names=["gradient_boosting"])
@@ -200,10 +204,10 @@ def test_without_a_threshold_under_the_cap_the_run_is_still_logged(store):
 
 def test_metrics_check_needs_a_clear_gain_without_more_false_alarms():
     champion = {"f1_macro": 0.43, "false_alarms": 0.37}
-    assert promotion.check_metrics({"f1_macro": 0.40, "false_alarms": 0.50}, None).passed  # aucun champion
-    assert promotion.check_metrics({"f1_macro": 0.45, "false_alarms": 0.39}, champion).passed  # juste assez
-    assert not promotion.check_metrics({"f1_macro": 0.449, "false_alarms": 0.30}, champion).passed  # gain trop petit
-    check = promotion.check_metrics({"f1_macro": 0.60, "false_alarms": 0.40}, champion)  # trop de fausses alertes
+    assert gate.check_metrics({"f1_macro": 0.40, "false_alarms": 0.50}, None).passed  # aucun champion
+    assert gate.check_metrics({"f1_macro": 0.45, "false_alarms": 0.39}, champion).passed  # juste assez
+    assert not gate.check_metrics({"f1_macro": 0.449, "false_alarms": 0.30}, champion).passed  # gain trop petit
+    check = gate.check_metrics({"f1_macro": 0.60, "false_alarms": 0.40}, champion)  # trop de fausses alertes
     assert not check.passed and "fausses alertes +0.030" in check.detail
 
 
@@ -211,10 +215,39 @@ def test_people_check_refuses_a_model_much_worse_for_two_people():
     champion = pd.DataFrame({"f1_macro": [0.5, 0.5, 0.5, 0.5, 0.5]}, index=["p1", "p2", "p3", "p4", "p5"])
     one_down = champion.assign(f1_macro=[0.40, 0.6, 0.6, 0.6, 0.6])
     two_down = champion.assign(f1_macro=[0.40, 0.44, 0.7, 0.7, 0.7])
-    assert promotion.check_people(one_down, champion).passed  # une personne sur cinq peut reculer
-    check = promotion.check_people(two_down, champion)
+    assert gate.check_people(one_down, champion).passed  # une personne sur cinq peut reculer
+    check = gate.check_people(two_down, champion)
     assert not check.passed and "p1" in check.detail and "p2" in check.detail
-    assert promotion.check_people(two_down.assign(f1_macro=[0.46, 0.46, 0.5, 0.5, 0.5]), champion).passed  # -0,04
+    assert gate.check_people(two_down.assign(f1_macro=[0.46, 0.46, 0.5, 0.5, 0.5]), champion).passed  # -0,04
+    assert promotion.check_metrics is gate.check_metrics and promotion.Check is gate.Check  # porte du squat
+
+
+def test_the_arm_gate_finds_what_it_imports_and_reads_the_per_person_table(store):
+    from ai.training.squat.promotion import (  # imports du bras (promotion.py et model.py, M3.15, PR #97)
+        CHALLENGER_ALIAS,
+        GATE_MAX_FALSE_ALARM_RISE,
+        MAX_MODEL_MB,
+        PREVIOUS_ALIAS,
+        TOLERANCE,
+        Check,
+        check_metrics,
+        check_people,
+        per_person_table,
+    )
+
+    assert (Check, check_metrics, check_people, per_person_table) == \
+        (gate.Check, gate.check_metrics, gate.check_people, gate.per_person_table)
+    assert (CHALLENGER_ALIAS, PREVIOUS_ALIAS, MAX_MODEL_MB) == ("challenger", "previous", 100)
+    assert (GATE_MAX_FALSE_ALARM_RISE, TOLERANCE) == (gate.GATE_MAX_FALSE_ALARM_RISE, gate.TOLERANCE)
+    people = pd.DataFrame({"f1_macro": [0.5, 0.4]}, index=["p1", "p2"])
+    with experiment_run("training", "M2.15", "par-personne") as run:
+        import mlflow
+
+        mlflow.log_text(people.to_csv(), "per_person.csv")
+    with experiment_run("training", "M2.15", "sans-tableau") as empty:
+        pass
+    assert per_person_table(store, run.info.run_id).equals(people)
+    assert per_person_table(store, empty.info.run_id) is None
 
 
 def test_calibration_check_compares_false_alarms_and_says_when_it_cannot():
@@ -259,7 +292,7 @@ def test_publication_passes_the_four_checks_or_stays_challenger(command_line, st
     assert list(loaded.classes_) == sorted(CLASSES)
 
 
-def test_the_champion_is_judged_again_with_the_current_rule(command_line, store, tmp_path, monkeypatch):
+def test_the_champion_is_judged_again_at_its_own_threshold(command_line, store, tmp_path):
     import mlflow
 
     first = train.main([str(tmp_path), "--publish"])
@@ -267,12 +300,15 @@ def test_the_champion_is_judged_again_with_the_current_rule(command_line, store,
     assert list(stored.columns) == [*train.PROBABILITY_KEYS, *CLASSES] and len(stored) == len(command_line)
     assert store.get_run(first).data.params["decision_rule"] == squat.DECISION_RULE
     logged = store.get_run(first).data.metrics
-    measures, people, reason = promotion.champion_judged(first, command_line)
-    assert reason == "" and measures["f1_macro"] == pytest.approx(logged["f1_macro"])  # même règle : mêmes mesures
-    monkeypatch.setattr(squat, "CONFIDENCE_THRESHOLD", 0.9)  # la règle du module change
-    measures, people, _ = promotion.champion_judged(first, command_line)
+    model = mlflow.sklearn.load_model(f"models:/{promotion.NAME}@{PRODUCTION_ALIAS}")  # ce que charge analyze()
+    threshold = squat.model_threshold(model)
+    assert threshold == float(store.get_run(first).data.params["threshold"])  # le seuil voyage avec le modèle
+    assert hasattr(model, squat.THRESHOLD_ATTRIBUTE)
+    measures, people, reason = promotion.champion_judged(first, command_line, threshold)
+    assert reason == "" and measures["f1_macro"] == pytest.approx(logged["f1_macro"])  # à son seuil : mêmes mesures
+    measures, people, _ = promotion.champion_judged(first, command_line, 0.9)  # à un autre seuil
     expected = train.summary(command_line, squat.classify(stored[list(CLASSES)], 0.9))
-    assert measures["false_alarms"] == pytest.approx(expected["false_alarms"])  # rejugé avec la règle actuelle
+    assert measures["false_alarms"] == pytest.approx(expected["false_alarms"])
     assert set(people.index) == set(command_line["person"])
     _, _, reason = promotion.champion_judged(first, command_line.iloc[1:])
     assert "différentes" in reason  # autres répétitions : pas comparable
@@ -291,3 +327,7 @@ def test_compatibility_check_reloads_the_version_like_analyze(command_line, stor
     assert promotion.check_compatibility("1", False, 1.0).passed is False  # non publiable
     assert "Mo" in promotion.check_compatibility("1", True, promotion.MAX_MODEL_MB + 1).detail  # trop lourd
     assert 0 < store.get_run(run_id).data.metrics["model_size_mb"] < promotion.MAX_MODEL_MB
+    impossible = SimpleNamespace(**{squat.THRESHOLD_ATTRIBUTE: 1.5})  # seuil hors de [0, 1) : le module le refuse
+    monkeypatch.setattr(promotion, "model_threshold", lambda model: squat.model_threshold(impossible))
+    check = promotion.check_compatibility("1", True, 1.0)
+    assert check.passed is False and "seuil" in check.detail

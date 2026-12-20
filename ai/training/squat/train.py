@@ -13,14 +13,18 @@ Autres modèles : --model choisit un candidat de candidates.py (Random Forest pa
 un essai « training » avec son modèle, que compare_models.py compare ensuite. Publication : avec --publish, le modèle
 final devient une nouvelle version de squat-classifier, le challenger ; il ne prend l'alias production, celui que
 charge analyze() (M3.12), que s'il passe les quatre contrôles de la porte champion / challenger (promotion.py).
-Chaque essai garde les probabilités « une personne de côté » (probabilities.csv) : la porte rejuge ainsi le
-champion avec la règle de décision et le seuil actuels du module (squat.classify).
+Seuil de décision (M2.15) : il dépend du modèle. Chaque entraînement choisit le sien sur ses probabilités « une
+personne de côté » (own_threshold : le plus d'erreurs repérées avec au plus FALSE_ALARM_CAP de fausses alertes), mesure
+le modèle à ce seuil, tel qu'il servirait, et le pose sur le modèle final (squat.THRESHOLD_ATTRIBUTE) : le module
+le relit (squat.model_threshold). Chaque essai garde aussi ces probabilités (probabilities.csv) : la porte rejuge ainsi
+le champion à son propre seuil.
 
 Le notebook notebooks/M2.11_random_forest_squat.ipynb lit ce code. Lancement, depuis la racine du dépôt :
     python -m ai.training.squat.train                            # Random Forest, ≈ 3 min ; jeu en argument, sinon
                                                                  # KINE_DATASETS ou ../datasets
     python -m ai.training.squat.train --model gradient_boosting  # un autre candidat (≈ 13 min)
     python -m ai.training.squat.train --publish                  # … challenger, en production s'il passe la porte
+    python -m ai.training.squat.train --cap 0.20                 # autre plafond de fausses alertes pour le seuil
 Essais MLflow : tracking.py (serveur, expérience squat-classifier, tags communs).
 """
 
@@ -44,8 +48,10 @@ from ai.exercises.squat import (
     CORRECT,
     DECISION_RULE,
     MODEL_FEATURES,
+    THRESHOLD_ATTRIBUTE,
     classify,
     model_probabilities,
+    model_threshold,
     repetition_summaries,
 )
 from ai.training.squat.candidates import DEFAULT as DEFAULT_CANDIDATE
@@ -68,6 +74,11 @@ N_TREES = 300
 PARAM_GRID = {"min_samples_leaf": (1, 5), "max_features": ("sqrt", 0.5)}  # petit réglage, validation imbriquée
 PROBABILITY_KEYS = ("seq", "person", "cam")  # clés d'une répétition dans dataset.feature_table
 TRUSTED_TYPES = ["sklearn.tree._tree.Tree"]  # arbres de notre propre entraînement (format skops de MLflow 3)
+FALSE_ALARM_CAP = 0.15  # seuil du modèle : au plus 15 % de squats corrects signalés faux (M2.15)
+# Seuils essayés : pas de 0,05 (pas plus fin : cinq personnes), et de 0,01 en bas de la grille pour les modèles qui
+# placent P(CORRECT) bas (le gradient boosting)
+THRESHOLDS = np.round(np.r_[0.01:0.05:0.01, np.arange(0.05, 1.0, 0.05)], 2)
+TOLERANCE = 1e-9  # écarts d'arrondi des mesures
 
 
 def make_model(**params) -> RandomForestClassifier:
@@ -149,6 +160,31 @@ def with_threshold(probabilities: pd.DataFrame, threshold: float) -> pd.Series:
     return classify(probabilities, threshold)
 
 
+def threshold_curve(table: pd.DataFrame, probabilities: pd.DataFrame,
+                    thresholds: Sequence[float] = THRESHOLDS) -> pd.DataFrame:
+    """Mesures (summary) avec la règle du module à chaque seuil de `thresholds` : une ligne par seuil."""
+    return pd.DataFrame([{"threshold": float(t), **summary(table, with_threshold(probabilities, float(t)))}
+                         for t in thresholds])
+
+
+def choose_threshold(curve: pd.DataFrame, cap: float = FALSE_ALARM_CAP) -> pd.Series | None:
+    """Ligne de `curve` qui repère le plus d'erreurs avec au plus `cap` de fausses alertes (à égalité, le moins de
+    fausses alertes) ; None si aucun seuil ne tient sous le plafond."""
+    allowed = curve[curve["false_alarms"] <= cap + TOLERANCE]
+    if allowed.empty:
+        return None
+    return allowed.sort_values(["recall_incorrect", "false_alarms"], ascending=[False, True]).iloc[0]
+
+
+def own_threshold(table: pd.DataFrame, probabilities: pd.DataFrame,
+                  cap: float = FALSE_ALARM_CAP) -> tuple[float, bool]:
+    """Seuil de décision propre au modèle, choisi sur ses probabilités « une personne de côté » sous le plafond
+    `cap`, et s'il tient sous ce plafond. Aucun seuil sous le plafond : CONFIDENCE_THRESHOLD (le modèle sera
+    mesuré, et jugé par la porte, avec plus de fausses alertes que le plafond)."""
+    chosen = choose_threshold(threshold_curve(table, probabilities), cap)
+    return (CONFIDENCE_THRESHOLD, False) if chosen is None else (float(chosen["threshold"]), True)
+
+
 def probability_table(table: pd.DataFrame, probabilities: pd.DataFrame) -> pd.DataFrame:
     """Probabilités « une personne de côté » de chaque répétition, avec ses clés (séquence, personne, caméra) :
     enregistrées dans l'essai pour que la porte rejuge ce modèle avec une autre règle ou un autre seuil."""
@@ -215,11 +251,11 @@ def video_probabilities(model, video_path: str | Path) -> tuple[pd.DataFrame, pd
 
 def video_repetitions(model, video_path: str | Path) -> pd.DataFrame:
     """Répétitions comptées sur une vraie vidéo et classe annoncée pour chacune (avec sa probabilité), comme le
-    module squat : classify au seuil CONFIDENCE_THRESHOLD, lu au moment de l'appel."""
+    module squat : classify au seuil du modèle (squat.model_threshold)."""
     reps, probabilities = video_probabilities(model, video_path)
     if reps.empty:
         return reps.assign(predicted=pd.Series(dtype=object), probability=pd.Series(dtype=float))
-    predicted = classify(probabilities)
+    predicted = classify(probabilities, model_threshold(model))
     chosen = [probabilities.at[row, label] for row, label in predicted.items()]
     return reps.assign(predicted=predicted.to_numpy(), probability=np.round(chosen, 2))
 
@@ -243,13 +279,15 @@ def model_size_mb(model, publishable: bool = True) -> float:
 
 
 def log_run(model, params: dict, metrics: dict[str, float], tables: dict[str, pd.DataFrame],
-            tracking_uri: str | None = None, publish: bool = False, candidate: Candidate | None = None):
+            tracking_uri: str | None = None, publish: bool = False, candidate: Candidate | None = None,
+            cap: float = FALSE_ALARM_CAP, under_cap: bool | None = None):
     """Enregistre un entraînement (essai « training ») dans l'expérience squat-classifier : paramètres, métriques
     (dont les obligatoires C8), tags communs (tracking.experiment_run) et du candidat, tableaux (CSV) et modèle final
     avec un exemple d'entrée (noms des variables). Un candidat publiable est enregistré au format scikit-learn (celui
     qu'analyze() relit), XGBoost dans son format natif. Avec `publish`, le modèle devient aussi une nouvelle version
-    du modèle enregistré squat-classifier, sans alias : promotion.promote() décide de la suite. Rend les informations
-    du modèle enregistré (ModelInfo de MLflow : run_id, registered_model_version)."""
+    du modèle enregistré squat-classifier, sans alias : promotion.promote() décide de la suite. Paramètres du seuil :
+    `threshold` (celui du modèle, squat.model_threshold), `false_alarm_cap` (`cap`) et, si connu, `threshold_under_cap`.
+    Rend les informations du modèle enregistré (ModelInfo de MLflow : run_id, registered_model_version)."""
     import mlflow  # import local : seul l'enregistrement a besoin de MLflow
 
     candidate = candidate or candidates()[DEFAULT_CANDIDATE]
@@ -258,7 +296,10 @@ def log_run(model, params: dict, metrics: dict[str, float], tables: dict[str, pd
                         tags={"model_type": candidate.model_type, "candidate": candidate.name,
                               "publishable": str(candidate.publishable).lower()}):
         mlflow.log_params({"model": candidate.model_type, "features": len(model.feature_names_in_),
-                           "decision_rule": DECISION_RULE, "threshold": CONFIDENCE_THRESHOLD, **params,
+                           "decision_rule": DECISION_RULE, "threshold": model_threshold(model),
+                           "false_alarm_cap": cap,
+                           **({} if under_cap is None else {"threshold_under_cap": str(under_cap).lower()}),
+                           **params,
                            **({"n_estimators": N_TREES, "class_weight": "balanced"}
                               if candidate.name == DEFAULT_CANDIDATE else {})})
         mlflow.log_metrics({key: float(value) for key, value in metrics.items()})
@@ -286,6 +327,8 @@ def main(argv: list[str] | None = None) -> str:
                         "quatre contrôles de la porte (promotion.py)")
     parser.add_argument("--force", action="store_true", help="avec --publish : en production malgré un échec des "
                         "contrôles 1 à 3 (noté sur la version) ; jamais sans le contrôle de compatibilité")
+    parser.add_argument("--cap", type=float, default=FALSE_ALARM_CAP,
+                        help=f"plafond de fausses alertes pour le seuil du modèle (défaut : {FALSE_ALARM_CAP})")
     args = parser.parse_args(argv)
     candidate = available[args.model]
     if args.publish and not candidate.publishable:
@@ -305,12 +348,14 @@ def main(argv: list[str] | None = None) -> str:
     table = feature_table(datasets_dir)
     rules = rules_summary(table["errors"], rules_leave_one_person_out(table))
     result = cross_validate(table, grid=candidate.grid, factory=candidate.factory)
-    predicted = with_threshold(result.probabilities, CONFIDENCE_THRESHOLD)  # comme le module (squat.classify)
+    threshold, under_cap = own_threshold(table, result.probabilities, args.cap)
+    predicted = with_threshold(result.probabilities, threshold)  # comme le module, au seuil de ce modèle
     scores = summary(table, predicted)
     features, reps = sequence_features(datasets_dir)
     blocks_table = blocks(reps)
     counting = count_summary(leave_one_person_out(blocks_table, count_grid(features, blocks_table)))
     model, params = fit_final(table, grid=candidate.grid, factory=candidate.factory)
+    setattr(model, THRESHOLD_ATTRIBUTE, threshold)  # relu par le module (squat.model_threshold)
     metrics = {**scores, "rep_count_mae": counting["rep_count_mae"], **{f"rules_{k}": v for k, v in rules.items()}}
     people = per_person(table, predicted)
     tables = {"confusion": confusion(table, predicted), "per_person": people, "per_view": per_view(table, predicted),
@@ -318,8 +363,12 @@ def main(argv: list[str] | None = None) -> str:
               "probabilities": probability_table(table, result.probabilities)}
     if hasattr(model, "feature_importances_"):
         tables["importances"] = importances(model).to_frame("importance")
-    logged = log_run(model, params, metrics, tables, publish=args.publish, candidate=candidate)
+    logged = log_run(model, params, metrics, tables, publish=args.publish, candidate=candidate, cap=args.cap,
+                     under_cap=under_cap)
     print(pd.DataFrame({"règles": rules, candidate.name: scores}).to_string())
+    print(f"Seuil de {candidate.name} : {threshold:.2f} (règle {DECISION_RULE}, "
+          + (f"au plus {args.cap:.0%} de fausses alertes)" if under_cap
+             else f"aucun seuil sous {args.cap:.0%} de fausses alertes : seuil par défaut du module)"))
     print(f"Comptage : {counting} ; paramètres : {params} ; essai MLflow {logged.run_id} ({default_tracking_uri()})")
     if args.publish:
         version = model_version_string(Exercise.SQUAT, int(logged.registered_model_version))
