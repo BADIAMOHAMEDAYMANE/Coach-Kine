@@ -329,8 +329,9 @@ def model_probabilities(model, inputs: pd.DataFrame, profile: bool = False) -> p
 
 def classify(probabilities: pd.DataFrame, threshold: float | None = None) -> pd.Series:
     """Classe annoncée pour chaque répétition (une ligne de probabilités par répétition, colonnes CLASSES) : l'erreur
-    la plus probable si sa probabilité dépasse `threshold` et celle de CORRECT, sinon CORRECT. Même règle que le
-    squat (M2.13). threshold = 0 : classe la plus probable ; None : CONFIDENCE_THRESHOLD, lu au moment de l'appel."""
+    la plus probable si sa probabilité dépasse `threshold` et celle de CORRECT, sinon CORRECT. Règle du bras, gardée
+    en M3.14 (décision 0015) ; le squat passe à un seuil sur P(CORRECT) (M2.15). threshold = 0 : classe la plus
+    probable ; None : CONFIDENCE_THRESHOLD, lu au moment de l'appel."""
     threshold = CONFIDENCE_THRESHOLD if threshold is None else threshold
     errors = probabilities.drop(columns=CORRECT)
     best, confidence = errors.idxmax(axis=1), errors.max(axis=1)
