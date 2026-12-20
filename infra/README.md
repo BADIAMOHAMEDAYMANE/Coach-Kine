@@ -223,7 +223,7 @@ connexion sortante : **aucun port à ouvrir** (décision [0013](../docs/decision
 
 | | |
 |---|---|
-| Quand | à chaque fusion sur `main`, après les étapes 1 à 3 de la CI (qualité, contrats, tests et build, modèles en production) ; ou bouton **Run workflow** (onglet Actions → CI → branche `main`) |
+| Quand | à chaque fusion sur `main`, après les étapes 1 à 3 de la CI (qualité, contrats, tests et build, modèles en production, test de charge) ; ou bouton **Run workflow** (onglet Actions → CI → branche `main`) |
 | Où | job `deploy` de `.github/workflows/ci.yml`, étiquette `coach-kine-vm` : seul ce job tourne sur la VM, jamais une pull request |
 | Ce qu'il fait | copie le code dans `/opt/coach-kine` (le `.env` n'est ni copié ni effacé) ; `docker compose ... up -d --build --wait` ; `app.check_connections` et `https://<API_DOMAIN>/health` ; en `AI_MODE=local`, modèles chargés dans le conteneur (`infra/ci/check_models.py`, M1.35) ; supprime l'image précédente |
 | Qui | utilisateur `deploy` de la VM (sans `sudo`, groupe `docker`), propriétaire de `/opt/coach-kine` ; ni secret GitHub, ni clé de déploiement |
@@ -357,8 +357,8 @@ infra/
 ├── docker-compose.prod.yml   VM Azure : caddy, backend, postgres ; volumes pgdata, videos, caddy_data, caddy_config (M1.8)
 ├── Caddyfile                 HTTPS automatique pour API_DOMAIN, corps de requête limité à 100 Mo (50 Mo contrôlés par le backend), renvoi vers backend:8000 (M1.8)
 ├── ci/check_models.py        modèles @production : chargés comme dans l'API et f1_macro au-dessus du plancher ; job model de la CI et fin du job deploy (M1.35)
-├── tests/                    tests des scripts de infra/ (pytest infra/tests), lancés par le job model
-├── loadtest/                 test de charge JMeter de l'API, en local uniquement : plan coach-kine.jmx et mode d'emploi (README.md)
+├── tests/                    tests des scripts de infra/ (check_models.py, check_results.py) : pytest infra/tests, lancés par le job model
+├── loadtest/                 test de charge JMeter de l'API (jamais contre la VM) : plan coach-kine.jmx, seuils check_results.py, mode d'emploi (README.md) ; job performance de la CI (M1.34)
 └── vm/                       préparation et exploitation de la VM (M1.11) :
     ├── setup.sh              réglages du système (sudo, sans effet si déjà faits) : Docker au démarrage, unattended-upgrades, minuteur de sauvegarde
     ├── install-runner.sh     exécuteur GitHub du déploiement continu (M1.14, décision 0013) : utilisateur deploy, version et empreinte fixées, service systemd

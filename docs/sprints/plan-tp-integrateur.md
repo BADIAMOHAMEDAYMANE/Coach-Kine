@@ -86,7 +86,7 @@ La dernière alerte rend visible le retour silencieux aux règles constaté le 2
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M1.34 | Script `infra/loadtest/check_results.py` et job `performance` (détail ci-dessous) ; `deploy` dépend du job | — | M1.39 |
+| [x] | M1.34 | Script `infra/loadtest/check_results.py` et job `performance` (détail ci-dessous) ; `deploy` dépend du job | — | M1.39 |
 
 - **Script.** `check_results.py` lit `results.jtl` et vérifie, pour chaque requête de lecture (`P2`, `P3`, `K2` à
   `K5`), un taux d'erreur ≤ 1 % et un P95 ≤ 500 ms. L'envoi (`P4`) et l'attente de l'analyse (`T1`) ont leurs propres

@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+  # labeled : poser l'étiquette « performance » sur une PR relance la CI avec le test de charge (M1.34)
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   # Bouton « Run workflow » de l'onglet Actions : relancer les tests puis le déploiement de main (M1.14)
   workflow_dispatch:
 
@@ -16,7 +18,8 @@ concurrency:
 # Pipeline en étapes : chaque étape ne démarre que si la précédente a réussi, pour échouer tôt.
 #   1. Qualité          lint (Ruff) ; journal (PR seulement, en parallèle, ne bloque pas la suite)
 #   2. Contrats         contracts (les formats partagés par tous les blocs)
-#   3. Tests et build   frontend, backend, ai ; model : modèles en production chargés et assez bons (M1.35)
+#   3. Tests et build   frontend, backend, ai ; model : modèles en production chargés et assez bons (M1.35) ;
+#                       performance : test de charge JMeter (M1.34)
 #   4. Déploiement      deploy : seulement pour main, après l'étape 3, sur l'exécuteur de la VM (M1.14, décision 0013)
 jobs:
   # ---- Étape 1 : qualité
@@ -134,6 +137,69 @@ jobs:
         env:
           MLFLOW_TRACKING_URI: ${{ vars.MLFLOW_TRACKING_URI }}
 
+  # Test de charge JMeter (M1.34, partie 5 du TP) : l'API tourne comme en local (docker compose, AI_MODE=stub, comptes
+  # de démo de C7), sous une courte charge (5 patients, 1 kiné, 60 s) ; puis infra/loadtest/check_results.py : au plus
+  # 1 % d'erreurs par requête et P95 ≤ 500 ms pour les requêtes courtes. Rapport HTML dans les artefacts du run.
+  # Toujours sur main (le déploiement en dépend) ; sur une PR, seulement avec l'étiquette « performance » : l'image de
+  # l'API (2,8 Go) est reconstruite à chaque fois, et le dépôt privé n'a que 2 000 minutes d'Actions par mois.
+  performance:
+    name: Performance (JMeter)
+    needs: [backend, ai]
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'performance')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      JMETER_VERSION: "5.6.3"
+      # Empreinte publiée par Apache (apache-jmeter-5.6.3.tgz.sha512), vérifiée avant de décompresser
+      JMETER_SHA512: 5978a1a35edb5a7d428e270564ff49d2b1b257a65e17a759d259a9283fc17093e522fe46f474a043864aea6910683486340706d745fcdf3db1505fd71e689083
+      RESULTS: infra/loadtest/results
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      # .env jetable : clé tirée au hasard, comptes de démo (mots de passe publics de C7), IA en stub
+      - name: Préparer le .env de test
+        run: |
+          cp .env.example .env
+          secret="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+          sed -i -e "s/^JWT_SECRET=.*/JWT_SECRET=${secret}/" -e 's/^DEMO_MODE=.*/DEMO_MODE=1/' \
+            -e 's/^AI_MODE=.*/AI_MODE=stub/' .env
+      - name: Démarrer l'API (PostgreSQL et backend)
+        run: docker compose up -d --build --wait --wait-timeout 600 postgres backend
+      - name: Vidéo d'essai (3 s, grise)
+        run: |
+          command -v ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
+          ffmpeg -loglevel error -f lavfi -i color=c=gray:s=320x240:r=15:d=3 -c:v libx264 -pix_fmt yuv420p \
+            infra/loadtest/sample.mp4
+      - name: Installer JMeter
+        run: |
+          curl -fsSL "https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz" -o jmeter.tgz
+          echo "${JMETER_SHA512}  jmeter.tgz" | sha512sum -c -
+          tar -xzf jmeter.tgz -C "$RUNNER_TEMP"
+      - name: Test de charge (5 patients, 1 kiné, 60 s)
+        run: |
+          "$RUNNER_TEMP/apache-jmeter-${JMETER_VERSION}/bin/jmeter" -n -t infra/loadtest/coach-kine.jmx \
+            -Jpatients=5 -Jkines=1 -Jrampup=10 -Jduration=60 \
+            -Jjmeter.save.saveservice.output_format=csv -Jjmeter.save.saveservice.print_field_names=true \
+            -j "$RESULTS/jmeter.log" -l "$RESULTS/results.jtl" -e -o "$RESULTS/report" -f
+      - name: Vérifier les seuils (erreurs ≤ 1 %, P95 ≤ 500 ms)
+        run: python3 infra/loadtest/check_results.py "$RESULTS/results.jtl" --max-error-rate 0.01 --max-p95-ms 500
+      - name: Journal de l'API
+        if: always()
+        run: docker compose logs backend --no-color > "$RESULTS/api.log" 2>&1 || true
+      - name: Garder les résultats et le rapport HTML
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: performance
+          path: infra/loadtest/results/
+          if-no-files-found: ignore
+      - name: Arrêter l'API
+        if: always()
+        run: docker compose down -v
+
   # Étape 1, en parallèle de lint. Aucun job n'en dépend : sur un push vers main il est ignoré (skipped), et un job
   # qui en dépendrait serait ignoré lui aussi.
   journal:
@@ -161,7 +227,7 @@ jobs:
   # GitHub, aucun port à ouvrir. VM arrêtée : le job attend dans la file (24 h au plus) et part à son démarrage.
   deploy:
     name: Déploiement sur la VM
-    needs: [frontend, backend, ai, model]
+    needs: [frontend, backend, ai, model, performance]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: [self-hosted, coach-kine-vm]
     timeout-minutes: 30
