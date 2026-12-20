@@ -120,3 +120,13 @@ le déploiement, avec la couverture des tests. L'analyse automatique ne mesure p
   d'entraînement qui ont besoin de REHAB26.
 - La case SonarQube du modèle de PR reste valable : elle se lit désormais dans le job `sonarqube`.
 - Retour en arrière : réactiver l'analyse automatique, remettre `.sonarcloud.properties` et retirer le job.
+
+**Première analyse de `main` (2026-12-20, après la fusion de la PR #102).** La Quality Gate a refusé cette analyse, et
+`deploy` n'est pas parti : une seule condition échouait, la couverture du nouveau code (65,1 % pour 80 % exigés).
+- Aucune version n'avait été analysée avant, donc tout le dépôt comptait comme nouveau code : `ai` 89,4 %, `backend`
+  97,8 %, `infra` 95,5 %, mais `frontend` 0,0 % (1 389 lignes), faute de rapport LCOV tant que M5.20 n'est pas fusionnée.
+- Ce n'est pas un défaut de la CI : dès l'analyse suivante, la version change (le SHA du commit) et SonarQube ne juge
+  plus que ce que la fusion apporte. La première fusion après la mise en place doit donc être un changement sans code
+  à couvrir (cette note) ; une fusion qui touche le frontend avant M5.20 serait refusée, ses lignes n'ayant pas de
+  couverture.
+- Rien n'a été contourné : ni la Quality Gate, ni le seuil de 80 %.
