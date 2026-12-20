@@ -50,6 +50,7 @@ manquent : elle marche aussi sur une base neuve, avant le premier démarrage de 
 | Route | Rôle | Réponse |
 |---|---|---|
 | `GET /health` | public | `{status, schema_version}` |
+| `GET /metrics` | interne | Métriques pour Prometheus (M4.24, décision 0016), au format texte de Prometheus ; hors OpenAPI, hors contrat C2 ; refusée de l'extérieur par Caddy (404) |
 | `POST /auth/login` | public | `TokenResponse` ; puis en-tête `Authorization: Bearer <access_token>` |
 | `GET /me` | connecté | `UserOut` |
 | `GET /kine/patients` | kiné | `list[UserOut]` : ses patients |
@@ -127,6 +128,23 @@ passe par le patient lui-même reste un point ouvert du contrat C2 avec M5.
 | `VIDEO_TOO_LONG` | 422 | Vidéo de plus de 60 s |
 | `INTERNAL_ERROR` | 500 | Erreur du serveur |
 
+## Métriques pour Prometheus (M4.24)
+
+`GET /metrics` sert Prometheus, qui tourne sur la VM (décision 0016, tableau de bord et alertes dans Grafana :
+`infra/README.md`, « Surveillance »). Les métriques de l'application :
+
+| Métrique | Contenu |
+|---|---|
+| `http_requests_total{method, handler, status}` | Requêtes par route ; `status` groupé (`2xx`, `4xx`, `5xx`) ; sans `/health` ni `/metrics` |
+| `http_request_duration_seconds{method, handler}` | Temps de réponse par route (histogramme ; 0,5 s = seuil de l'alerte de latence) |
+| `process_resident_memory_bytes` | Mémoire du processus, IA comprise (Linux seulement) |
+| `coach_analyses_total{exercise, status, source}` | Analyses terminées ; `source` : `model` (vrai modèle), `rules` (modèle non chargé, retour aux règles), `none` (échec) |
+| `coach_analysis_duration_seconds{exercise}` | Durée d'une analyse (histogramme) |
+
+En mode `stub`, les exemples du contrat C4 portent un `model_version` : les analyses comptent comme `model`. Chaque
+application a son propre registre (`ApiMetrics`) : les compteurs repartent de zéro à chaque redémarrage. En local :
+`curl http://localhost:8000/metrics`.
+
 ## Organisation du code
 
 ```
@@ -141,6 +159,7 @@ backend/
 │   ├── errors.py        format ApiError pour toutes les erreurs
 │   ├── seed.py          chargement de seed.json en mode démo
 │   ├── create_user.py   commande : compte avec mot de passe, ou nouveau mot de passe (comptes en ligne)
+│   ├── metrics.py       GET /metrics : requêtes par route, mémoire, analyses par exercice et par source (M4.24)
 │   ├── routers/         auth (login, me), kine, programs, videos (et commentaires), admin (statistiques)
 │   └── services/
 │       ├── analysis.py  analyse en tâche de fond (AI_MODE), statuts pending → processing → done | failed

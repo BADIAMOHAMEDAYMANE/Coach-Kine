@@ -6,6 +6,7 @@ tout de suite, l'analyse tourne ensuite dans le même processus. AI_MODE choisit
 - local : ai/core/analyze.py, la vraie IA (MediaPipe, modèles).
 
 Une vidéo ne reste jamais bloquée : une erreur inattendue donne un résultat « failed » (INTERNAL_ERROR).
+Chaque analyse est comptée pour Prometheus (app/metrics.py, M4.24) : exercice, statut, source, durée.
 Hypothèse : un seul processus uvicorn ; au démarrage, les analyses restées en cours ont été interrompues
 et sont déclarées échouées (le patient renvoie sa vidéo).
 """
@@ -14,9 +15,11 @@ import importlib
 import importlib.util
 import logging
 import sys
+import time
 import uuid
 from pathlib import Path
 
+from app.metrics import ApiMetrics
 from app.repository import RepositoryScope
 from app.services.storage import VideoStorage
 from coach_contracts.analysis import AnalysisFailure, AnalysisResult, Analyzer, FailureCode
@@ -69,10 +72,17 @@ def failed_result(exercise: Exercise, detail: str, duration_s: float | None = No
 
 # ---------------------------------------------------------------- Tâche de fond
 class AnalysisRunner:
-    def __init__(self, repositories: RepositoryScope, storage: VideoStorage, analyzer: Analyzer) -> None:
+    def __init__(
+        self,
+        repositories: RepositoryScope,
+        storage: VideoStorage,
+        analyzer: Analyzer,
+        metrics: ApiMetrics | None = None,
+    ) -> None:
         self.repositories = repositories
         self.storage = storage
         self.analyzer = analyzer
+        self.metrics = metrics
 
     def run(self, video_id: uuid.UUID) -> None:
         """Analyse une vidéo en attente et enregistre son résultat. Ne lève jamais d'exception."""
@@ -84,7 +94,10 @@ class AnalysisRunner:
                 exercise, key, duration_s = video.exercise, video.storage_key, video.duration_s
                 repo.commit()
 
+            started = time.perf_counter()
             result = self._analyze(key, exercise, duration_s)
+            if self.metrics is not None:
+                self.metrics.record_analysis(result, time.perf_counter() - started)
 
             with self.repositories() as repo:
                 repo.save_analysis(video_id, result)  # processing → done | failed

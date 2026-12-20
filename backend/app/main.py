@@ -1,4 +1,4 @@
-"""Application FastAPI du backend (contrat C2), tâches M4.3, M4.7, M4.9 et M4.12.
+"""Application FastAPI du backend (contrat C2), tâches M4.3, M4.7, M4.9, M4.12 et M4.24.
 
 Lancement depuis backend/ (adresse attendue par le frontend : http://localhost:8000) :
     uvicorn app.main:create_app --factory --reload --port 8000 --env-file ../.env
@@ -6,6 +6,7 @@ Lancement depuis backend/ (adresse attendue par le frontend : http://localhost:8
 Au démarrage : configuration lue dans l'environnement, tables créées si absentes (contrat C3),
 comptes de démo chargés si DEMO_MODE=1 (contrat C7), IA choisie par AI_MODE (contrat C4), analyses
 interrompues par un redémarrage déclarées échouées. Toutes les erreurs suivent le format ApiError.
+Métriques pour Prometheus sur GET /metrics (app/metrics.py, décision 0016).
 """
 
 import logging
@@ -19,6 +20,7 @@ from sqlalchemy.orm import sessionmaker
 from app.config import Settings
 from app.db import create_db_engine
 from app.errors import install_error_handlers
+from app.metrics import ApiMetrics
 from app.models import create_tables
 from app.repository import Repository, repository_scope
 from app.routers import admin, auth, kine, programs, videos
@@ -41,6 +43,7 @@ def create_app(settings: Settings | None = None, analyzer: Analyzer | None = Non
     """
     settings = settings or Settings.from_env()
     settings.check_for_api()
+    metrics = ApiMetrics()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -54,7 +57,10 @@ def create_app(settings: Settings | None = None, analyzer: Analyzer | None = Non
                 added = load_demo_seed(Repository(session))
             logger.info("Mode démo : %d compte(s) de démonstration ajouté(s)", added)
         app.state.analysis = AnalysisRunner(
-            repository_scope(app.state.sessionmaker), app.state.storage, analyzer or _load_analyzer(settings)
+            repository_scope(app.state.sessionmaker),
+            app.state.storage,
+            analyzer or _load_analyzer(settings),
+            metrics=metrics,
         )
         interrupted = app.state.analysis.fail_interrupted()
         if interrupted:
@@ -75,6 +81,7 @@ def create_app(settings: Settings | None = None, analyzer: Analyzer | None = Non
         responses={500: {"model": ApiError, "description": "Erreur interne (INTERNAL_ERROR)"}},
     )
     app.state.settings = settings
+    app.state.metrics = metrics
 
     # CORS : seules les origines de ALLOWED_ORIGINS (en ligne : l'adresse Vercel du frontend) peuvent appeler l'API.
     # Pas de cookie : le jeton voyage dans l'en-tête Authorization.
@@ -86,6 +93,7 @@ def create_app(settings: Settings | None = None, analyzer: Analyzer | None = Non
         allow_credentials=False,
     )
     install_error_handlers(app)
+    metrics.install(app)
 
     @app.get("/health", tags=["système"])
     def health() -> dict[str, str]:
