@@ -101,6 +101,22 @@ def test_probabilities_and_threshold_trade_false_alarms_for_missed_errors():
     assert (train.with_threshold(result.probabilities, 0.5) != train.CORRECT).eq(below).all()
 
 
+def test_each_model_gets_its_own_threshold_under_the_cap():
+    curve = pd.DataFrame({"threshold": [0.01, 0.05, 0.10, 0.15], "recall_incorrect": [0.40, 0.49, 0.62, 0.69],
+                          "false_alarms": [0.02, 0.06, 0.13, 0.187]})
+    assert train.choose_threshold(curve, 0.15)["threshold"] == 0.10  # le plus d'erreurs sous le plafond
+    assert train.choose_threshold(curve, 0.13)["threshold"] == 0.10  # plafond atteint tout juste : admis
+    assert train.choose_threshold(curve, 0.01) is None  # aucun seuil sous le plafond
+    assert list(train.THRESHOLDS[:5]) == [0.01, 0.02, 0.03, 0.04, 0.05]  # bas de la grille au pas de 0,01
+    table = fake_table()
+    probabilities = train.cross_validate(table, grid=ONE).probabilities
+    threshold, under_cap = train.own_threshold(table, probabilities, cap=1.0)  # tout seuil admis : le plus haut rappel
+    assert under_cap and threshold in train.THRESHOLDS
+    assert train.own_threshold(table, probabilities, cap=-1.0) == (train.CONFIDENCE_THRESHOLD, False)  # secours
+    curve = train.threshold_curve(table, probabilities)
+    assert len(curve) == len(train.THRESHOLDS) and curve["false_alarms"].is_monotonic_increasing
+
+
 def test_tune_picks_the_best_point_of_the_grid():
     # Feuilles d'au moins 60 lignes sur 108 lignes d'entraînement : le modèle ne peut plus séparer les erreurs
     params = train.tune(fake_table(), grid={"min_samples_leaf": (60, 1), "max_features": ("sqrt",)})
