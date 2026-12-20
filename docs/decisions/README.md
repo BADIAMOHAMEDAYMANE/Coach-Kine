@@ -21,3 +21,4 @@ Copier [TEMPLATE.md](TEMPLATE.md).
 | [0013](0013-deploiement-par-executeur-github-sur-la-vm.md) | Déploiement continu par un exécuteur GitHub installé sur la VM | Proposée |
 | [0014](0014-ssh-ouvert-a-toutes-les-adresses.md) | Port SSH de la VM ouvert à toutes les adresses, connexion par clé seule et fail2ban | Proposée |
 | [0015](0015-regle-de-decision-par-exercice.md) | Règle de décision de `classify` : une par exercice | Proposée |
+| [0016](0016-surveillance-prometheus-grafana.md) | Surveillance de l'API en ligne avec Prometheus et Grafana, sur la VM | Proposée |
