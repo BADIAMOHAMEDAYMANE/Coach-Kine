@@ -42,8 +42,15 @@ analysés ni exécutés tant qu'on ne les copie pas.
 | 5 | Plancher F1 impossible | `sed -i.bak 's/0.40/0.99/g' infra/ci/check_models.py && rm infra/ci/check_models.py.bak` | `model` (« ÉCHEC  squat : squat-classifier@1 : f1_macro 0.429 sous le plancher 0.99 ») |
 | 6 | Seuil de latence impossible | `sed -i.bak 's/--max-p95-ms 500/--max-p95-ms 1/' .github/workflows/ci.yml && rm .github/workflows/ci.yml.bak`, puis `gh pr edit --add-label performance` | `performance` (P95 au-dessus de 1 ms) ; rapport JMeter dans les artefacts |
 
-Pour chaque ligne : la commande, puis `git add -A && git commit -m "Expérience n : …" && git push`. Ensuite, lire
-le résultat, faire une capture, puis `git revert --no-edit HEAD` avant l'expérience suivante.
+Pour chaque ligne : la commande, puis `git add <le fichier de la faute> && git commit -m "Expérience n : …" &&
+git push`. Ensuite, lire le résultat, faire une capture, puis annuler la faute avant l'expérience suivante.
+
+- **Jamais `git add -A`** : le dossier de travail peut contenir des fichiers non suivis (par exemple
+  `Claude outputs/`), qui partiraient sur GitHub avec le commit de la faute. Ajouter le fichier par son nom.
+- **`git revert --no-edit HEAD`** annule le dernier commit, pas forcément celui de la faute : après un premier
+  revert, `HEAD` est lui-même un revert. Annuler la faute par son numéro de commit (`git log --oneline`).
+- Une seule faute par push : deux fautes dans le même push s'arrêtent au premier job en échec, la seconde n'est
+  pas observée.
 
 - L'étiquette `performance` doit exister : `gh label create performance` (une fois). Le job `performance` ne tourne
   sur une PR qu'avec elle.
@@ -73,13 +80,13 @@ cette décision.
 
 | # | Date | Run ou capture | Job en échec ou alerte observée | Conforme ? |
 |---|---|---|---|---|
-| 1 | | | | |
-| 2 | | | | |
-| 3 | | | | |
-| 4 | | | | |
-| 5 | | | | |
-| 6 | | | | |
-| 7 | | | | |
-| 8 | | | | |
-| 9 | | | | |
-| Fin | | Run de `main` jusqu'à `deploy` | | |
+| 1 | 2026-12-21 | [run](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/50898419911) | `Qualité (Ruff)` : import inutilisé (F401) ; tous les autres jobs sautés, sauf `journal` (attendu) | oui |
+| 2 | | | À faire après la fusion de M1.36 : la CI n'a pas encore `ruff format --check` | — |
+| 3 | 2026-12-21 | [run](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/50901692847) | `Tests du backend` : test faux ; `sonarqube`, `performance` et `deploy` sautés ; `ruff`, contrats, frontend, modèles, bloc IA verts | oui |
+| 4 | 2026-12-21 | [run](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/50902841914) | `sonarqube` : Quality Gate refusée, « 0,0 % de couverture sur le nouveau code (80 % exigés) » ; tests du backend verts | oui |
+| 5 | 2026-12-21 | [run](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/50904779932) | `model` : « squat : squat-classifier@1 : f1_macro 0.429 sous le plancher 0.99 » et la même ligne pour le bras (0.442) ; `ai` échoue aussi (2 tests de `infra/tests` lisent le plancher) ; `sonarqube` sauté | oui |
+| 6 | 2026-12-21 | [run](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/50906900509) | `performance` : P95 de 8 à 16 ms contre un seuil de 1 ms, toutes les requêtes courtes en échec ; tous les autres jobs verts | oui |
+| 7 | | | À faire (Grafana, sur la VM) | — |
+| 8 | | | À faire (Grafana, sur la VM) | — |
+| 9 | | | Facultatif (Grafana local) | — |
+| Fin | 2026-12-21 | [run de `main`](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/50892517100) | Fusion de la PR #106 : tous les jobs verts, `deploy` compris (santé, modèles chargés en ligne) | oui |
