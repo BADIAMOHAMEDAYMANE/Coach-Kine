@@ -104,6 +104,9 @@ services:
     image: grafana/grafana:13.3.3
     restart: unless-stopped
     logging: *logging
+    # Un processus d'init évite qu'un processus de Grafana mort reste zombie : le 2026-12-21, Docker ne pouvait plus ni
+    # le tuer ni le redémarrer (« is zombie and can not be killed »)
+    init: true
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD manque dans .env (décision 0016)}
       GF_USERS_ALLOW_SIGN_UP: "false"
@@ -111,13 +114,18 @@ services:
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # Pas d'installation de plugins au démarrage : la VM n'en a pas besoin, et les téléchargements depuis grafana.com
+      # échouaient (journal du 2026-12-21)
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
     ports:
       - "127.0.0.1:3001:3000"
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
-    mem_limit: 512m
+    # 1 Go : à 512 Mo, Grafana 13 touchait sa limite pendant son démarrage (mémoire entre 217 et 436 Mo, jamais prêt en
+    # 13 minutes, puis processus tué) alors qu'il en utilise environ 270 Mo une fois installé (mesures du 2026-12-21)
+    mem_limit: 1g
     depends_on:
       prometheus:
         condition: service_healthy
