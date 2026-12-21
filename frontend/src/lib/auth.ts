@@ -2,8 +2,19 @@
 import type { Role } from "@/types/contracts";
 import { ApiRequestError, commonErrorMessage } from "./api-error";
 
-/** Même règle que EMAIL_PATTERN de contracts/coach_contracts/api.py (LoginRequest). */
-const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+/**
+ * Même règle que EMAIL_PATTERN de contracts/coach_contracts/api.py (LoginRequest) : `^[^@\s]+@[^@\s]+\.[^@\s]+$`,
+ * soit un seul @, aucun espace, et dans le domaine un point avec au moins un caractère avant et après. Vérifiée sans
+ * cette expression : sur une saisie longue pleine de points, son temps croît comme le carré de la longueur
+ * (retours arrière, alerte de sécurité de SonarQube). Ici, le temps reste proportionnel à la longueur.
+ */
+export function isEmail(value: string): boolean {
+  if (/\s/.test(value)) return false;
+  const [local, domain, ...rest] = value.split("@");
+  if (rest.length > 0 || !local || domain === undefined) return false;
+  const dot = domain.indexOf(".", 1);
+  return dot > 0 && dot < domain.length - 1;
+}
 /** LoginRequest.password : min_length=8 (C2). */
 export const MIN_PASSWORD_LENGTH = 8;
 
@@ -22,7 +33,7 @@ export interface CredentialErrors {
 export function validateCredentials(email: string, password: string): CredentialErrors {
   const errors: CredentialErrors = {};
   if (!email.trim()) errors.email = "Saisissez votre adresse e-mail.";
-  else if (!EMAIL_PATTERN.test(email.trim())) errors.email = "Adresse e-mail invalide (exemple : nom@domaine.fr).";
+  else if (!isEmail(email.trim())) errors.email = "Adresse e-mail invalide (exemple : nom@domaine.fr).";
   if (!password) errors.password = "Saisissez votre mot de passe.";
   else if (password.length < MIN_PASSWORD_LENGTH)
     errors.password = `Le mot de passe contient au moins ${MIN_PASSWORD_LENGTH} caractères.`;
