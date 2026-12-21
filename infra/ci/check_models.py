@@ -24,7 +24,7 @@ from coach_contracts.mlflow_conventions import PRODUCTION_ALIAS, REGISTERED_MODE
 # Plancher absolu de F1 macro par exercice. Il s'ajoute à la porte champion / challenger (ai/training/gate.py), qui
 # compare chaque nouvelle version à la précédente. Provisoire (2026-12-20) : un peu sous les versions @1 en production
 # (squat 0,429 ; bras 0,442), à confirmer avec M2 (squat) et M3 (bras).
-MIN_F1_MACRO = {Exercise.SQUAT: 0.40, Exercise.ARM_ABDUCTION: 0.40}
+MIN_F1_MACRO = {Exercise.SQUAT: 0.99, Exercise.ARM_ABDUCTION: 0.99}
 
 Loader = Callable[[Exercise], tuple[object | None, str | None]]
 F1Reader = Callable[[Exercise], float | None]
