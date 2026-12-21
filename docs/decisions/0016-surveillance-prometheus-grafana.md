@@ -28,7 +28,7 @@ Contraintes :
 | Accès | Ports liés à `127.0.0.1` de la VM (9090 Prometheus, 3001 Grafana : le 3000 est celui du frontend en local), ouverts par un tunnel SSH : `ssh -i ~/.ssh/coach-kine-vm_key.pem -N -L 3001:localhost:3001 azureuser@<VM>`, puis `http://localhost:3001` sur le poste |
 | Grafana | Mot de passe admin dans le `.env` de la VM (`GRAFANA_ADMIN_PASSWORD`) ; source de données, tableau de bord et alertes décrits par des fichiers versionnés (`infra/monitoring/grafana/`), rien à cliquer |
 | Conservation | Prometheus garde 15 jours et 2 Go au plus (volume `prometheus_data`) |
-| Mémoire | 512 Mo au plus pour chacun (`mem_limit`), à revoir avec la mesure de M1.20 |
+| Mémoire | Prometheus 512 Mo au plus, Grafana 1 Go (`mem_limit`). Mesure du 2026-12-21 (M1.20), VM de 7,9 Go : API 473 Mo, Prometheus 169 Mo, Grafana 268 Mo au repos. Mais Grafana 13 dépassait 512 Mo à son démarrage : il s'est arrêté, puis n'était pas prêt au bout de 13 minutes ; à 1 Go il remonte. `init: true` et `GF_PLUGINS_PREINSTALL_DISABLED` complètent le réglage |
 | Alertes | Visibles dans Grafana (Alerting → Alert rules) ; aucune notification envoyée (pas de serveur de messagerie) |
 
 Métriques de l'API (M4.24) :
