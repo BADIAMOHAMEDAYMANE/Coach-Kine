@@ -12,6 +12,8 @@ export default defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Rapport de couverture (npm test -- --coverage, M5.20)
+    "coverage/**",
     // Fichiers générés depuis les contrats : jamais modifiés à la main
     "src/types/contracts.ts",
     "src/mocks/**",
