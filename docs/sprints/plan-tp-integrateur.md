@@ -56,7 +56,7 @@ Bilan du 2026-12-20 :
 
 | Fait | # | Tâche | Dépend de | Débloque |
 |---|---|---|---|---|
-| [ ] | M4.24 | `GET /metrics` dans l'API avec `prometheus-fastapi-instrumentator` (requêtes, temps de réponse par route, mémoire du processus), plus deux métriques de l'analyse : `coach_analyses_total` (exercice, statut, modèle ou règles) et `coach_analysis_duration_seconds` (exercice) ; tests. M1 régénère `infra/backend-requirements.lock` dans la même PR | — | M1.32 |
+| [x] | M4.24 | `GET /metrics` dans l'API avec `prometheus-fastapi-instrumentator` (requêtes, temps de réponse par route, mémoire du processus), plus deux métriques de l'analyse : `coach_analyses_total` (exercice, statut, modèle ou règles) et `coach_analysis_duration_seconds` (exercice) ; tests. M1 régénère `infra/backend-requirements.lock` dans la même PR | — | M1.32 |
 | [x] | M1.31 | Décision 0016 « Surveillance » : Prometheus et Grafana sur la VM, ports liés à `127.0.0.1` (accès par tunnel SSH), `/metrics` refusé par Caddy (jamais public) ; durée de conservation et limites de mémoire fixées d'après M1.20 | M1.20 | M1.32 |
 | [x] | M1.32 | Prometheus et Grafana dans `infra/docker-compose.prod.yml` : `infra/monitoring/prometheus.yml` (lecture de `backend:8000/metrics` toutes les 15 s), volumes `prometheus_data` et `grafana_data`, mot de passe admin de Grafana dans le `.env` de la VM, `infra/vm/check.sh` complété | M4.24, M1.31 | M1.33 |
 | [x] | M1.33 | Tableau de bord et alertes Grafana provisionnés par fichiers (`infra/monitoring/grafana/`, voir ci-dessous) ; alerte « API indisponible » vérifiée en arrêtant le backend, hors démonstration | M1.32 | M1.39 |
@@ -115,7 +115,7 @@ La dernière alerte rend visible le retour silencieux aux règles constaté le 2
 |---|---|---|---|---|
 | [x] | M1.36 | Formatage : une PR « formatage seul » (`ruff format`, avec la longueur de ligne 120 déjà fixée), relue par chaque propriétaire ; puis `ruff format --check .` dans le job `lint` | — | M1.39 |
 | [x] | M1.37 | Couverture des tests Python : `pytest-cov` dans les jobs `backend` et `ai`, rapports `coverage.xml` en artefacts | — | M1.38 |
-| [ ] | M5.20 | Couverture du frontend : `vitest run --coverage` (`@vitest/coverage-v8`), rapport `lcov` | — | M1.38 |
+| [x] | M5.20 | Couverture du frontend : `vitest run --coverage` (`@vitest/coverage-v8`), rapport `lcov` | — | M1.38 |
 | [x] | M1.38 | SonarQube par la CI, en révisant la décision 0009 (détail ci-dessous) ; `deploy` dépend du job | M1.37 | M1.39 |
 
 - **Job `sonarqube`.** L'analyse automatique est désactivée. Le job (`SonarSource/sonarqube-scan-action`, secret

@@ -87,6 +87,6 @@ cette décision.
 | 5 | 2026-12-21 | [run](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/50904779932) | `model` : « squat : squat-classifier@1 : f1_macro 0.429 sous le plancher 0.99 » et la même ligne pour le bras (0.442) ; `ai` échoue aussi (2 tests de `infra/tests` lisent le plancher) ; `sonarqube` sauté | oui |
 | 6 | 2026-12-21 | [run](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/50906900509) | `performance` : P95 de 8 à 16 ms contre un seuil de 1 ms, toutes les requêtes courtes en échec ; tous les autres jobs verts | oui |
 | 7 | | | À faire (Grafana, sur la VM) | — |
-| 8 | | | À faire (Grafana, sur la VM) | — |
+| 8 | 2026-12-22 | Tableau de bord « Coach-Kine — Production », plage 24 h | « Analyses (24 h) » à 2 : `arm_abduction` et `squat`, toutes deux de source `model` (les vrais modèles, pas les règles) ; durée d'une analyse P95 d'environ 4,9 s ; requêtes par route et temps de réponse renseignés | oui |
 | 9 | | | Facultatif (Grafana local) | — |
 | Fin | 2026-12-21 | [run de `main`](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/50892517100) | Fusion de la PR #106 : tous les jobs verts, `deploy` compris (santé, modèles chargés en ligne) | oui |
