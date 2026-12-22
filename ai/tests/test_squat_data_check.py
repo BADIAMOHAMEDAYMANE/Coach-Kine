@@ -45,16 +45,33 @@ def test_camera_view_angle_and_kind():
 
 
 def test_inventory_counts_each_repetition_once():
-    reps = pd.DataFrame({"cam": [1, 2, 1, 2], "person": ["A", "A", "B", "B"], "rep": [1, 1, 1, 1],
-                         "errors": [[], [], ["SHALLOW_SQUAT"], ["SHALLOW_SQUAT"]]})
+    reps = pd.DataFrame(
+        {
+            "cam": [1, 2, 1, 2],
+            "person": ["A", "A", "B", "B"],
+            "rep": [1, 1, 1, 1],
+            "errors": [[], [], ["SHALLOW_SQUAT"], ["SHALLOW_SQUAT"]],
+        }
+    )
     table = inventory(reps)
     assert table.loc["CORRECT", "total"] == 1 and table.loc["SHALLOW_SQUAT", "total"] == 1
 
 
 def test_repetition_checks_detect_a_clear_dip():
     points = squatting_sequence(200, dips=[50])
-    reps = pd.DataFrame({"seq": [0, 0], "person": ["A", "A"], "cam": [1, 1], "view": [0, 0], "rep": [1, 2],
-                         "start": [30, 120], "end": [70, 160], "label": ["correct", "correct"], "errors": [[], []]})
+    reps = pd.DataFrame(
+        {
+            "seq": [0, 0],
+            "person": ["A", "A"],
+            "cam": [1, 1],
+            "view": [0, 0],
+            "rep": [1, 2],
+            "start": [30, 120],
+            "end": [70, 160],
+            "label": ["correct", "correct"],
+            "errors": [[], []],
+        }
+    )
     checks = repetition_checks([points], reps)
     assert checks.loc[0, "clear_dip"] and checks.loc[0, "dip"] > 30
     assert not checks.loc[1, "clear_dip"]  # aucun mouvement dans la deuxième fenêtre
@@ -65,8 +82,15 @@ def test_annotation_shift_finds_a_known_offset():
     dips = [60, 160, 260, 360]
     points = squatting_sequence(450, dips=dips)
     late = 12  # annotations en retard de 12 images sur le vrai mouvement
-    reps = pd.DataFrame({"seq": 0, "person": "A", "cam": 1, "start": [d - 15 + late for d in dips],
-                         "end": [d + 15 + late for d in dips]})
+    reps = pd.DataFrame(
+        {
+            "seq": 0,
+            "person": "A",
+            "cam": 1,
+            "start": [d - 15 + late for d in dips],
+            "end": [d + 15 + late for d in dips],
+        }
+    )
     assert abs(annotation_shift([points], reps).loc[0, "best_shift_frames"] + late) <= 1
 
 

@@ -21,8 +21,7 @@ pytest.importorskip("imageio_ffmpeg")
 FPS, FRAMES, SIZE = 10.0, 30, (160, 120)  # 3 s
 REPS = [
     Repetition(index=1, start_s=0.5, end_s=1.5, label=RepLabel.CORRECT, errors=[], key_angle_deg=95.0),
-    Repetition(index=2, start_s=1.5, end_s=2.5, label=RepLabel.INCORRECT, errors=["KNEES_INSIDE"],
-               key_angle_deg=100.0),
+    Repetition(index=2, start_s=1.5, end_s=2.5, label=RepLabel.INCORRECT, errors=["KNEES_INSIDE"], key_angle_deg=100.0),
 ]
 
 
@@ -31,8 +30,9 @@ def write_video(path: Path, size: tuple[int, int] = SIZE, frames: int = FRAMES) 
     arrondirait), pour tester qu'elles sont bien rendues paires à la sortie."""
     import imageio_ffmpeg
 
-    writer = imageio_ffmpeg.write_frames(str(path), size, fps=FPS, codec="libx264", pix_fmt_out="yuv444p",
-                                         macro_block_size=1)
+    writer = imageio_ffmpeg.write_frames(
+        str(path), size, fps=FPS, codec="libx264", pix_fmt_out="yuv444p", macro_block_size=1
+    )
     writer.send(None)
     for _ in range(frames):
         writer.send(np.full((size[1], size[0], 3), 60, dtype=np.uint8).tobytes())
@@ -105,8 +105,14 @@ def test_the_banner_names_each_error_without_accents():
 
     assert set(overlay.ERROR_LABELS) == set(RULES)  # un libellé par code du catalogue squat
     assert all(text.isascii() for text in overlay.ERROR_LABELS.values())  # la police intégrée n'a pas d'accents
-    two = Repetition(index=1, start_s=0.0, end_s=1.0, label=RepLabel.INCORRECT,
-                     errors=["LIFTED_HEELS", "NEW_CODE"], key_angle_deg=None)
+    two = Repetition(
+        index=1,
+        start_s=0.0,
+        end_s=1.0,
+        label=RepLabel.INCORRECT,
+        errors=["LIFTED_HEELS", "NEW_CODE"],
+        key_angle_deg=None,
+    )
     assert overlay.label(0.5, [two])[0] == "Squat 1 / 1 : talons qui montent + NEW_CODE"  # code inconnu : tel quel
 
 

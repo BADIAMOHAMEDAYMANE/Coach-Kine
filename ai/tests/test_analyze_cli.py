@@ -57,7 +57,7 @@ def test_the_timer_adds_up_the_stages():
 def test_the_command_line_prints_the_result_and_the_total_time(fake_video, capsys):
     assert analysis.main([fake_video, "arm_abduction"]) == 0
     out = capsys.readouterr().out
-    result = json.loads(out[:out.rindex("}") + 1])
+    result = json.loads(out[: out.rindex("}") + 1])
     assert result["status"] == "done" and result["repetitions"] == fake_repetitions(SECONDS)
     assert "Durée totale :" in out and "pour 10.0 s de vidéo" in out
 
@@ -70,7 +70,14 @@ def test_the_command_line_fails_on_an_unreadable_video(tmp_path, capsys):
 def test_python_m_uses_the_registered_exercise_modules(tmp_path):
     video = write_video(tmp_path / "bras.mp4", seconds=10, fps=10.0)
     env = {**os.environ, POSE_ENV: "fake", "PYTHONIOENCODING": "utf-8"}
-    run = subprocess.run([sys.executable, "-m", "ai.core.analyze", video, "arm_abduction"], cwd=REPO, env=env,
-                         capture_output=True, encoding="utf-8", errors="replace", timeout=120)
+    run = subprocess.run(
+        [sys.executable, "-m", "ai.core.analyze", video, "arm_abduction"],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
     assert run.returncode == 0, run.stderr[-2000:]
     assert '"status": "done"' in run.stdout and "Analyse de bras.mp4" in run.stderr

@@ -59,8 +59,11 @@ def check_exercise(exercise: Exercise, load: Loader | None = None, read_f1: F1Re
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s : %(message)s")
     if not os.environ.get(TRACKING_ENV, "").strip():
-        print(f"ÉCHEC  {TRACKING_ENV} vide. CI : variable du dépôt GitHub (Settings > Secrets and variables > "
-              "Actions > Variables) ; VM : .env", file=sys.stderr)
+        print(
+            f"ÉCHEC  {TRACKING_ENV} vide. CI : variable du dépôt GitHub (Settings > Secrets and variables > "
+            "Actions > Variables) ; VM : .env",
+            file=sys.stderr,
+        )
         return 1
     failures = 0
     for exercise in Exercise:

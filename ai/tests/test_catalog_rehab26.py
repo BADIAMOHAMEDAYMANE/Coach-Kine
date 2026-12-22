@@ -23,6 +23,9 @@ REHAB26_EXERCISE_ID = {Exercise.SQUAT: "6", Exercise.ARM_ABDUCTION: "1"}
 @pytest.mark.parametrize("exercise", list(REHAB26_EXERCISE_ID))
 def test_catalog_codes_match_rehab26(exercise):
     with open(ERROR_TYPES, encoding="utf-8", newline="") as f:
-        rehab = {row["error_code"].removeprefix("ERR_") for row in csv.DictReader(f, delimiter=";")
-                 if row["exercise_id"] == REHAB26_EXERCISE_ID[exercise]}
+        rehab = {
+            row["error_code"].removeprefix("ERR_")
+            for row in csv.DictReader(f, delimiter=";")
+            if row["exercise_id"] == REHAB26_EXERCISE_ID[exercise]
+        }
     assert set(load_catalog(CATALOGS / f"{exercise.value}.csv")) == rehab

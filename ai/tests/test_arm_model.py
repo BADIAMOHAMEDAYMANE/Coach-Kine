@@ -55,9 +55,15 @@ def synthetic_table(per_type: int = 10, people: int = 5, seed: int = 0) -> pd.Da
                 values = rng.normal(offset, 0.3, len(MODEL_FEATURES))
                 if kind_index:
                     values[kind_index] += 3.0
-                rows.append({"person": f"p{k + 1}", "type": kind, "errors": [kind] if kind_index else [],
-                             "view_angle_signed": 30.0 if j % 2 else 80.0,
-                             **dict(zip(MODEL_FEATURES, values, strict=True))})
+                rows.append(
+                    {
+                        "person": f"p{k + 1}",
+                        "type": kind,
+                        "errors": [kind] if kind_index else [],
+                        "view_angle_signed": 30.0 if j % 2 else 80.0,
+                        **dict(zip(MODEL_FEATURES, values, strict=True)),
+                    }
+                )
     table = pd.DataFrame(rows)
     table.loc[table.index[::7], MODEL_FEATURES[-2]] = np.nan
     return table
@@ -80,8 +86,9 @@ def few_iterations(monkeypatch):
 def fake_video(monkeypatch):
     """Toute vidéo lue dure 10 s à 30 images/s et donne le squelette factice (AI_POSE=fake)."""
     frames = round(SECONDS * FPS)
-    monkeypatch.setattr(analysis, "read_video_info", lambda path: VideoInfo(fps=FPS, frame_count=frames,
-                                                                             duration_s=frames / FPS))
+    monkeypatch.setattr(
+        analysis, "read_video_info", lambda path: VideoInfo(fps=FPS, frame_count=frames, duration_s=frames / FPS)
+    )
     monkeypatch.setenv(POSE_ENV, "fake")
 
 
@@ -203,9 +210,13 @@ def test_a_higher_threshold_trades_found_errors_for_fewer_false_alarms():
 
 
 def test_the_highest_threshold_keeps_every_expected_error_announced():
-    repetitions = pd.DataFrame({"attendu": ["LOW_ABDUCTION"] * 3 + ["CORRECT"],
-                                "modèle": ["LOW_ABDUCTION", "LOW_ABDUCTION", "CORRECT", "CORRECT"],
-                                "P(attendu)": [0.62, 0.48, 0.2, 0.1]})
+    repetitions = pd.DataFrame(
+        {
+            "attendu": ["LOW_ABDUCTION"] * 3 + ["CORRECT"],
+            "modèle": ["LOW_ABDUCTION", "LOW_ABDUCTION", "CORRECT", "CORRECT"],
+            "P(attendu)": [0.62, 0.48, 0.2, 0.1],
+        }
+    )
     assert m.highest_threshold(repetitions) == pytest.approx(0.48)  # 0,2 : déjà manquée ; CORRECT : sans objet
     assert m.highest_threshold(repetitions.iloc[3:]) == pytest.approx(1.0)
     assert m.highest_threshold(pd.DataFrame()) == pytest.approx(1.0)
@@ -274,13 +285,32 @@ def test_each_publication_is_a_new_challenger_and_never_the_production(command_l
     assert model_threshold(challenger) == pytest.approx(0.0)  # Random Forest : seuil du module, rangé avec lui
 
 
-def test_calibration_shows_the_threshold_tradeoff_then_each_repetition(command_line, tmp_path, capsys,
-                                                                         monkeypatch):
-    videos = pd.DataFrame([{"vidéo": "bras/calibration/p1/pexels_1.mp4", "attendu": "1 × LOW_ABDUCTION",
-                            "comptées": 1, "prédit": "LOW_ABDUCTION ×1"}])
-    repetitions = pd.DataFrame([{"vidéo": "pexels_1.mp4", "rép.": 1, "attendu": "LOW_ABDUCTION", "angle max (°)": 110.0,
-                                 "marge LOW_ABDUCTION (°)": 5.149, "P(CORRECT)": 0.2, "P(attendu)": 0.7,
-                                 "modèle": "LOW_ABDUCTION", "règles": "LOW_ABDUCTION"}])
+def test_calibration_shows_the_threshold_tradeoff_then_each_repetition(command_line, tmp_path, capsys, monkeypatch):
+    videos = pd.DataFrame(
+        [
+            {
+                "vidéo": "bras/calibration/p1/pexels_1.mp4",
+                "attendu": "1 × LOW_ABDUCTION",
+                "comptées": 1,
+                "prédit": "LOW_ABDUCTION ×1",
+            }
+        ]
+    )
+    repetitions = pd.DataFrame(
+        [
+            {
+                "vidéo": "pexels_1.mp4",
+                "rép.": 1,
+                "attendu": "LOW_ABDUCTION",
+                "angle max (°)": 110.0,
+                "marge LOW_ABDUCTION (°)": 5.149,
+                "P(CORRECT)": 0.2,
+                "P(attendu)": 0.7,
+                "modèle": "LOW_ABDUCTION",
+                "règles": "LOW_ABDUCTION",
+            }
+        ]
+    )
     monkeypatch.setattr(m, "calibration_check", lambda model: (videos, repetitions))
     assert m.main([str(tmp_path), "--calibration"]) == 0
     out = capsys.readouterr().out
@@ -357,14 +387,19 @@ def test_the_threshold_is_the_best_f1_under_the_false_alarm_ceiling(monkeypatch)
     assert m.choose_threshold(table, {"learning_rate": 0.1}) == pytest.approx(0.45)  # le plus petit des meilleurs
     assert seen == [set(table["person"])] * 2  # sur les seules personnes reçues
     always_wrong = fixed_probabilities(table, {"CORRECT": 0.05, "LOW_ABDUCTION": 0.95}, 0.55)
-    monkeypatch.setattr(m, "_person_out_probabilities",
-                        lambda judged, factory: always_wrong if type(factory()).__name__.startswith("Hist")
-                        else reference)
+    monkeypatch.setattr(
+        m,
+        "_person_out_probabilities",
+        lambda judged, factory: always_wrong if type(factory()).__name__.startswith("Hist") else reference,
+    )
     assert m.choose_threshold(table, {}) == pytest.approx(0.0)  # rien sous le plafond : le moins de fausses alertes
     hesitant = fixed_probabilities(table, {"CORRECT": 0.35, "LOW_ABDUCTION": 0.45}, 0.42)
     hesitant.loc[table["type"] != "CORRECT", "CORRECT"] = 0.3  # erreurs à peine sûres : annoncées sous 0,42
-    monkeypatch.setattr(m, "_person_out_probabilities",
-                        lambda judged, factory: hesitant if type(factory()).__name__.startswith("Hist") else reference)
+    monkeypatch.setattr(
+        m,
+        "_person_out_probabilities",
+        lambda judged, factory: hesitant if type(factory()).__name__.startswith("Hist") else reference,
+    )
     # sans plafond, le meilleur F1 serait sous 0,42 : toutes les erreurs, mais chaque correcte en fausse alerte
     assert m.choose_threshold(table, {}) == pytest.approx(0.45)
 
@@ -410,8 +445,17 @@ def test_a_gradient_boosting_run_keeps_its_threshold_through_mlflow(tmp_path, mo
     model, params = m.fit_final(table, m.GB_GRID[:1], "gradient_boosting")
     uri = "sqlite:///" + (tmp_path / "mlflow.db").as_posix()
     people = m.per_person_scores(table, table["type"])
-    logged = m.log_run(evaluate(table, table["type"]), 0.0, model, params, pd.DataFrame([params]), len(table),
-                       tracking_uri=uri, candidate="gradient_boosting", people=people)
+    logged = m.log_run(
+        evaluate(table, table["type"]),
+        0.0,
+        model,
+        params,
+        pd.DataFrame([params]),
+        len(table),
+        tracking_uri=uri,
+        candidate="gradient_boosting",
+        people=people,
+    )
     run = mlflow.MlflowClient(tracking_uri=uri).get_run(logged.run_id)
     assert run.info.run_name == "gradient-boosting" and run.data.tags["candidate"] == "gradient_boosting"
     assert run.data.tags["model_type"] == "HistGradientBoostingClassifier"

@@ -83,6 +83,7 @@ python --version                           # doit afficher 3.11.x
 pip install -e "./contracts[dev]" ruff==0.17.5
 pytest                                     # tests de contrat : tout doit passer
 ruff check .
+ruff format --check .                      # mise en forme (M1.36) ; « ruff format . » corrige
 ```
 
 Selon le rôle, ajouter (toujours **depuis le dossier du bloc**, à cause du chemin `-e ../contracts`) :
@@ -158,7 +159,7 @@ UI-PRMD (complément facultatif, politique des données du cahier des charges) :
 |---|---|---|
 | Python | `python --version` (environnement activé) | 3.11.x |
 | Contrats | `pytest` | tous les tests passent |
-| Qualité Python | `ruff check .` | « All checks passed! » |
+| Qualité Python | `ruff check .` puis `ruff format --check .` | « All checks passed! », puis « … files already formatted » |
 | Node.js (M5) | `node -v` | v22 ou v24 |
 | Frontend (M5) | `npm run typecheck` dans `frontend/` | aucune erreur |
 | Docker | `docker compose ps` | 3 services en cours d'exécution (postgres, mlflow, backend) |

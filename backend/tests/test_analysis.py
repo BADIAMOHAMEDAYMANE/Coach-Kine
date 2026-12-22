@@ -34,7 +34,12 @@ def stored_analysis(client, video_id: str) -> tuple[Status, Analysis | None]:
 
 def failing_result(exercise: Exercise) -> AnalysisResult:
     return AnalysisResult(
-        exercise=exercise, status=Status.FAILED, fps=30, duration_s=12.0, repetitions=0, correct=0,
+        exercise=exercise,
+        status=Status.FAILED,
+        fps=30,
+        duration_s=12.0,
+        repetitions=0,
+        correct=0,
         failure=AnalysisFailure(code=FailureCode.NO_PERSON_DETECTED, detail="Aucune personne détectée."),
     )
 
@@ -101,9 +106,7 @@ def test_failure_reported_by_the_ai_is_stored(start_api, mp4):
     [
         pytest.param(lambda path, exercise: 1 / 0, id="IA qui plante"),
         pytest.param(lambda path, exercise: {"pas": "un résultat"}, id="résultat invalide"),
-        pytest.param(
-            lambda path, exercise: example("analysis_result_done_arm_abduction.json"), id="mauvais exercice"
-        ),
+        pytest.param(lambda path, exercise: example("analysis_result_done_arm_abduction.json"), id="mauvais exercice"),
     ],
 )
 def test_unexpected_problems_never_leave_a_video_stuck(start_api, mp4, analyzer):
@@ -120,8 +123,11 @@ def test_missing_video_file_gives_a_failed_analysis(client, accounts, settings, 
     video = upload(client, accounts.headers(accounts.create(Role.PATIENT)), mp4(12.0))
     with accounts.repo() as repo:  # nouvelle vidéo en attente, dont le fichier n'existe pas
         missing = repo.add_video(
-            video_id=uuid.uuid4(), patient_id=uuid.UUID(video["patient_id"]), exercise=Exercise.SQUAT,
-            storage_key="absent/video.mp4", duration_s=5.0,
+            video_id=uuid.uuid4(),
+            patient_id=uuid.UUID(video["patient_id"]),
+            exercise=Exercise.SQUAT,
+            storage_key="absent/video.mp4",
+            duration_s=5.0,
         )
         repo.commit()
     client.app.state.analysis.run(missing.id)
@@ -155,8 +161,11 @@ def test_analyses_interrupted_by_a_restart_are_declared_failed(start_api, tmp_pa
         with accounts.repo() as repo:  # vidéos laissées en attente et en cours par un arrêt brutal
             for status in (Status.PENDING, Status.PROCESSING):
                 video = repo.add_video(
-                    video_id=uuid.uuid4(), patient_id=patient.id, exercise=Exercise.SQUAT,
-                    storage_key=f"{patient.id}/{status.value}.mp4", duration_s=8.0,
+                    video_id=uuid.uuid4(),
+                    patient_id=patient.id,
+                    exercise=Exercise.SQUAT,
+                    storage_key=f"{patient.id}/{status.value}.mp4",
+                    duration_s=8.0,
                 )
                 video.status = status
             repo.commit()

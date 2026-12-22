@@ -52,7 +52,6 @@ CHECKS = ("metrics", "people", "calibration", "compatibility")
 NAME = REGISTERED_MODEL[Exercise.SQUAT]
 
 
-
 def calibration_videos(videos_dir=None) -> list:
     """Chemins des vidéos de calibration dont tous les squats sont corrects (vérité terrain). Jamais de vidéo de
     test : elles ne servent qu'à l'évaluation finale."""
@@ -78,8 +77,9 @@ def calibration_false_alarms(model, videos_dir=None) -> tuple[int, int]:
     return flagged, total
 
 
-def check_calibration(challenger_model, champion_model,
-                      false_alarms: Callable[..., tuple[int, int]] | None = None) -> Check:
+def check_calibration(
+    challenger_model, champion_model, false_alarms: Callable[..., tuple[int, int]] | None = None
+) -> Check:
     """Contrôle 3 : pas plus de fausses alertes que le champion sur la calibration. Impossible si la vidéo ou le
     modèle MediaPipe manque sur ce poste. `false_alarms` : calibration_false_alarms par défaut, lue à l'appel."""
     false_alarms = false_alarms or calibration_false_alarms
@@ -92,8 +92,11 @@ def check_calibration(challenger_model, champion_model,
         return Check("calibration", None, "contrôle impossible : aucune répétition comptée sur la calibration")
     if champion is None:
         return Check("calibration", True, f"{challenger} fausse(s) alerte(s) sur {total} squats, aucun champion")
-    return Check("calibration", challenger <= champion,
-                 f"{challenger} fausse(s) alerte(s) sur {total} squats corrects, champion : {champion}")
+    return Check(
+        "calibration",
+        challenger <= champion,
+        f"{challenger} fausse(s) alerte(s) sur {total} squats corrects, champion : {champion}",
+    )
 
 
 def check_compatibility(version: str, publishable: bool, size_mb: float) -> Check:
@@ -109,8 +112,11 @@ def check_compatibility(version: str, publishable: bool, size_mb: float) -> Chec
         unknown = set(map(str, model.classes_)) - set(CLASSES)
         missing = set(MODEL_FEATURES) - set(map(str, model.feature_names_in_))
         if unknown or missing:
-            return Check("compatibility", False, f"classes inconnues {sorted(unknown)}, variables manquantes "
-                                                 f"{sorted(missing)[:3]}")
+            return Check(
+                "compatibility",
+                False,
+                f"classes inconnues {sorted(unknown)}, variables manquantes {sorted(missing)[:3]}",
+            )
         example = pd.DataFrame([[0.0] * len(MODEL_FEATURES)], columns=list(MODEL_FEATURES))
         probabilities = model_probabilities(model, example)
         threshold = model_threshold(model)
@@ -132,8 +138,9 @@ def champion(client) -> tuple[str | None, str | None]:
     return version.version, version.run_id
 
 
-def champion_judged(run_id: str, table: pd.DataFrame,
-                    threshold: float | None = None) -> tuple[dict | None, pd.DataFrame | None, str]:
+def champion_judged(
+    run_id: str, table: pd.DataFrame, threshold: float | None = None
+) -> tuple[dict | None, pd.DataFrame | None, str]:
     """Mesures et tableau par personne du champion, rejugé avec la règle du module (squat.classify) au seuil
     `threshold` (celui du champion, squat.model_threshold ; None : CONFIDENCE_THRESHOLD) à partir des probabilités
     « une personne de côté » de son essai. `table` : la table de l'entraînement en cours (dataset.feature_table).
@@ -145,21 +152,35 @@ def champion_judged(run_id: str, table: pd.DataFrame,
     try:
         text = mlflow.artifacts.load_text(f"runs:/{run_id}/probabilities.csv")
     except Exception:  # noqa: BLE001 (essai d'avant M2.15, sans ce tableau)
-        return None, None, ("essai du champion sans probabilities.csv (avant M2.15) : republier une fois le modèle "
-                            "en production (train --publish --force) pour en faire la référence")
+        return (
+            None,
+            None,
+            (
+                "essai du champion sans probabilities.csv (avant M2.15) : republier une fois le modèle "
+                "en production (train --publish --force) pour en faire la référence"
+            ),
+        )
     stored = pd.read_csv(StringIO(text), index_col=0)
     keys = list(train.PROBABILITY_KEYS)
-    same = len(stored) == len(table) and stored[keys].astype(str).to_numpy().tolist() == \
-        table[keys].astype(str).to_numpy().tolist()
+    same = (
+        len(stored) == len(table)
+        and stored[keys].astype(str).to_numpy().tolist() == table[keys].astype(str).to_numpy().tolist()
+    )
     if not same:
         return None, None, "répétitions du champion différentes de celles de cet entraînement (autre jeu de données ?)"
     predicted = classify(stored[list(CLASSES)].set_axis(table.index), threshold)
     return train.summary(table, predicted), train.per_person(table, predicted), ""
 
 
-def promote(logged, metrics: dict[str, float], people: pd.DataFrame, publishable: bool, table: pd.DataFrame,
-            force: bool = False, calibration: Callable[..., tuple[int, int]] | None = None
-            ) -> tuple[bool, str, list[Check]]:
+def promote(
+    logged,
+    metrics: dict[str, float],
+    people: pd.DataFrame,
+    publishable: bool,
+    table: pd.DataFrame,
+    force: bool = False,
+    calibration: Callable[..., tuple[int, int]] | None = None,
+) -> tuple[bool, str, list[Check]]:
     """La version publiée par train.log_run(publish=True) devient le challenger, passe les quatre contrôles et, si
     elle les réussit (ou avec `force`, sauf la compatibilité), devient le champion. `metrics` et `people` : mesures du
     challenger à son propre seuil ; `table` : table de l'entraînement, pour rejuger le champion à son seuil à lui.
@@ -174,16 +195,19 @@ def promote(logged, metrics: dict[str, float], people: pd.DataFrame, publishable
     missing = ""
     champion_model = mlflow.sklearn.load_model(f"models:/{NAME}/{champion_version}") if champion_version else None
     if champion_run:
-        champion_metrics, champion_people, missing = champion_judged(champion_run, table,
-                                                                     model_threshold(champion_model))
+        champion_metrics, champion_people, missing = champion_judged(
+            champion_run, table, model_threshold(champion_model)
+        )
     challenger_model = mlflow.sklearn.load_model(f"runs:/{logged.run_id}/model") if publishable else None
     checks = [
         Check("metrics", None, missing) if missing else check_metrics(metrics, champion_metrics),
         Check("people", None, missing) if missing else check_people(people, champion_people),
-        check_calibration(challenger_model, champion_model, calibration) if publishable
+        check_calibration(challenger_model, champion_model, calibration)
+        if publishable
         else Check("calibration", None, "candidat non publiable"),
-        check_compatibility(version, publishable,
-                            client.get_run(logged.run_id).data.metrics.get("model_size_mb", float("inf"))),
+        check_compatibility(
+            version, publishable, client.get_run(logged.run_id).data.metrics.get("model_size_mb", float("inf"))
+        ),
     ]
     failed = [check for check in checks if not check.passed]
     accepted = not failed

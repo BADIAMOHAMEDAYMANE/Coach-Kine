@@ -49,9 +49,23 @@ from ai.exercises.arm_abduction import (
 
 # Noms de la partie commune repris ici : l'outil du bras s'utilise comme avant (tests, notebooks)
 __all__ = [
-    "CATALOG", "COLUMNS", "FOLDER", "GROUND_TRUTH", "REST_WINDOW_S", "VIEW_RANGE_DEG", "VideoCheck",
-    "check_video", "clip_bounds", "cut_clip", "load_ground_truth", "main", "prepare_clips", "quality_checks",
-    "signed_view_angle", "source_file", "video_path",
+    "CATALOG",
+    "COLUMNS",
+    "FOLDER",
+    "GROUND_TRUTH",
+    "REST_WINDOW_S",
+    "VIEW_RANGE_DEG",
+    "VideoCheck",
+    "check_video",
+    "clip_bounds",
+    "cut_clip",
+    "load_ground_truth",
+    "main",
+    "prepare_clips",
+    "quality_checks",
+    "signed_view_angle",
+    "source_file",
+    "video_path",
 ]
 
 REPO = Path(__file__).resolve().parents[3]
@@ -71,8 +85,9 @@ def load_ground_truth(path: str | Path = GROUND_TRUTH, catalog: str | Path = CAT
     return common.load_ground_truth(path, catalog, FOLDER, "du bras")
 
 
-def quality_checks(world: np.ndarray, image: np.ndarray, fps: float,
-                   duration_s: float) -> tuple[dict[str, float], list[str]]:
+def quality_checks(
+    world: np.ndarray, image: np.ndarray, fps: float, duration_s: float
+) -> tuple[dict[str, float], list[str]]:
     """Mesures de qualité d'une vidéo du bras (tableaux bruts de pose.extract()) et problèmes trouvés, en français ;
     aucun problème : la vidéo est exploitable. Ne regarde ni les répétitions ni les erreurs."""
     measures, problems = frame_checks(world, image, fps, duration_s, REQUIRED_POINTS, FRAME_HINT)
@@ -82,11 +97,15 @@ def quality_checks(world: np.ndarray, image: np.ndarray, fps: float,
     world, image = clean(world), clean(image)
     view = measures["view_deg"] = signed_view_angle(world)
     if view < VIEW_RANGE_DEG[0]:
-        problems.append(f"Caméra du côté gauche de la personne ({view:+.0f}°) : le bras droit passe derrière le "
-                        "corps ; placer le téléphone à sa droite, vers 30°.")
+        problems.append(
+            f"Caméra du côté gauche de la personne ({view:+.0f}°) : le bras droit passe derrière le "
+            "corps ; placer le téléphone à sa droite, vers 30°."
+        )
     elif view > VIEW_RANGE_DEG[1]:
-        problems.append(f"Presque de profil ({view:+.0f}°) : la tête et l'épaule ne sont plus jugées ; tourner le "
-                        "téléphone vers l'avant de la personne, vers 30°.")
+        problems.append(
+            f"Presque de profil ({view:+.0f}°) : la tête et l'épaule ne sont plus jugées ; tourner le "
+            "téléphone vers l'avant de la personne, vers 30°."
+        )
 
     level = arm_level(arm_features(world, image)["arm_trunk_angle"].to_numpy())
     if level is None:
@@ -111,8 +130,13 @@ def main(argv: list[str] | None = None) -> int:
     """Contrôle les vidéos nommées (toutes par défaut) ; 0 si toutes sont exploitables, 1 sinon, 2 si une vidéo
     nommée n'est pas dans la vérité terrain. Avec --prepare : coupe seulement les extraits qui manquent (1 si l'un
     d'eux n'a pas pu l'être)."""
-    return common.main(argv, description="Contrôle des vidéos réelles du bras (M3.9).", ground_truth=GROUND_TRUTH,
-                       load=load_ground_truth, check=check_video)
+    return common.main(
+        argv,
+        description="Contrôle des vidéos réelles du bras (M3.9).",
+        ground_truth=GROUND_TRUTH,
+        load=load_ground_truth,
+        check=check_video,
+    )
 
 
 if __name__ == "__main__":

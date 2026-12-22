@@ -59,8 +59,9 @@ TASK = "M3.15"  # essais jugés comme le module décide (model.py --model ..., M
 COUNT_COLUMNS = ["comptées", "manquées", "codes justes"]
 
 
-def calibration_counts(models: dict[str, object], videos_dir: str | Path | None = None,
-                       ground_truth: str | Path | None = None) -> pd.DataFrame:
+def calibration_counts(
+    models: dict[str, object], videos_dir: str | Path | None = None, ground_truth: str | Path | None = None
+) -> pd.DataFrame:
     """Répétitions comptées, erreurs manquées (répétition annoncée correcte alors que la vidéo montre une erreur) et
     codes justes de chaque modèle (une ligne par nom de `models`) sur les vidéos de calibration du bras, comme
     analyze() : squelette extrait une fois par vidéo, puis module du bras avec chaque modèle et son seuil. Les vidéos
@@ -78,8 +79,10 @@ def calibration_counts(models: dict[str, object], videos_dir: str | Path | None 
         fps = float(points.get("fps") or analysis.read_video_info(str(path)).fps)
         expected = row["error"] or CORRECT
         for name, model in models.items():
-            announced = [rep.errors[0] if rep.errors else CORRECT
-                         for rep in analyze_arm_abduction(points["world"], points["image"], fps, model=model)]
+            announced = [
+                rep.errors[0] if rep.errors else CORRECT
+                for rep in analyze_arm_abduction(points["world"], points["image"], fps, model=model)
+            ]
             counts.loc[name, "comptées"] += len(announced)
             counts.loc[name, "codes justes"] += sum(kind == expected for kind in announced)
             if expected != CORRECT:
@@ -88,8 +91,10 @@ def calibration_counts(models: dict[str, object], videos_dir: str | Path | None 
 
 
 def _summary(counts: pd.Series) -> str:
-    return (f"{counts['manquées']} erreur(s) manquée(s) et {counts['codes justes']} code(s) juste(s) sur "
-            f"{counts['comptées']} répétitions")
+    return (
+        f"{counts['manquées']} erreur(s) manquée(s) et {counts['codes justes']} code(s) juste(s) sur "
+        f"{counts['comptées']} répétitions"
+    )
 
 
 def check_calibration(counts: pd.DataFrame | None) -> Check:
@@ -101,8 +106,7 @@ def check_calibration(counts: pd.DataFrame | None) -> Check:
     if "champion" not in counts.index:
         return Check("calibration", True, f"challenger : {_summary(challenger)}, aucun champion")
     champion = counts.loc["champion"]
-    passed = (challenger["manquées"] <= champion["manquées"]
-              and challenger["codes justes"] >= champion["codes justes"])
+    passed = challenger["manquées"] <= champion["manquées"] and challenger["codes justes"] >= champion["codes justes"]
     return Check("calibration", bool(passed), f"challenger : {_summary(challenger)} ; champion : {_summary(champion)}")
 
 
@@ -136,8 +140,14 @@ def _measures(client, run_id: str | None, role: str):
         return None, None, None
     run = client.get_run(run_id)
     if run.data.tags.get("task") != TASK:
-        return None, None, (f"essai {role} {run_id} antérieur à {TASK} (pas jugé comme le module décide) : donner "
-                            "l'essai de model.py --model random_forest --mlflow avec --champion-run")
+        return (
+            None,
+            None,
+            (
+                f"essai {role} {run_id} antérieur à {TASK} (pas jugé comme le module décide) : donner "
+                "l'essai de model.py --model random_forest --mlflow avec --champion-run"
+            ),
+        )
     people = per_person_table(client, run_id)
     if people is None:
         return None, None, f"essai {role} {run_id} sans per_person.csv"
@@ -153,8 +163,13 @@ def _production(client) -> object | None:
         return None
 
 
-def run_gate(version: str, champion_run: str | None = None, force: bool = False, dry_run: bool = False,
-             videos_dir: str | Path | None = None) -> tuple[bool, str, list[Check]]:
+def run_gate(
+    version: str,
+    champion_run: str | None = None,
+    force: bool = False,
+    dry_run: bool = False,
+    videos_dir: str | Path | None = None,
+) -> tuple[bool, str, list[Check]]:
     """Les quatre contrôles de la version `version` contre le champion, puis la décision : accepted (promue),
     refused, forced (--force : tous les contrôles sauf la compatibilité peuvent échouer) ou dry-run (contrôles seuls,
     rien n'est noté ni déplacé). Rend (promue, décision, contrôles)."""
@@ -184,8 +199,11 @@ def run_gate(version: str, champion_run: str | None = None, force: bool = False,
         checks.append(check_calibration(calibration_counts(models, videos_dir)))
     except (FileNotFoundError, OSError, ImportError, ValueError) as error:  # vidéo, MediaPipe ou modèle inutilisable
         checks.append(Check("calibration", None, f"contrôle impossible : {error}"))
-    size = (client.get_run(challenger.run_id).data.metrics.get("model_size_mb", float("inf")) if challenger.run_id
-            else float("inf"))  # version enregistrée hors d'un essai de model.py : taille inconnue
+    size = (
+        client.get_run(challenger.run_id).data.metrics.get("model_size_mb", float("inf"))
+        if challenger.run_id
+        else float("inf")
+    )  # version enregistrée hors d'un essai de model.py : taille inconnue
     checks.append(check_compatibility(str(version), size))
     accepted = all(check.passed for check in checks)
     forced = force and not accepted and checks[-1].passed
@@ -220,8 +238,14 @@ def main(argv: list[str] | None = None) -> int:
     promoted, decision, checks = run_gate(args.version, args.champion_run, args.force, args.dry_run, args.videos)
     for check in checks:
         print(f"{check.name:13s} {check.status:10s} {check.detail}")
-    print(f"Décision : {decision}" + (f" : {model_version_string(Exercise.ARM_ABDUCTION, int(args.version))} passe "
-                                      f"en {PRODUCTION_ALIAS}" if promoted else ""))
+    print(
+        f"Décision : {decision}"
+        + (
+            f" : {model_version_string(Exercise.ARM_ABDUCTION, int(args.version))} passe en {PRODUCTION_ALIAS}"
+            if promoted
+            else ""
+        )
+    )
     return 0 if promoted or (args.dry_run and all(check.passed is not None for check in checks)) else 1
 
 

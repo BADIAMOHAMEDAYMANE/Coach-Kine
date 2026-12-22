@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Pipeline en étapes : chaque étape ne démarre que si la précédente a réussi, pour échouer tôt.
-#   1. Qualité          lint (Ruff) ; journal (PR seulement, en parallèle, ne bloque pas la suite)
+#   1. Qualité          lint (Ruff : règles et mise en forme, M1.36) ; journal (PR seulement, en parallèle, ne bloque pas la suite)
 #   2. Contrats         contracts (les formats partagés par tous les blocs)
 #   3. Tests et build   frontend, backend, ai ; model : modèles en production chargés et assez bons (M1.35) ;
 #                       performance : test de charge JMeter (M1.34) ;
@@ -35,6 +35,8 @@ jobs:
       # Version fixée et paquet binaire uniquement (SonarQube, M1.28) : même version que docs/INSTALLATION.md
       - run: "pip install --only-binary=:all: ruff==0.17.5"
       - run: ruff check .
+      # Mise en forme (M1.36) : en local, « ruff format . » corrige ; les carnets Jupyter ne sont pas vérifiés
+      - run: ruff format --check --diff .
 
   # ---- Étape 2 : contrats
   contracts:
