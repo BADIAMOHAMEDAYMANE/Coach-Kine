@@ -67,8 +67,11 @@ def test_calibration_counts_each_model_on_the_calibration_videos_only(tmp_path, 
         video.touch()
     read, real = [], analysis.pose_extractor()
     monkeypatch.setattr(analysis, "pose_extractor", lambda: lambda path: read.append(Path(path).name) or real(path))
-    models = {"challenger": Always("LOW_ABDUCTION"), "champion": Always("CORRECT"),
-              "prudent": Always("LOW_ABDUCTION", sure=0.6, threshold=0.7)}  # seuil rangé : rien n'est annoncé
+    models = {
+        "challenger": Always("LOW_ABDUCTION"),
+        "champion": Always("CORRECT"),
+        "prudent": Always("LOW_ABDUCTION", sure=0.6, threshold=0.7),
+    }  # seuil rangé : rien n'est annoncé
     table = gate.calibration_counts(models, tmp_path, write_truth(tmp_path, GOOD_ROWS))
     assert read == ["pexels_1000001.mp4", "pexels_1000002.mp4"]  # squelette lu une fois ; vidéo de test jamais lue
     # vidéo 1 : 3 correctes attendues ; vidéo 2 : 3 LOW_ABDUCTION attendues
@@ -116,8 +119,9 @@ def publish(candidate: str, f1: float, false_alarms: float, people_f1: list[floa
     table = synthetic_table(per_type=3)
     scores = evaluate(table, table["type"]) | {"f1_macro": f1, "false_alarms": false_alarms}
     people = pd.DataFrame({"f1_macro": people_f1 or [f1] * 5}, index=pd.Index(PEOPLE, name="person"))
-    logged = m.log_run(scores, 0.0, model, params, pd.DataFrame([params]), len(table), publish=True,
-                       candidate=candidate, people=people)
+    logged = m.log_run(
+        scores, 0.0, model, params, pd.DataFrame([params]), len(table), publish=True, candidate=candidate, people=people
+    )
     return str(logged.registered_model_version)
 
 
@@ -141,8 +145,11 @@ def test_a_better_challenger_takes_production_and_the_champion_becomes_previous(
     assert promoted and decision == "accepted" and [check.passed for check in checks] == [True] * 4
     assert aliases(registry) == {PRODUCTION_ALIAS: version, gate.PREVIOUS_ALIAS: "1"}  # challenger retiré
     tags = registry.get_model_version(NAME, version).tags
-    assert tags["gate"] == "accepted" and tags["check_calibration"] == "pass" and "seuil de confiance 0.2" in \
-        tags["gate_reason"]
+    assert (
+        tags["gate"] == "accepted"
+        and tags["check_calibration"] == "pass"
+        and "seuil de confiance 0.2" in tags["gate_reason"]
+    )
 
 
 @pytest.mark.filterwarnings("ignore::DeprecationWarning")
@@ -173,10 +180,15 @@ def test_an_older_champion_run_needs_a_m315_reference(registry, monkeypatch):
     version = publish("gradient_boosting", f1=0.49, false_alarms=0.30)
     promoted, _, checks = gate.run_gate(version, dry_run=True)
     assert not promoted and checks[0].passed is None and "--champion-run" in checks[0].detail
-    reference = m.log_run(evaluate(synthetic_table(per_type=3), synthetic_table(per_type=3)["type"])
-                          | {"f1_macro": 0.44, "false_alarms": 0.31}, 0.0,
-                          *trained("random_forest"), pd.DataFrame(), 90,
-                          people=pd.DataFrame({"f1_macro": [0.44] * 5}, index=pd.Index(PEOPLE, name="person")))
+    reference = m.log_run(
+        evaluate(synthetic_table(per_type=3), synthetic_table(per_type=3)["type"])
+        | {"f1_macro": 0.44, "false_alarms": 0.31},
+        0.0,
+        *trained("random_forest"),
+        pd.DataFrame(),
+        90,
+        people=pd.DataFrame({"f1_macro": [0.44] * 5}, index=pd.Index(PEOPLE, name="person")),
+    )
     promoted, decision, checks = gate.run_gate(version, champion_run=reference.run_id, dry_run=True)
     assert decision == "dry-run" and not promoted and [check.passed for check in checks] == [True] * 4
     assert aliases(registry) == {PRODUCTION_ALIAS: "1", m.CHALLENGER_ALIAS: version}
@@ -191,8 +203,9 @@ def test_compatibility_reads_the_version_like_analyze(registry):
     assert gate.check_compatibility(version, 500.0).passed is False  # mémoire de la VM
     table = synthetic_table(per_type=2)
     partial = m.make_model(n_trees=5).fit(table[MODEL_FEATURES[:-1]], table["type"])
-    mlflow.sklearn.log_model(partial, name="model", registered_model_name=NAME,
-                             skops_trusted_types=["sklearn.tree._tree.Tree"])
+    mlflow.sklearn.log_model(
+        partial, name="model", registered_model_name=NAME, skops_trusted_types=["sklearn.tree._tree.Tree"]
+    )
     check = gate.check_compatibility("2", 0.1)
     assert check.passed is False and "view_angle_estimated" in check.detail  # variable du module absente
     bad = m.make_model(candidate="gradient_boosting").fit(table[MODEL_FEATURES], table["type"])

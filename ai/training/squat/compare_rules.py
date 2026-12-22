@@ -44,8 +44,10 @@ from ai.training.squat.tracking import REPO, experiment_run, log_tables
 TASK = "M2.15"
 FALSE_ALARM_CAP = train.FALSE_ALARM_CAP  # au plus 15 % de squats corrects signalés faux (niveau des règles, M2.8)
 CURVE_COLUMNS = ["f1_macro", "recall_incorrect", "false_alarms", "accuracy"]
-THRESHOLDS = {"plus_probable": np.round(np.arange(0.0, 0.95, 0.05), 2),
-              "p_correct": train.THRESHOLDS}  # même grille que le seuil posé sur le modèle par train.py
+THRESHOLDS = {
+    "plus_probable": np.round(np.arange(0.0, 0.95, 0.05), 2),
+    "p_correct": train.THRESHOLDS,
+}  # même grille que le seuil posé sur le modèle par train.py
 COLORS = {"plus_probable": "#257de0", "p_correct": "#f47230"}  # palette validée (contraste : étiquettes directes)
 MARKERS = {"plus_probable": "o", "p_correct": "s"}
 # Nom de chaque courbe : près du point aux fausses alertes données, du côté où l'autre courbe ne passe pas
@@ -65,8 +67,11 @@ RULES_OF_DECISION = {"plus_probable": most_probable, "p_correct": classify}
 
 def curves(table: pd.DataFrame, probabilities: pd.DataFrame) -> pd.DataFrame:
     """Mesures de chaque règle à chacun de ses seuils (une ligne par règle et par seuil)."""
-    rows = [{"rule": rule, "threshold": float(t), **train.summary(table, decide(probabilities, float(t)))}
-            for rule, decide in RULES_OF_DECISION.items() for t in THRESHOLDS[rule]]
+    rows = [
+        {"rule": rule, "threshold": float(t), **train.summary(table, decide(probabilities, float(t)))}
+        for rule, decide in RULES_OF_DECISION.items()
+        for t in THRESHOLDS[rule]
+    ]
     return pd.DataFrame(rows)
 
 
@@ -86,10 +91,18 @@ def at_equal_false_alarms(table: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for _, row in old.iterrows():
         match = new.iloc[int((new["false_alarms"] - row["false_alarms"]).abs().argmin())]
-        rows.append({"plus_probable_seuil": row["threshold"], "plus_probable_fausses_alertes": row["false_alarms"],
-                     "plus_probable_reperees": row["recall_incorrect"], "plus_probable_f1": row["f1_macro"],
-                     "p_correct_seuil": match["threshold"], "p_correct_fausses_alertes": match["false_alarms"],
-                     "p_correct_reperees": match["recall_incorrect"], "p_correct_f1": match["f1_macro"]})
+        rows.append(
+            {
+                "plus_probable_seuil": row["threshold"],
+                "plus_probable_fausses_alertes": row["false_alarms"],
+                "plus_probable_reperees": row["recall_incorrect"],
+                "plus_probable_f1": row["f1_macro"],
+                "p_correct_seuil": match["threshold"],
+                "p_correct_fausses_alertes": match["false_alarms"],
+                "p_correct_reperees": match["recall_incorrect"],
+                "p_correct_f1": match["f1_macro"],
+            }
+        )
     return pd.DataFrame(rows)
 
 
@@ -102,9 +115,16 @@ def calibration(model, threshold: float, videos: Sequence[str | Path]) -> pd.Dat
         reps, probabilities = train.video_probabilities(model, video)
         for rule, decide, t in (("plus_probable", most_probable, 0.0), ("p_correct", classify, threshold)):
             predicted = decide(probabilities, t) if len(reps) else pd.Series(dtype=object)
-            rows.append({"video": Path(video).name, "rule": rule, "threshold": t, "squats": len(reps),
-                         "false_alarms": int((predicted != CORRECT).sum()),
-                         "labels": " ".join(predicted.astype(str))})
+            rows.append(
+                {
+                    "video": Path(video).name,
+                    "rule": rule,
+                    "threshold": t,
+                    "squats": len(reps),
+                    "false_alarms": int((predicted != CORRECT).sum()),
+                    "labels": " ".join(predicted.astype(str)),
+                }
+            )
     return pd.DataFrame(rows)
 
 
@@ -118,21 +138,48 @@ def figure(table: pd.DataFrame, chosen: pd.Series | None = None, cap: float = FA
 
     fig, ax = plt.subplots(figsize=(7.5, 5))
     ax.axvline(cap, color="#5c5c5c", linestyle=(0, (4, 3)), linewidth=1)
-    ax.annotate(f"plafond {cap:.0%}", (cap, 0.04), xytext=(4, 0), textcoords="offset points", fontsize=9,
-                color="#5c5c5c")
+    ax.annotate(
+        f"plafond {cap:.0%}", (cap, 0.04), xytext=(4, 0), textcoords="offset points", fontsize=9, color="#5c5c5c"
+    )
     for rule, group in table.groupby("rule", sort=False):
         group = group.sort_values("false_alarms")
-        ax.plot(group["false_alarms"], group["recall_incorrect"], color=COLORS[rule], linewidth=2,
-                marker=MARKERS[rule], markersize=5)
+        ax.plot(
+            group["false_alarms"],
+            group["recall_incorrect"],
+            color=COLORS[rule],
+            linewidth=2,
+            marker=MARKERS[rule],
+            markersize=5,
+        )
         near, offset = LABELS_AT[rule]
         point = group.iloc[int((group["false_alarms"] - near).abs().argmin())]
-        ax.annotate(f"règle {rule}", (point["false_alarms"], point["recall_incorrect"]), xytext=offset,
-                    textcoords="offset points", fontsize=9, color="#1f1f1f")
+        ax.annotate(
+            f"règle {rule}",
+            (point["false_alarms"], point["recall_incorrect"]),
+            xytext=offset,
+            textcoords="offset points",
+            fontsize=9,
+            color="#1f1f1f",
+        )
     if chosen is not None:
-        ax.plot(chosen["false_alarms"], chosen["recall_incorrect"], marker="o", markersize=11, fillstyle="none",
-                color="#1f1f1f", markeredgewidth=1.5)
-        ax.annotate(f"retenu : seuil {chosen['threshold']:.2f}", (chosen["false_alarms"], chosen["recall_incorrect"]),
-                    xytext=(-12, 14), textcoords="offset points", fontsize=9, color="#1f1f1f", ha="right")
+        ax.plot(
+            chosen["false_alarms"],
+            chosen["recall_incorrect"],
+            marker="o",
+            markersize=11,
+            fillstyle="none",
+            color="#1f1f1f",
+            markeredgewidth=1.5,
+        )
+        ax.annotate(
+            f"retenu : seuil {chosen['threshold']:.2f}",
+            (chosen["false_alarms"], chosen["recall_incorrect"]),
+            xytext=(-12, 14),
+            textcoords="offset points",
+            fontsize=9,
+            color="#1f1f1f",
+            ha="right",
+        )
     ax.set_xlabel("Fausses alertes (squats corrects signalés faux)", fontsize=9, color="#5c5c5c")
     ax.set_ylabel("Erreurs repérées (rappel des incorrects)", fontsize=9, color="#5c5c5c")
     ax.set_xlim(0, 1)
@@ -142,15 +189,25 @@ def figure(table: pd.DataFrame, chosen: pd.Series | None = None, cap: float = FA
     ax.tick_params(colors="#5c5c5c", labelsize=9)
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
-    ax.set_title("Squat : règles de décision, chaque personne jugée sans elle (REHAB26)\n"
-                 "plus haut et plus à gauche = mieux", fontsize=10, loc="left", color="#1f1f1f")
+    ax.set_title(
+        "Squat : règles de décision, chaque personne jugée sans elle (REHAB26)\nplus haut et plus à gauche = mieux",
+        fontsize=10,
+        loc="left",
+        color="#1f1f1f",
+    )
     fig.tight_layout()
     return fig
 
 
-def run(table: pd.DataFrame, probabilities: pd.DataFrame, cap: float = FALSE_ALARM_CAP,
-        calibrated: pd.DataFrame | None = None, calibration_note: str = "", candidate: Candidate | None = None,
-        tracking_uri: str | None = None) -> tuple[str, pd.DataFrame, pd.Series]:
+def run(
+    table: pd.DataFrame,
+    probabilities: pd.DataFrame,
+    cap: float = FALSE_ALARM_CAP,
+    calibrated: pd.DataFrame | None = None,
+    calibration_note: str = "",
+    candidate: Candidate | None = None,
+    tracking_uri: str | None = None,
+) -> tuple[str, pd.DataFrame, pd.Series]:
     """Calcule les courbes des deux règles pour les probabilités du modèle `candidate` (le Random Forest par
     défaut), choisit le seuil sous le plafond `cap` et enregistre l'essai, avec le résultat sur la calibration
     (`calibrated`, ou `calibration_note` s'il n'a pas pu être obtenu). Rend l'id de l'essai, les courbes et le point
@@ -167,27 +224,49 @@ def run(table: pd.DataFrame, probabilities: pd.DataFrame, cap: float = FALSE_ALA
     except ValueError:  # plafond non tenu : l'essai reste enregistré, sans seuil retenu
         chosen = None
     name = "regles-de-decision" if candidate.name == DEFAULT else f"regles-de-decision-{candidate.name}"
-    with experiment_run("rule_comparison", TASK, name, tracking_uri,
-                        tags={"model_type": candidate.model_type, "candidate": candidate.name}) as run_info:
-        mlflow.log_params({"rules": ",".join(RULES_OF_DECISION), "rows": len(table),
-                           "people": table["person"].nunique(), "decision_rule": DECISION_RULE,
-                           "false_alarm_cap": cap})
+    with experiment_run(
+        "rule_comparison",
+        TASK,
+        name,
+        tracking_uri,
+        tags={"model_type": candidate.model_type, "candidate": candidate.name},
+    ) as run_info:
+        mlflow.log_params(
+            {
+                "rules": ",".join(RULES_OF_DECISION),
+                "rows": len(table),
+                "people": table["person"].nunique(),
+                "decision_rule": DECISION_RULE,
+                "false_alarm_cap": cap,
+            }
+        )
         now = int(time.time() * 1000)
-        points = [Metric(f"{row['rule']}_{name}", float(row[name]), now, int(round(row["threshold"] * 100)))
-                  for _, row in measured.iterrows() for name in CURVE_COLUMNS]
+        points = [
+            Metric(f"{row['rule']}_{name}", float(row[name]), now, int(round(row["threshold"] * 100)))
+            for _, row in measured.iterrows()
+            for name in CURVE_COLUMNS
+        ]
         if chosen is not None:
             points += [Metric(f"chosen_{name}", float(chosen[name]), now, 0) for name in CURVE_COLUMNS]
         mlflow.MlflowClient().log_batch(run_info.info.run_id, metrics=points)  # une seule requête au serveur
-        tags = {"chosen_threshold": f"{chosen['threshold']:.2f}" if chosen is not None else "aucun",
-                "module_threshold": f"{CONFIDENCE_THRESHOLD:.2f}",
-                "calibration": "fait" if calibrated is not None else (calibration_note or "non fait")[:5000]}
-        tables = {"courbes": measured.set_index(["rule", "threshold"]),
-                  "a_fausses_alertes_egales": at_equal_false_alarms(measured)}
+        tags = {
+            "chosen_threshold": f"{chosen['threshold']:.2f}" if chosen is not None else "aucun",
+            "module_threshold": f"{CONFIDENCE_THRESHOLD:.2f}",
+            "calibration": "fait" if calibrated is not None else (calibration_note or "non fait")[:5000],
+        }
+        tables = {
+            "courbes": measured.set_index(["rule", "threshold"]),
+            "a_fausses_alertes_egales": at_equal_false_alarms(measured),
+        }
         if calibrated is not None:
             tables["calibration"] = calibrated
             mine = calibrated[calibrated["rule"] == DECISION_RULE]
-            mlflow.log_metrics({"calibration_false_alarms": int(mine["false_alarms"].sum()),
-                                "calibration_squats": int(mine["squats"].sum())})
+            mlflow.log_metrics(
+                {
+                    "calibration_false_alarms": int(mine["false_alarms"].sum()),
+                    "calibration_squats": int(mine["squats"].sum()),
+                }
+            )
         mlflow.set_tags(tags)
         log_tables(tables)
         mlflow.log_figure(figure(measured, chosen, cap), "regles.png")
@@ -199,15 +278,25 @@ def main(argv: list[str] | None = None) -> str:
     le plafond, vérification sur la calibration avec le modèle final (train.fit_final, celui que publie
     train --publish)."""
     available = candidates()
-    parser = argparse.ArgumentParser(description="Règle de décision et seuil du squat, choisis et enregistrés dans "
-                                                 "MLflow.")
+    parser = argparse.ArgumentParser(
+        description="Règle de décision et seuil du squat, choisis et enregistrés dans MLflow."
+    )
     parser.add_argument("datasets", nargs="?", default=None, help="dossier des jeux (défaut : KINE_DATASETS)")
-    parser.add_argument("--model", default=DEFAULT, choices=sorted(available),
-                        help=f"modèle dont on choisit le seuil (défaut : {DEFAULT}, celui en production)")
-    parser.add_argument("--cap", type=float, default=FALSE_ALARM_CAP,
-                        help=f"plafond de fausses alertes (défaut : {FALSE_ALARM_CAP})")
-    parser.add_argument("--video", action="append", default=[],
-                        help="vidéo de squats corrects en plus de la calibration p1 (ex. p1 en 4K) ; répétable")
+    parser.add_argument(
+        "--model",
+        default=DEFAULT,
+        choices=sorted(available),
+        help=f"modèle dont on choisit le seuil (défaut : {DEFAULT}, celui en production)",
+    )
+    parser.add_argument(
+        "--cap", type=float, default=FALSE_ALARM_CAP, help=f"plafond de fausses alertes (défaut : {FALSE_ALARM_CAP})"
+    )
+    parser.add_argument(
+        "--video",
+        action="append",
+        default=[],
+        help="vidéo de squats corrects en plus de la calibration p1 (ex. p1 en 4K) ; répétable",
+    )
     args = parser.parse_args(argv)
     datasets_dir = args.datasets or os.environ.get("KINE_DATASETS") or REPO.parent / "datasets"
 
@@ -232,15 +321,21 @@ def main(argv: list[str] | None = None) -> str:
     print(at_equal_false_alarms(measured).round(3).to_string(index=False))
     if chosen is None:
         lowest = measured[measured["rule"] == DECISION_RULE].sort_values("threshold").iloc[0]
-        print(f"Aucun seuil pour {candidate.name} sous {args.cap:.0%} de fausses alertes (au seuil "
-              f"{lowest['threshold']:.2f} : {lowest['false_alarms']:.3f}) ; essai MLflow : {run_id}")
+        print(
+            f"Aucun seuil pour {candidate.name} sous {args.cap:.0%} de fausses alertes (au seuil "
+            f"{lowest['threshold']:.2f} : {lowest['false_alarms']:.3f}) ; essai MLflow : {run_id}"
+        )
         return run_id
-    print(f"Seuil retenu pour {candidate.name} (règle {DECISION_RULE}, au plus {args.cap:.0%} de fausses alertes) : "
-          f"{chosen['threshold']:.2f} — fausses alertes {chosen['false_alarms']:.3f}, erreurs repérées "
-          f"{chosen['recall_incorrect']:.3f}, F1 macro {chosen['f1_macro']:.3f}")
+    print(
+        f"Seuil retenu pour {candidate.name} (règle {DECISION_RULE}, au plus {args.cap:.0%} de fausses alertes) : "
+        f"{chosen['threshold']:.2f} — fausses alertes {chosen['false_alarms']:.3f}, erreurs repérées "
+        f"{chosen['recall_incorrect']:.3f}, F1 macro {chosen['f1_macro']:.3f}"
+    )
     print(calibrated.to_string(index=False) if calibrated is not None else f"Calibration : {note}")
-    print("train --publish pose ce seuil sur le modèle publié (squat.model_threshold) ; squat.CONFIDENCE_THRESHOLD "
-          f"({CONFIDENCE_THRESHOLD}) ne sert qu'aux modèles qui n'en portent pas")
+    print(
+        "train --publish pose ce seuil sur le modèle publié (squat.model_threshold) ; squat.CONFIDENCE_THRESHOLD "
+        f"({CONFIDENCE_THRESHOLD}) ne sert qu'aux modèles qui n'en portent pas"
+    )
     print(f"Essai MLflow : {run_id}")
     return run_id
 

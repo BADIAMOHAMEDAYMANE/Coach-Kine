@@ -51,8 +51,9 @@ def load_ground_truth(path: str | Path = GROUND_TRUTH, catalog: str | Path = CAT
     return common.load_ground_truth(path, catalog, FOLDER, "du squat")
 
 
-def quality_checks(world: np.ndarray, image: np.ndarray, fps: float,
-                   duration_s: float) -> tuple[dict[str, float], list[str]]:
+def quality_checks(
+    world: np.ndarray, image: np.ndarray, fps: float, duration_s: float
+) -> tuple[dict[str, float], list[str]]:
     """Mesures de qualité d'une vidéo du squat (tableaux bruts de pose.extract()) et problèmes trouvés, en français ;
     aucun problème : la vidéo est exploitable. Ne regarde ni les répétitions ni les erreurs.
 
@@ -89,8 +90,13 @@ def main(argv: list[str] | None = None) -> int:
     """Contrôle les vidéos nommées (toutes par défaut) ; 0 si toutes sont exploitables, 1 sinon, 2 si une vidéo
     nommée n'est pas dans la vérité terrain. Avec --prepare : coupe seulement les extraits qui manquent (1 si l'un
     d'eux n'a pas pu l'être)."""
-    return common.main(argv, description="Contrôle des vidéos réelles du squat (M2.9).", ground_truth=GROUND_TRUTH,
-                       load=load_ground_truth, check=check_video)
+    return common.main(
+        argv,
+        description="Contrôle des vidéos réelles du squat (M2.9).",
+        ground_truth=GROUND_TRUTH,
+        load=load_ground_truth,
+        check=check_video,
+    )
 
 
 if __name__ == "__main__":

@@ -56,8 +56,9 @@ def test_counting_is_the_same_with_or_without_a_model(small_forest):
     world, image = three_lifts()
     without = analyze_arm_abduction(world, image, FPS)
     with_model = analyze_arm_abduction(world, image, FPS, model=small_forest)
-    assert [(r.index, r.start_s, r.end_s, r.key_angle_deg) for r in without] == \
-           [(r.index, r.start_s, r.end_s, r.key_angle_deg) for r in with_model]
+    assert [(r.index, r.start_s, r.end_s, r.key_angle_deg) for r in without] == [
+        (r.index, r.start_s, r.end_s, r.key_angle_deg) for r in with_model
+    ]
     assert len(with_model) == 3 and all(set(r.errors) <= set(CLASSES) - {CORRECT} for r in with_model)
 
 
@@ -76,8 +77,9 @@ def test_the_confidence_threshold_holds_back_unsure_errors(monkeypatch):
     assert errors_with(unsure, world, image) == [["ARM_FORWARD"]] * 3  # seuil 0 : classe la plus probable
     monkeypatch.setattr(arm, "CONFIDENCE_THRESHOLD", 0.5)  # le seuil se règle en changeant une seule valeur
     assert errors_with(unsure, world, image) == [[]] * 3
-    probabilities = pd.DataFrame([[0.3, 0.0, 0.45, 0.25, 0.0, 0.0], [0.5, 0.5, 0.0, 0.0, 0.0, 0.0]],
-                                 columns=list(CLASSES))
+    probabilities = pd.DataFrame(
+        [[0.3, 0.0, 0.45, 0.25, 0.0, 0.0], [0.5, 0.5, 0.0, 0.0, 0.0, 0.0]], columns=list(CLASSES)
+    )
     assert list(arm.classify(probabilities, 0.4)) == ["ARM_FORWARD", CORRECT]  # égalité avec CORRECT : rien
     assert list(arm.classify(probabilities, 0.5)) == [CORRECT, CORRECT]  # 0,45 < 0,5 : pas d'erreur annoncée
 
@@ -145,7 +147,7 @@ def test_rehab26_module_labels_match_the_model_on_an_unseen_person():
     seq = int(reps.loc[reps["person"] == person, "seq"].iloc[0])
     block = reps[(reps["seq"] == seq) & (reps["view"] == reps.loc[reps["seq"] == seq, "view"].iloc[0])]
     first, last = max(int(block["start"].min()) - 45, 0), int(block["end"].max()) + 45  # un bloc, comme une vidéo
-    world, image = worlds[seq][first:last + 1], images[seq][first:last + 1]
+    world, image = worlds[seq][first : last + 1], images[seq][first : last + 1]
 
     without = analyze_arm_abduction(world, image, FPS)
     with_model = analyze_arm_abduction(world, image, FPS, model=model)

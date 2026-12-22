@@ -25,8 +25,11 @@ HAS_REHAB26 = (DATASETS / "rehab26" / "Segmentation.csv").exists()
 # Personne debout face à la caméra, espace « world » (mètres ; x vers la gauche de la personne, y vers le bas,
 # z négatif = vers la caméra, donc vers l'avant de la personne). Seuls les points du bras sont renseignés.
 BODY = {
-    "nose": (0.0, -0.62, -0.10), "left_shoulder": (0.18, -0.48, 0.0), "right_shoulder": (-0.18, -0.48, 0.0),
-    "left_hip": (0.10, 0.0, 0.0), "right_hip": (-0.10, 0.0, 0.0),
+    "nose": (0.0, -0.62, -0.10),
+    "left_shoulder": (0.18, -0.48, 0.0),
+    "right_shoulder": (-0.18, -0.48, 0.0),
+    "left_hip": (0.10, 0.0, 0.0),
+    "right_hip": (-0.10, 0.0, 0.0),
 }
 LATERAL, UP, FORWARD = np.array([1.0, 0.0, 0.0]), np.array([0.0, -1.0, 0.0]), np.array([0.0, 0.0, -1.0])
 IMAGE_FEATURES = ["ear_shoulder_gap", "shoulder_tilt"]  # variables mesurées dans l'image (points « image »)
@@ -151,8 +154,9 @@ def test_forward_axis_stays_on_the_side_of_the_nose_in_a_mirrored_video():
 def test_fake_skeleton_of_m35_is_measured_back(monkeypatch):
     # Le squelette factice (M3.5) lève le bras droit de 10° à 160° : arm_features() doit retrouver cet angle
     fps, frames = 30.0, 300
-    monkeypatch.setattr(analysis, "read_video_info", lambda path: VideoInfo(fps=fps, frame_count=frames,
-                                                                             duration_s=frames / fps))
+    monkeypatch.setattr(
+        analysis, "read_video_info", lambda path: VideoInfo(fps=fps, frame_count=frames, duration_s=frames / fps)
+    )
     points = fake_extract("video.mp4")
     features = arm_features(points["world"], points["image"])
     expected = fake_arm_angle(np.arange(frames) / fps, fake_repetitions(frames / fps))
@@ -211,7 +215,12 @@ def test_rehab26_each_error_is_seen_by_its_key_variable():
     assert len(table) == 556 * 3 and (table["view_angle_signed"].abs() == table["view_angle"]).all()
     assert list(KEY_VARIABLES) == ["LOW_ABDUCTION", "ARM_FORWARD", "BENT_ARM", "ELEVATED_SHOULDER", "HEAD_TO_SIDE"]
     filmable = table[table["view_kind"] != "profil"]  # de face ou de biais : les vues où le bras reste visible
-    minimum = {"LOW_ABDUCTION": 0.95, "ARM_FORWARD": 0.75, "BENT_ARM": 0.85, "ELEVATED_SHOULDER": 0.8,
-               "HEAD_TO_SIDE": 0.85}
+    minimum = {
+        "LOW_ABDUCTION": 0.95,
+        "ARM_FORWARD": 0.75,
+        "BENT_ARM": 0.85,
+        "ELEVATED_SHOULDER": 0.8,
+        "HEAD_TO_SIDE": 0.85,
+    }
     for error, column in KEY_VARIABLES.items():
         assert separation(filmable, error, column) > minimum[error], error

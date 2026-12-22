@@ -103,8 +103,10 @@ def _row_problems(row: dict[str, str], codes: set[str], folder: str, catalog_nam
         problems.append(f"groupe « {group} » : calibration ou test")
     path = PurePosixPath(video)
     if path.parent != PurePosixPath(folder, group, person) or not FILE_NAME.fullmatch(path.name):
-        problems.append(f"vidéo « {video} » : à ranger dans {folder}/{group}/{person}/ sous un nom de fichier simple "
-                        "(lettres, chiffres, - _ .)")
+        problems.append(
+            f"vidéo « {video} » : à ranger dans {folder}/{group}/{person}/ sous un nom de fichier simple "
+            "(lettres, chiffres, - _ .)"
+        )
     if path.suffix.lower() not in ACCEPTED_VIDEO_EXTENSIONS:
         problems.append(f"vidéo « {video} » : MP4 ou MOV")
     if not repetitions.isdigit() or int(repetitions) < 1:
@@ -137,9 +139,15 @@ def source_file(source: str) -> str | None:
         return None
     site = SITE.fullmatch(page.netloc)
     path = page.path.removesuffix("/")
-    number = path[len(path.rstrip(string.digits)):]  # chiffres de la fin du chemin : numéro de la vidéo
-    if (not source.startswith("https://") or site is None or not number or page.query or page.fragment
-            or any(char.isspace() for char in source)):
+    number = path[len(path.rstrip(string.digits)) :]  # chiffres de la fin du chemin : numéro de la vidéo
+    if (
+        not source.startswith("https://")
+        or site is None
+        or not number
+        or page.query
+        or page.fragment
+        or any(char.isspace() for char in source)
+    ):
         return None
     return f"{site[1]}_{number}.mp4"
 
@@ -207,8 +215,9 @@ def prepare_clips(truth: pd.DataFrame, videos_dir: str | Path) -> tuple[list[str
             continue
         source = video_path(videos_dir, f"sources/{name}")
         if not source.is_file():
-            problems.append(f"{row['video']} : vidéo d'origine absente, à télécharger dans sources/{name} "
-                            f"({row['source']})")
+            problems.append(
+                f"{row['video']} : vidéo d'origine absente, à télécharger dans sources/{name} ({row['source']})"
+            )
             continue
         start, end = clip_bounds(row["clip"]) if row["clip"] else (0.0, math.inf)
         try:
@@ -223,8 +232,9 @@ def prepare_clips(truth: pd.DataFrame, videos_dir: str | Path) -> tuple[list[str
     return written, problems
 
 
-def frame_checks(world: np.ndarray, image: np.ndarray, fps: float, duration_s: float,
-                 required_points: Sequence[str], frame_hint: str) -> tuple[dict[str, float], list[str]]:
+def frame_checks(
+    world: np.ndarray, image: np.ndarray, fps: float, duration_s: float, required_points: Sequence[str], frame_hint: str
+) -> tuple[dict[str, float], list[str]]:
     """Contrôles communs d'une vidéo (tableaux bruts de pose.extract()) : règles d'analyze() (NO_PERSON_DETECTED,
     LOW_VISIBILITY) et points utiles dans le cadre. frame_hint : conseil donné quand le corps sort du cadre.
     Renvoie les mesures (person_ratio, visible_ratio, inside_ratio ; view_deg à NaN, rempli par l'exercice) et les
@@ -235,8 +245,12 @@ def frame_checks(world: np.ndarray, image: np.ndarray, fps: float, duration_s: f
     except analysis.AnalysisFailed as failed:
         problems.append(failed.failure.detail)
     detected = ~np.isnan(world).all(axis=(1, 2))
-    measures = {"person_ratio": float(detected.mean()) if len(world) else 0.0, "visible_ratio": math.nan,
-                "inside_ratio": math.nan, "view_deg": math.nan}
+    measures = {
+        "person_ratio": float(detected.mean()) if len(world) else 0.0,
+        "visible_ratio": math.nan,
+        "inside_ratio": math.nan,
+        "view_deg": math.nan,
+    }
     if not detected.any():
         return measures, problems
 
@@ -248,8 +262,10 @@ def frame_checks(world: np.ndarray, image: np.ndarray, fps: float, duration_s: f
     measures["inside_ratio"] = float(inside.all(axis=1).mean())
     if measures["inside_ratio"] < MIN_INSIDE_RATIO:
         worst = required_points[int(np.argmin(inside.mean(axis=0)))]
-        problems.append(f"Corps hors du cadre sur {round(100 * (1 - measures['inside_ratio']))} % des images (le plus "
-                        f"souvent : {worst}) : {frame_hint}")
+        problems.append(
+            f"Corps hors du cadre sur {round(100 * (1 - measures['inside_ratio']))} % des images (le plus "
+            f"souvent : {worst}) : {frame_hint}"
+        )
     return measures, problems
 
 
@@ -318,21 +334,29 @@ def _module_text(check: VideoCheck, expected: dict) -> str:
 def report(checks: list[VideoCheck], truth: pd.DataFrame) -> str:
     """Tableau d'une ligne par vidéo, puis ce qu'il faut écarter ou remplacer, et le bilan."""
     expected = truth.set_index("video").to_dict("index")
-    rows = [{
-        "vidéo": PurePosixPath(check.video).name, "groupe": check.group,
-        "durée": "—" if math.isnan(check.duration_s) else f"{check.duration_s:.1f} s".replace(".", ","),
-        "personne": _percent(check.person_ratio), "visibles": _percent(check.visible_ratio),
-        "cadre": _percent(check.inside_ratio), "vue": "—" if math.isnan(check.view_deg) else f"{check.view_deg:+.0f}°",
-        "verdict": _verdict(check), "module": _module_text(check, expected[check.video]),
-    } for check in checks]
+    rows = [
+        {
+            "vidéo": PurePosixPath(check.video).name,
+            "groupe": check.group,
+            "durée": "—" if math.isnan(check.duration_s) else f"{check.duration_s:.1f} s".replace(".", ","),
+            "personne": _percent(check.person_ratio),
+            "visibles": _percent(check.visible_ratio),
+            "cadre": _percent(check.inside_ratio),
+            "vue": "—" if math.isnan(check.view_deg) else f"{check.view_deg:+.0f}°",
+            "verdict": _verdict(check),
+            "module": _module_text(check, expected[check.video]),
+        }
+        for check in checks
+    ]
     lines = [pd.DataFrame(rows).to_string(index=False)]
     redo = [check for check in checks if check.problems and not check.missing]
     missing = [check for check in checks if check.missing]
     for title, group in (("À écarter ou remplacer", redo), ("Absentes", missing)):
         if group:
             lines.append(f"\n{title} :")
-            lines += [f"- {PurePosixPath(check.video).name} : {problem}"
-                      for check in group for problem in check.problems]
+            lines += [
+                f"- {PurePosixPath(check.video).name} : {problem}" for check in group for problem in check.problems
+            ]
     usable = len(checks) - len(redo) - len(missing)
     summary = f"{_count(len(checks), 'vidéo')} : {_count(usable, 'exploitable')}, {len(redo)} à écarter"
     summary += f", {len(missing)} absente{'s' if len(missing) > 1 else ''}" if missing else ""
@@ -354,8 +378,14 @@ def default_videos_dir() -> Path:
     return Path(os.environ.get("KINE_DATASETS") or REPO.parent / "datasets") / "videos_test"
 
 
-def main(argv: list[str] | None, *, description: str, ground_truth: Path,
-         load: Callable[[Path], pd.DataFrame], check: Callable[[dict, Path], VideoCheck]) -> int:
+def main(
+    argv: list[str] | None,
+    *,
+    description: str,
+    ground_truth: Path,
+    load: Callable[[Path], pd.DataFrame],
+    check: Callable[[dict, Path], VideoCheck],
+) -> int:
     """Ligne de commande d'un exercice : load lit sa vérité terrain, check contrôle une vidéo.
 
     Contrôle les vidéos nommées (toutes par défaut) ; 0 si toutes sont exploitables, 1 sinon, 2 si une vidéo nommée
@@ -371,8 +401,10 @@ def main(argv: list[str] | None, *, description: str, ground_truth: Path,
     videos_dir = args.videos_dir or default_videos_dir()
     if args.prepare:
         written, problems = prepare_clips(truth, videos_dir)
-        print(f"{_count(len(written), 'vidéo')} préparée{'s' if len(written) > 1 else ''}" +
-              "".join(f"\n- {video}" for video in written))
+        print(
+            f"{_count(len(written), 'vidéo')} préparée{'s' if len(written) > 1 else ''}"
+            + "".join(f"\n- {video}" for video in written)
+        )
         if problems:
             print("Problèmes :" + "".join(f"\n- {problem}" for problem in problems))
         return 1 if problems else 0

@@ -93,13 +93,24 @@ def test_every_ground_truth_mistake_is_reported(tmp_path):
     with pytest.raises(ValueError) as error:
         load_ground_truth(write_truth(tmp_path, rows))
     message = str(error.value)
-    for expected in ("vidéo en double", "« Achraf »", "« essai »", "MP4 ou MOV", "répétitions « 0 »", "« HEAD_TILT »",
-                     "p2 est dans plusieurs groupes", "une seule personne en calibration, trouvé : p1, p2",
-                     "ligne 9 : vidéo « bras/test/p4/pexels_7.mp4 » : à ranger dans bras/test/p3/",
-                     "ligne 10 : source vide", "« une vidéo YouTube »",
-                     "extrait « 18-2 » : la fin après le début", "extrait « 0-75 »", "extrait « de 2 à 18 s »",
-                     "ligne 15 : vidéo « bras/test/p3/..\\..\\..\\pexels_13.mp4 » : à ranger",
-                     "ligne 16 : vidéo « bras/test/p3/pexels 14.mp4 » : à ranger dans bras/test/p3/ sous un nom"):
+    for expected in (
+        "vidéo en double",
+        "« Achraf »",
+        "« essai »",
+        "MP4 ou MOV",
+        "répétitions « 0 »",
+        "« HEAD_TILT »",
+        "p2 est dans plusieurs groupes",
+        "une seule personne en calibration, trouvé : p1, p2",
+        "ligne 9 : vidéo « bras/test/p4/pexels_7.mp4 » : à ranger dans bras/test/p3/",
+        "ligne 10 : source vide",
+        "« une vidéo YouTube »",
+        "extrait « 18-2 » : la fin après le début",
+        "extrait « 0-75 »",
+        "extrait « de 2 à 18 s »",
+        "ligne 15 : vidéo « bras/test/p3/..\\..\\..\\pexels_13.mp4 » : à ranger",
+        "ligne 16 : vidéo « bras/test/p3/pexels 14.mp4 » : à ranger dans bras/test/p3/ sous un nom",
+    ):
         assert expected in message
 
 
@@ -107,9 +118,16 @@ def test_source_file_and_clip_bounds():
     assert real_videos.source_file(f"{PAGE}a-man-working-out-using-dumbbell-5319084/") == "pexels_5319084.mp4"
     assert real_videos.source_file("https://pixabay.com/videos/arm-raise-12345/") == "pixabay_12345.mp4"
     others = [
-        "équipe", "youtube 5319084", "https://[pexels/a-1/",  # pas une page, adresse mal formée
-        "//www.pexels.com/video/a-1/", "https://www.pexels.com:8080/video/a-1/", "https://videos.pexels.com/a-1/",
-        f"{PAGE}a-1/?utm_source=x", f"{PAGE}a-1/#top", f"{PAGE}a 1/", f"{PAGE}{'1' * 5000}a",
+        "équipe",
+        "youtube 5319084",
+        "https://[pexels/a-1/",  # pas une page, adresse mal formée
+        "//www.pexels.com/video/a-1/",
+        "https://www.pexels.com:8080/video/a-1/",
+        "https://videos.pexels.com/a-1/",
+        f"{PAGE}a-1/?utm_source=x",
+        f"{PAGE}a-1/#top",
+        f"{PAGE}a 1/",
+        f"{PAGE}{'1' * 5000}a",
     ]
     assert [real_videos.source_file(other) for other in others] == [None] * len(others)
     assert real_videos.clip_bounds("2.1-18.2") == (2.1, 18.2) == real_videos.clip_bounds("2,1 - 18,2")
@@ -143,8 +161,9 @@ def test_a_good_video_has_no_problem(fake_video):
     points = fake_extract("video.mp4")
     measures, problems = quality_checks(points["world"], points["image"], FPS, SECONDS)
     assert problems == []
-    assert measures == pytest.approx({"person_ratio": 1.0, "visible_ratio": 1.0, "inside_ratio": 1.0,
-                                      "view_deg": 0.0}, abs=0.5)
+    assert measures == pytest.approx(
+        {"person_ratio": 1.0, "visible_ratio": 1.0, "inside_ratio": 1.0, "view_deg": 0.0}, abs=0.5
+    )
 
 
 def _still_arm(world: np.ndarray) -> np.ndarray:
@@ -355,7 +374,7 @@ def test_rehab26_camera_side_is_found_from_the_skeleton():
     sequences, reps = load_rehab26("arm_abduction", DATASETS, space="world")
     table = blocks(with_views(reps))  # 165 blocs : une personne, une orientation, une caméra
     truth = np.array([camera_view_angle(b.cam, b.view) for b in table.itertuples()])
-    found = np.array([signed_view_angle(clean(sequences[b.seq][b.first:b.last + 1])) for b in table.itertuples()])
+    found = np.array([signed_view_angle(clean(sequences[b.seq][b.first : b.last + 1])) for b in table.itertuples()])
     side = (np.abs(truth) >= 20) & (np.abs(truth) <= 70)  # de biais : le côté de la caméra se voit
     assert side.sum() >= 40 and (np.sign(found[side]) == np.sign(truth[side])).mean() >= 0.95  # mesuré : 100 %
     assert np.median(np.abs(found - truth)[np.abs(truth) <= 60]) < 8  # mesuré : 5,7°

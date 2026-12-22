@@ -28,8 +28,9 @@ SECONDS, FPS = 10.0, 30.0
 def fake_video(monkeypatch):
     """Toute vidéo dure 10 s à 30 images/s et donne le squelette factice (bras levé toutes les 3 s)."""
     frames = round(SECONDS * FPS)
-    monkeypatch.setattr(analysis, "read_video_info", lambda path: VideoInfo(fps=FPS, frame_count=frames,
-                                                                             duration_s=frames / FPS))
+    monkeypatch.setattr(
+        analysis, "read_video_info", lambda path: VideoInfo(fps=FPS, frame_count=frames, duration_s=frames / FPS)
+    )
     monkeypatch.setenv(POSE_ENV, "fake")
     return "video.mp4"
 
@@ -50,9 +51,13 @@ def publish(experiment_id: str, exercise: Exercise, label: str) -> int:
     model = RandomForestClassifier(n_estimators=2, min_samples_leaf=1, max_features="sqrt", random_state=0)
     model.fit(rows, [label] * len(rows))
     with mlflow.start_run(experiment_id=experiment_id):
-        logged = mlflow.sklearn.log_model(model, name="model", skops_trusted_types=TRUSTED_TYPES,
-                                          registered_model_name=REGISTERED_MODEL[exercise],
-                                          pip_requirements=["scikit-learn"])  # sans inventaire du poste : plus rapide
+        logged = mlflow.sklearn.log_model(
+            model,
+            name="model",
+            skops_trusted_types=TRUSTED_TYPES,
+            registered_model_name=REGISTERED_MODEL[exercise],
+            pip_requirements=["scikit-learn"],
+        )  # sans inventaire du poste : plus rapide
     version = int(logged.registered_model_version)
     mlflow.MlflowClient().set_registered_model_alias(REGISTERED_MODEL[exercise], PRODUCTION_ALIAS, version)
     return version

@@ -35,8 +35,9 @@ def model_path() -> Path:
 
 def _landmarks_to_array(landmarks) -> np.ndarray:
     """33 points MediaPipe -> tableau (33, 4) : x, y, z, visibilité (NaN si MediaPipe ne la donne pas)."""
-    return np.array([(p.x, p.y, p.z, np.nan if p.visibility is None else p.visibility) for p in landmarks],
-                    dtype=np.float32)
+    return np.array(
+        [(p.x, p.y, p.z, np.nan if p.visibility is None else p.visibility) for p in landmarks], dtype=np.float32
+    )
 
 
 def _to_arrays(results: list) -> tuple[np.ndarray, np.ndarray]:
@@ -77,8 +78,9 @@ def extract(video_path: str) -> dict:
         capture.release()
         raise ValueError(f"vidéo illisible : {video_path}")
 
-    options = PoseLandmarkerOptions(base_options=BaseOptions(model_asset_path=str(model)),
-                                    running_mode=RunningMode.VIDEO, num_poses=1)
+    options = PoseLandmarkerOptions(
+        base_options=BaseOptions(model_asset_path=str(model)), running_mode=RunningMode.VIDEO, num_poses=1
+    )
     results = []
     try:
         with PoseLandmarker.create_from_options(options) as landmarker:
@@ -88,8 +90,9 @@ def extract(video_path: str) -> dict:
                     break
                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 timestamp_ms = round(len(results) * 1000 / fps)  # strictement croissant, exigé en mode vidéo
-                results.append(landmarker.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb),
-                                                           timestamp_ms))
+                results.append(
+                    landmarker.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), timestamp_ms)
+                )
     finally:
         capture.release()
 
@@ -100,5 +103,7 @@ def extract(video_path: str) -> dict:
 if __name__ == "__main__":
     points = extract(sys.argv[1])
     detected = ~np.isnan(points["world"]).all(axis=(1, 2))
-    print(f"{len(detected)} images à {points['fps']:g} images/s, forme {points['world'].shape}, "
-          f"personne détectée sur {detected.mean():.1%} des images")
+    print(
+        f"{len(detected)} images à {points['fps']:g} images/s, forme {points['world'].shape}, "
+        f"personne détectée sur {detected.mean():.1%} des images"
+    )

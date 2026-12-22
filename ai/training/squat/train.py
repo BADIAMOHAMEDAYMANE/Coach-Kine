@@ -84,8 +84,7 @@ TOLERANCE = 1e-9  # écarts d'arrondi des mesures
 def make_model(**params) -> RandomForestClassifier:
     """Random Forest du squat : valeurs manquantes acceptées, classes pondérées (deux fois plus de squats corrects
     que de chaque erreur), résultat reproductible."""
-    return RandomForestClassifier(n_estimators=N_TREES, class_weight="balanced", random_state=SEED, n_jobs=-1,
-                                  **params)
+    return RandomForestClassifier(n_estimators=N_TREES, class_weight="balanced", random_state=SEED, n_jobs=-1, **params)
 
 
 def to_errors(predicted: Sequence[str]) -> pd.Series:
@@ -97,8 +96,9 @@ def _grid(grid: dict[str, Sequence]) -> list[dict]:
     return [dict(zip(grid, values, strict=True)) for values in product(*grid.values())]
 
 
-def _out_of_fold(table: pd.DataFrame, features: Sequence[str], params: dict,
-                 factory: Callable[..., object] | None = None) -> np.ndarray:
+def _out_of_fold(
+    table: pd.DataFrame, features: Sequence[str], params: dict, factory: Callable[..., object] | None = None
+) -> np.ndarray:
     """Classe prédite pour chaque ligne par un modèle qui n'a pas vu la personne de cette ligne."""
     factory = factory or make_model
     predicted = np.empty(len(table), dtype=object)
@@ -108,8 +108,12 @@ def _out_of_fold(table: pd.DataFrame, features: Sequence[str], params: dict,
     return predicted
 
 
-def tune(table: pd.DataFrame, features: Sequence[str] = MODEL_FEATURES,
-         grid: dict[str, Sequence] | None = None, factory: Callable[..., object] | None = None) -> dict:
+def tune(
+    table: pd.DataFrame,
+    features: Sequence[str] = MODEL_FEATURES,
+    grid: dict[str, Sequence] | None = None,
+    factory: Callable[..., object] | None = None,
+) -> dict:
     """Paramètres de la grille (PARAM_GRID par défaut) qui donnent le meilleur F1 macro, une personne de côté, sur
     les personnes de `table` seulement. `factory(**params)` construit le modèle (make_model par défaut : le Random
     Forest ; compare_models.py y passe les autres candidats)."""
@@ -132,15 +136,20 @@ class CrossValidation:
     trained_on: dict[str, list[str]] = field(default_factory=dict)
 
 
-def cross_validate(table: pd.DataFrame, features: Sequence[str] = MODEL_FEATURES,
-                   grid: dict[str, Sequence] | None = None,
-                   tuner: Callable[..., dict] = tune,
-                   factory: Callable[..., object] | None = None) -> CrossValidation:
+def cross_validate(
+    table: pd.DataFrame,
+    features: Sequence[str] = MODEL_FEATURES,
+    grid: dict[str, Sequence] | None = None,
+    tuner: Callable[..., dict] = tune,
+    factory: Callable[..., object] | None = None,
+) -> CrossValidation:
     """Une personne de côté, chacune à son tour : réglage (tuner) et entraînement sur les autres, prédiction sur
     elle. `table` : dataset.feature_table (une ligne par répétition et par caméra). `factory(**params)` construit le
     modèle (make_model par défaut) ; un tuner reçoit alors aussi `factory`."""
-    result = CrossValidation(predicted=pd.Series(index=table.index, dtype=object),
-                             probabilities=pd.DataFrame(0.0, index=table.index, columns=list(CLASSES)))
+    result = CrossValidation(
+        predicted=pd.Series(index=table.index, dtype=object),
+        probabilities=pd.DataFrame(0.0, index=table.index, columns=list(CLASSES)),
+    )
     for train, test in participant_split(table["person"].to_numpy()):
         person = str(table.iloc[test]["person"].iloc[0])
         known = table.iloc[train]
@@ -160,11 +169,13 @@ def with_threshold(probabilities: pd.DataFrame, threshold: float) -> pd.Series:
     return classify(probabilities, threshold)
 
 
-def threshold_curve(table: pd.DataFrame, probabilities: pd.DataFrame,
-                    thresholds: Sequence[float] = THRESHOLDS) -> pd.DataFrame:
+def threshold_curve(
+    table: pd.DataFrame, probabilities: pd.DataFrame, thresholds: Sequence[float] = THRESHOLDS
+) -> pd.DataFrame:
     """Mesures (summary) avec la règle du module à chaque seuil de `thresholds` : une ligne par seuil."""
-    return pd.DataFrame([{"threshold": float(t), **summary(table, with_threshold(probabilities, float(t)))}
-                         for t in thresholds])
+    return pd.DataFrame(
+        [{"threshold": float(t), **summary(table, with_threshold(probabilities, float(t)))} for t in thresholds]
+    )
 
 
 def choose_threshold(curve: pd.DataFrame, cap: float = FALSE_ALARM_CAP) -> pd.Series | None:
@@ -176,8 +187,7 @@ def choose_threshold(curve: pd.DataFrame, cap: float = FALSE_ALARM_CAP) -> pd.Se
     return allowed.sort_values(["recall_incorrect", "false_alarms"], ascending=[False, True]).iloc[0]
 
 
-def own_threshold(table: pd.DataFrame, probabilities: pd.DataFrame,
-                  cap: float = FALSE_ALARM_CAP) -> tuple[float, bool]:
+def own_threshold(table: pd.DataFrame, probabilities: pd.DataFrame, cap: float = FALSE_ALARM_CAP) -> tuple[float, bool]:
     """Seuil de décision propre au modèle, choisi sur ses probabilités « une personne de côté » sous le plafond
     `cap`, et s'il tient sous ce plafond. Aucun seuil sous le plafond : CONFIDENCE_THRESHOLD (le modèle sera
     mesuré, et jugé par la porte, avec plus de fausses alertes que le plafond)."""
@@ -198,8 +208,10 @@ def summary(table: pd.DataFrame, predicted: pd.Series) -> dict[str, float]:
 
 def per_person(table: pd.DataFrame, predicted: pd.Series) -> pd.DataFrame:
     """F1 macro, rappel des incorrects et fausses alertes pour chaque personne (vue comme une inconnue)."""
-    rows = {person: summary(table[table["person"] == person], predicted[table["person"] == person])
-            for person in sorted(table["person"].unique())}
+    rows = {
+        person: summary(table[table["person"] == person], predicted[table["person"] == person])
+        for person in sorted(table["person"].unique())
+    }
     return pd.DataFrame(rows).T[["f1_macro", "recall_incorrect", "false_alarms"]]
 
 
@@ -212,13 +224,17 @@ def per_view(table: pd.DataFrame, predicted: pd.Series) -> pd.DataFrame:
 
 def confusion(table: pd.DataFrame, predicted: pd.Series) -> pd.DataFrame:
     """Matrice de confusion : vraie classe (lignes) contre classe prédite (colonnes), dans l'ordre CLASSES."""
-    return pd.DataFrame(confusion_matrix(table["type"], predicted, labels=list(CLASSES)),
-                        index=list(CLASSES), columns=list(CLASSES))
+    return pd.DataFrame(
+        confusion_matrix(table["type"], predicted, labels=list(CLASSES)), index=list(CLASSES), columns=list(CLASSES)
+    )
 
 
-def fit_final(table: pd.DataFrame, features: Sequence[str] = MODEL_FEATURES,
-              grid: dict[str, Sequence] | None = None,
-              factory: Callable[..., object] | None = None) -> tuple[object, dict]:
+def fit_final(
+    table: pd.DataFrame,
+    features: Sequence[str] = MODEL_FEATURES,
+    grid: dict[str, Sequence] | None = None,
+    factory: Callable[..., object] | None = None,
+) -> tuple[object, dict]:
     """Modèle final : paramètres réglés sur les cinq personnes (une de côté), entraîné sur toutes. `factory` :
     make_model (le Random Forest) par défaut."""
     params = tune(table, features, grid, factory) if factory else tune(table, features, grid)
@@ -241,8 +257,10 @@ def video_probabilities(model, video_path: str | Path) -> tuple[pd.DataFrame, pd
     points = analysis.pose_extractor()(str(video_path))
     fps = float(points["fps"])
     bounds, summaries, profile = repetition_summaries(points["world"], points["image"], fps)
-    times = pd.DataFrame([{"start_s": round(start / fps, 1), "end_s": round((end + 1) / fps, 1)}
-                          for start, end in bounds], columns=["start_s", "end_s"])
+    times = pd.DataFrame(
+        [{"start_s": round(start / fps, 1), "end_s": round((end + 1) / fps, 1)} for start, end in bounds],
+        columns=["start_s", "end_s"],
+    )
     reps = pd.concat([times, summaries], axis=1)
     if reps.empty:
         return reps, pd.DataFrame(columns=list(CLASSES), dtype=float)
@@ -278,9 +296,17 @@ def model_size_mb(model, publishable: bool = True) -> float:
     return round(len(dumps(model)) / 1e6, 2)
 
 
-def log_run(model, params: dict, metrics: dict[str, float], tables: dict[str, pd.DataFrame],
-            tracking_uri: str | None = None, publish: bool = False, candidate: Candidate | None = None,
-            cap: float = FALSE_ALARM_CAP, under_cap: bool | None = None):
+def log_run(
+    model,
+    params: dict,
+    metrics: dict[str, float],
+    tables: dict[str, pd.DataFrame],
+    tracking_uri: str | None = None,
+    publish: bool = False,
+    candidate: Candidate | None = None,
+    cap: float = FALSE_ALARM_CAP,
+    under_cap: bool | None = None,
+):
     """Enregistre un entraînement (essai « training ») dans l'expérience squat-classifier : paramètres, métriques
     (dont les obligatoires C8), tags communs (tracking.experiment_run) et du candidat, tableaux (CSV) et modèle final
     avec un exemple d'entrée (noms des variables). Un candidat publiable est enregistré au format scikit-learn (celui
@@ -292,16 +318,31 @@ def log_run(model, params: dict, metrics: dict[str, float], tables: dict[str, pd
 
     candidate = candidate or candidates()[DEFAULT_CANDIDATE]
     registered = REGISTERED_MODEL[Exercise.SQUAT] if publish else None
-    with experiment_run("training", "M2.12" if publish else "M2.11", candidate.name, tracking_uri,
-                        tags={"model_type": candidate.model_type, "candidate": candidate.name,
-                              "publishable": str(candidate.publishable).lower()}):
-        mlflow.log_params({"model": candidate.model_type, "features": len(model.feature_names_in_),
-                           "decision_rule": DECISION_RULE, "threshold": model_threshold(model),
-                           "false_alarm_cap": cap,
-                           **({} if under_cap is None else {"threshold_under_cap": str(under_cap).lower()}),
-                           **params,
-                           **({"n_estimators": N_TREES, "class_weight": "balanced"}
-                              if candidate.name == DEFAULT_CANDIDATE else {})})
+    with experiment_run(
+        "training",
+        "M2.12" if publish else "M2.11",
+        candidate.name,
+        tracking_uri,
+        tags={
+            "model_type": candidate.model_type,
+            "candidate": candidate.name,
+            "publishable": str(candidate.publishable).lower(),
+        },
+    ):
+        mlflow.log_params(
+            {
+                "model": candidate.model_type,
+                "features": len(model.feature_names_in_),
+                "decision_rule": DECISION_RULE,
+                "threshold": model_threshold(model),
+                "false_alarm_cap": cap,
+                **({} if under_cap is None else {"threshold_under_cap": str(under_cap).lower()}),
+                **params,
+                **(
+                    {"n_estimators": N_TREES, "class_weight": "balanced"} if candidate.name == DEFAULT_CANDIDATE else {}
+                ),
+            }
+        )
         mlflow.log_metrics({key: float(value) for key, value in metrics.items()})
         mlflow.log_metric("model_size_mb", model_size_mb(model, candidate.publishable))
         log_tables(tables)
@@ -309,8 +350,13 @@ def log_run(model, params: dict, metrics: dict[str, float], tables: dict[str, pd
             mlflow.log_text("\n".join(map(str, model.classes_)), "classes.txt")
             return mlflow.xgboost.log_model(model.model_, name="model")
         example = pd.DataFrame([np.zeros(len(model.feature_names_in_))], columns=model.feature_names_in_)
-        return mlflow.sklearn.log_model(model, name="model", input_example=example,
-                                        skops_trusted_types=trusted_types(model), registered_model_name=registered)
+        return mlflow.sklearn.log_model(
+            model,
+            name="model",
+            input_example=example,
+            skops_trusted_types=trusted_types(model),
+            registered_model_name=registered,
+        )
 
 
 def main(argv: list[str] | None = None) -> str:
@@ -318,17 +364,33 @@ def main(argv: list[str] | None = None) -> str:
     participant (comparée aux règles), comptage, modèle final et essai MLflow. Avec --publish, le modèle final devient
     le challenger et passe la porte champion / challenger (promotion.py). Rend l'id de l'essai."""
     available = candidates()
-    parser = argparse.ArgumentParser(description="Modèle du squat, appris et mesuré sur REHAB26, enregistré dans "
-                                                 "MLflow.")
+    parser = argparse.ArgumentParser(
+        description="Modèle du squat, appris et mesuré sur REHAB26, enregistré dans MLflow."
+    )
     parser.add_argument("datasets", nargs="?", default=None, help="dossier des jeux (défaut : KINE_DATASETS)")
-    parser.add_argument("--model", default=DEFAULT_CANDIDATE, choices=sorted(available),
-                        help=f"modèle à entraîner (défaut : {DEFAULT_CANDIDATE})")
-    parser.add_argument("--publish", action="store_true", help="challenger : en production seulement s'il passe les "
-                        "quatre contrôles de la porte (promotion.py)")
-    parser.add_argument("--force", action="store_true", help="avec --publish : en production malgré un échec des "
-                        "contrôles 1 à 3 (noté sur la version) ; jamais sans le contrôle de compatibilité")
-    parser.add_argument("--cap", type=float, default=FALSE_ALARM_CAP,
-                        help=f"plafond de fausses alertes pour le seuil du modèle (défaut : {FALSE_ALARM_CAP})")
+    parser.add_argument(
+        "--model",
+        default=DEFAULT_CANDIDATE,
+        choices=sorted(available),
+        help=f"modèle à entraîner (défaut : {DEFAULT_CANDIDATE})",
+    )
+    parser.add_argument(
+        "--publish",
+        action="store_true",
+        help="challenger : en production seulement s'il passe les quatre contrôles de la porte (promotion.py)",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="avec --publish : en production malgré un échec des "
+        "contrôles 1 à 3 (noté sur la version) ; jamais sans le contrôle de compatibilité",
+    )
+    parser.add_argument(
+        "--cap",
+        type=float,
+        default=FALSE_ALARM_CAP,
+        help=f"plafond de fausses alertes pour le seuil du modèle (défaut : {FALSE_ALARM_CAP})",
+    )
     args = parser.parse_args(argv)
     candidate = available[args.model]
     if args.publish and not candidate.publishable:
@@ -358,17 +420,27 @@ def main(argv: list[str] | None = None) -> str:
     setattr(model, THRESHOLD_ATTRIBUTE, threshold)  # relu par le module (squat.model_threshold)
     metrics = {**scores, "rep_count_mae": counting["rep_count_mae"], **{f"rules_{k}": v for k, v in rules.items()}}
     people = per_person(table, predicted)
-    tables = {"confusion": confusion(table, predicted), "per_person": people, "per_view": per_view(table, predicted),
-              "reglages_par_personne": pd.DataFrame(result.params).T.rename_axis("personne_jugee"),
-              "probabilities": probability_table(table, result.probabilities)}
+    tables = {
+        "confusion": confusion(table, predicted),
+        "per_person": people,
+        "per_view": per_view(table, predicted),
+        "reglages_par_personne": pd.DataFrame(result.params).T.rename_axis("personne_jugee"),
+        "probabilities": probability_table(table, result.probabilities),
+    }
     if hasattr(model, "feature_importances_"):
         tables["importances"] = importances(model).to_frame("importance")
-    logged = log_run(model, params, metrics, tables, publish=args.publish, candidate=candidate, cap=args.cap,
-                     under_cap=under_cap)
+    logged = log_run(
+        model, params, metrics, tables, publish=args.publish, candidate=candidate, cap=args.cap, under_cap=under_cap
+    )
     print(pd.DataFrame({"règles": rules, candidate.name: scores}).to_string())
-    print(f"Seuil de {candidate.name} : {threshold:.2f} (règle {DECISION_RULE}, "
-          + (f"au plus {args.cap:.0%} de fausses alertes)" if under_cap
-             else f"aucun seuil sous {args.cap:.0%} de fausses alertes : seuil par défaut du module)"))
+    print(
+        f"Seuil de {candidate.name} : {threshold:.2f} (règle {DECISION_RULE}, "
+        + (
+            f"au plus {args.cap:.0%} de fausses alertes)"
+            if under_cap
+            else f"aucun seuil sous {args.cap:.0%} de fausses alertes : seuil par défaut du module)"
+        )
+    )
     print(f"Comptage : {counting} ; paramètres : {params} ; essai MLflow {logged.run_id} ({default_tracking_uri()})")
     if args.publish:
         version = model_version_string(Exercise.SQUAT, int(logged.registered_model_version))

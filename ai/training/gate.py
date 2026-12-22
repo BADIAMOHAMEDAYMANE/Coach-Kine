@@ -47,8 +47,12 @@ def check_metrics(challenger: dict[str, float], champion: dict[str, float] | Non
     gain = challenger["f1_macro"] - champion["f1_macro"]
     rise = challenger["false_alarms"] - champion["false_alarms"]
     passed = gain >= GATE_MIN_F1_GAIN - TOLERANCE and rise <= GATE_MAX_FALSE_ALARM_RISE + TOLERANCE
-    return Check("metrics", passed, f"F1 macro {gain:+.3f} (au moins +{GATE_MIN_F1_GAIN}), fausses alertes "
-                                    f"{rise:+.3f} (au plus +{GATE_MAX_FALSE_ALARM_RISE})")
+    return Check(
+        "metrics",
+        passed,
+        f"F1 macro {gain:+.3f} (au moins +{GATE_MIN_F1_GAIN}), fausses alertes "
+        f"{rise:+.3f} (au plus +{GATE_MAX_FALSE_ALARM_RISE})",
+    )
 
 
 def check_people(challenger: pd.DataFrame, champion: pd.DataFrame | None) -> Check:
@@ -61,8 +65,11 @@ def check_people(challenger: pd.DataFrame, champion: pd.DataFrame | None) -> Che
     down = sorted(drop[drop > PERSON_DROP + TOLERANCE].index)
     passed = len(down) <= MAX_PEOPLE_DOWN
     shown = ", ".join(f"{person} {-drop[person]:+.2f}" for person in down) or "aucune"
-    return Check("people", passed, f"personnes en net recul (F1 plus bas de plus de {PERSON_DROP}) : {shown} "
-                                   f"(au plus {MAX_PEOPLE_DOWN})")
+    return Check(
+        "people",
+        passed,
+        f"personnes en net recul (F1 plus bas de plus de {PERSON_DROP}) : {shown} (au plus {MAX_PEOPLE_DOWN})",
+    )
 
 
 def per_person_table(client, run_id: str) -> pd.DataFrame | None:

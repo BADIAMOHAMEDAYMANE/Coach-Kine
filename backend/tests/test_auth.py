@@ -70,7 +70,11 @@ def test_me_returns_the_connected_account(client, accounts):
     response = client.get("/me", headers=accounts.headers(kine))
     assert response.status_code == 200
     assert response.json() == {
-        "id": str(kine.id), "email": kine.email, "full_name": kine.full_name, "role": "kine", "active": True
+        "id": str(kine.id),
+        "email": kine.email,
+        "full_name": kine.full_name,
+        "role": "kine",
+        "active": True,
     }
 
 

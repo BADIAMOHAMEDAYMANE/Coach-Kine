@@ -93,8 +93,11 @@ def test_pending_video_has_no_analysis_yet(client, accounts):
     patient = accounts.create(Role.PATIENT)
     with accounts.repo() as repo:  # vidéo encore en attente d'analyse
         video = repo.add_video(
-            video_id=uuid.uuid4(), patient_id=patient.id, exercise=Exercise.SQUAT,
-            storage_key=f"{patient.id}/attente.mp4", duration_s=9.0,
+            video_id=uuid.uuid4(),
+            patient_id=patient.id,
+            exercise=Exercise.SQUAT,
+            storage_key=f"{patient.id}/attente.mp4",
+            duration_s=9.0,
         )
         repo.commit()
     body = detail(client, accounts.headers(patient), video.id)
@@ -104,7 +107,12 @@ def test_pending_video_has_no_analysis_yet(client, accounts):
 def test_failed_analysis_is_returned_without_feedback(start_api, mp4):
     def no_person(path, exercise):
         return AnalysisResult(
-            exercise=exercise, status=Status.FAILED, fps=30, duration_s=12.0, repetitions=0, correct=0,
+            exercise=exercise,
+            status=Status.FAILED,
+            fps=30,
+            duration_s=12.0,
+            repetitions=0,
+            correct=0,
             failure=AnalysisFailure(code=FailureCode.NO_PERSON_DETECTED, detail="Aucune personne détectée."),
         )
 

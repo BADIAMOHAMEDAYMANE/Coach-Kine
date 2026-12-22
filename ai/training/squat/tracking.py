@@ -45,8 +45,12 @@ def environment() -> dict[str, str]:
     l'identique."""
     import sklearn
 
-    return {"python_version": platform.python_version(), "numpy_version": np.__version__,
-            "pandas_version": pd.__version__, "sklearn_version": sklearn.__version__}
+    return {
+        "python_version": platform.python_version(),
+        "numpy_version": np.__version__,
+        "pandas_version": pd.__version__,
+        "sklearn_version": sklearn.__version__,
+    }
 
 
 def git_state(repo: Path = REPO) -> dict[str, str]:
@@ -57,8 +61,10 @@ def git_state(repo: Path = REPO) -> dict[str, str]:
         return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
 
     try:
-        return {"git_commit": git("rev-parse", "HEAD"),
-                "git_dirty": str(bool(git("status", "--porcelain", "--untracked-files=no"))).lower()}
+        return {
+            "git_commit": git("rev-parse", "HEAD"),
+            "git_dirty": str(bool(git("status", "--porcelain", "--untracked-files=no"))).lower(),
+        }
     except (OSError, subprocess.CalledProcessError):
         return {"git_commit": "inconnu", "git_dirty": "inconnu"}
 
@@ -77,8 +83,14 @@ def _use_squat_experiment(tracking_uri: str | None):
 
 
 @contextmanager
-def experiment_run(run_kind: str, task: str, run_name: str, tracking_uri: str | None = None,
-                   tags: dict[str, str] | None = None, nested: bool = False) -> Iterator:
+def experiment_run(
+    run_kind: str,
+    task: str,
+    run_name: str,
+    tracking_uri: str | None = None,
+    tags: dict[str, str] | None = None,
+    nested: bool = False,
+) -> Iterator:
     """Ouvre un essai de l'expérience squat-classifier avec tous les tags communs (voir le haut du fichier).
     `nested` : essai enfant de l'essai ouvert (un candidat d'une comparaison), sur le même serveur. ValueError si
     `run_kind` n'est pas dans RUN_KINDS."""
@@ -89,8 +101,18 @@ def experiment_run(run_kind: str, task: str, run_name: str, tracking_uri: str | 
     if not nested:
         _use_squat_experiment(tracking_uri)
     with mlflow.start_run(run_name=run_name, nested=nested) as run:
-        mlflow.set_tags({"owner": OWNER, "dataset": DATASET_TAG, "split": SPLIT_TAG_VALUE, "run_kind": run_kind,
-                         "task": task, **environment(), **git_state(), **(tags or {})})
+        mlflow.set_tags(
+            {
+                "owner": OWNER,
+                "dataset": DATASET_TAG,
+                "split": SPLIT_TAG_VALUE,
+                "run_kind": run_kind,
+                "task": task,
+                **environment(),
+                **git_state(),
+                **(tags or {}),
+            }
+        )
         yield run
 
 

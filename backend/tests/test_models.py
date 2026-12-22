@@ -101,8 +101,10 @@ def test_email_is_normalized_and_unique(session):
 def test_database_rejects_unknown_enum_value(engine):
     with engine.begin() as connection, pytest.raises(IntegrityError):
         connection.execute(
-            text("insert into users (id, email, password_hash, full_name, role, active, created_at) "
-                 "values ('00000000000000000000000000000001', 'x@demo.local', 'h', 'X', 'doctor', 1, '2026-11-15')")
+            text(
+                "insert into users (id, email, password_hash, full_name, role, active, created_at) "
+                "values ('00000000000000000000000000000001', 'x@demo.local', 'h', 'X', 'doctor', 1, '2026-11-15')"
+            )
         )
 
 

@@ -22,7 +22,7 @@ def skeleton(missing=0, hidden=0, hidden_point="right_wrist"):
     points = np.random.default_rng(0).random((FRAMES, NUM_LANDMARKS, 4), dtype=np.float32)
     points[..., 3] = 0.9
     points[:missing] = np.nan
-    points[missing:missing + hidden, INDEX[hidden_point], 3] = 0.2
+    points[missing : missing + hidden, INDEX[hidden_point], 3] = 0.2
     return points
 
 
@@ -32,11 +32,21 @@ class FakeModule:
     def __init__(self, reps=None, error=None):
         self.calls = []
         self.error = error
-        self.reps = reps if reps is not None else [
-            Repetition(index=1, start_s=0.2, end_s=1.2, label=RepLabel.CORRECT, key_angle_deg=158.0),
-            Repetition(index=2, start_s=1.5, end_s=2.6, label=RepLabel.INCORRECT, errors=["LOW_ABDUCTION"],
-                       key_angle_deg=112.0),
-        ]
+        self.reps = (
+            reps
+            if reps is not None
+            else [
+                Repetition(index=1, start_s=0.2, end_s=1.2, label=RepLabel.CORRECT, key_angle_deg=158.0),
+                Repetition(
+                    index=2,
+                    start_s=1.5,
+                    end_s=2.6,
+                    label=RepLabel.INCORRECT,
+                    errors=["LOW_ABDUCTION"],
+                    key_angle_deg=112.0,
+                ),
+            ]
+        )
 
     def __call__(self, world, image, fps, model=None):
         self.calls.append((world, image, fps, model))
@@ -50,10 +60,12 @@ def pipeline(monkeypatch):
     """Simule la vidéo, pose.extract() et le module de l'exercice ; le test modifie l'état à sa guise."""
     state = {"world": skeleton(), "image": skeleton(), "module": FakeModule()}
     monkeypatch.delenv(analysis.POSE_ENV, raising=False)  # chemin normal : pose.extract(), simulé ci-dessous
-    monkeypatch.setattr(analysis, "read_video_info",
-                        lambda path: VideoInfo(fps=FPS, frame_count=FRAMES, duration_s=FRAMES / FPS))
-    monkeypatch.setattr(analysis.pose, "extract",
-                        lambda path: {"world": state["world"], "image": state["image"], "fps": FPS})
+    monkeypatch.setattr(
+        analysis, "read_video_info", lambda path: VideoInfo(fps=FPS, frame_count=FRAMES, duration_s=FRAMES / FPS)
+    )
+    monkeypatch.setattr(
+        analysis.pose, "extract", lambda path: {"world": state["world"], "image": state["image"], "fps": FPS}
+    )
     monkeypatch.setattr(analysis, "exercise_module", lambda exercise: (state["module"], POINTS))
     return state
 

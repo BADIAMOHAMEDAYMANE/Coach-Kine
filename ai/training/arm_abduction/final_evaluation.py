@@ -29,12 +29,25 @@ from ai.training.arm_abduction.real_videos import GROUND_TRUTH, load_ground_trut
 from coach_contracts.conventions import Exercise, Status
 
 MAX_COUNT_ERROR = 1  # objectif de la fiche de rôle : comptage juste à une répétition près
-COLUMNS = ["vidéo", "personne", "attendu", "statut", "attendues", "comptées", "écart", "bien typées", "autres types",
-           "modèle", "vidéo (s)", "analyse (s)"]
+COLUMNS = [
+    "vidéo",
+    "personne",
+    "attendu",
+    "statut",
+    "attendues",
+    "comptées",
+    "écart",
+    "bien typées",
+    "autres types",
+    "modèle",
+    "vidéo (s)",
+    "analyse (s)",
+]
 
 
-def evaluate_videos(truth: pd.DataFrame, videos_dir: str | Path, group: str = "test",
-                    exercise: Exercise = Exercise.ARM_ABDUCTION) -> pd.DataFrame:
+def evaluate_videos(
+    truth: pd.DataFrame, videos_dir: str | Path, group: str = "test", exercise: Exercise = Exercise.ARM_ABDUCTION
+) -> pd.DataFrame:
     """Une ligne par vidéo du groupe (test par défaut), analysée par analyze() comme dans l'application : statut,
     répétitions attendues et comptées, écart, répétitions annoncées avec le type attendu (CORRECT : sans erreur),
     autres types annoncés, modèle utilisé (sa version, ou « règles ») et durées de la vidéo et de l'analyse."""
@@ -46,14 +59,22 @@ def evaluate_videos(truth: pd.DataFrame, videos_dir: str | Path, group: str = "t
         seconds = time.perf_counter() - start
         matched = sum(expected in rep.errors if expected != CORRECT else not rep.errors for rep in result.reps)
         others = Counter(code for rep in result.reps for code in rep.errors if code != expected)
-        rows.append({
-            "vidéo": PurePosixPath(row["video"]).name, "personne": row["person"], "attendu": expected,
-            "statut": result.status.value if result.failure is None else f"échec ({result.failure.code.value})",
-            "attendues": row["repetitions"], "comptées": result.repetitions,
-            "écart": result.repetitions - row["repetitions"], "bien typées": matched,
-            "autres types": ", ".join(f"{code} ×{n}" for code, n in others.most_common()) or "—",
-            "modèle": result.model_version or "règles", "vidéo (s)": result.duration_s, "analyse (s)": seconds,
-        })
+        rows.append(
+            {
+                "vidéo": PurePosixPath(row["video"]).name,
+                "personne": row["person"],
+                "attendu": expected,
+                "statut": result.status.value if result.failure is None else f"échec ({result.failure.code.value})",
+                "attendues": row["repetitions"],
+                "comptées": result.repetitions,
+                "écart": result.repetitions - row["repetitions"],
+                "bien typées": matched,
+                "autres types": ", ".join(f"{code} ×{n}" for code, n in others.most_common()) or "—",
+                "modèle": result.model_version or "règles",
+                "vidéo (s)": result.duration_s,
+                "analyse (s)": seconds,
+            }
+        )
     return pd.DataFrame(rows, columns=COLUMNS)
 
 
@@ -70,22 +91,26 @@ def summary(table: pd.DataFrame) -> str:
     done, expected = int((table["statut"] == Status.DONE.value).sum()), int(table["attendues"].sum())
     found = int(table[["bien typées", "attendues"]].min(axis=1).sum())
     gaps = table["écart"].abs()
-    return "\n".join([
-        f"{_plural(len(table), 'vidéo')}, {_plural(table['personne'].nunique(), 'personne')} ; analyses réussies : "
-        f"{done} sur {len(table)}",
-        f"Comptage : {int(table['comptées'].sum())} répétitions comptées pour {expected} attendues ; écart moyen "
-        f"{gaps.mean():.1f} par vidéo, au plus {int(gaps.max())} (objectif : {MAX_COUNT_ERROR} au plus)",
-        f"Type attendu : {found} répétitions sur {expected} ({100 * found / max(expected, 1):.0f} %)",
-        f"Modèle : {', '.join(sorted(set(table['modèle'])))}",
-        f"Analyse : {table['analyse (s)'].mean():.1f} s en moyenne pour {table['vidéo (s)'].mean():.1f} s de vidéo",
-    ])
+    return "\n".join(
+        [
+            f"{_plural(len(table), 'vidéo')}, {_plural(table['personne'].nunique(), 'personne')} ; analyses réussies : "
+            f"{done} sur {len(table)}",
+            f"Comptage : {int(table['comptées'].sum())} répétitions comptées pour {expected} attendues ; écart moyen "
+            f"{gaps.mean():.1f} par vidéo, au plus {int(gaps.max())} (objectif : {MAX_COUNT_ERROR} au plus)",
+            f"Type attendu : {found} répétitions sur {expected} ({100 * found / max(expected, 1):.0f} %)",
+            f"Modèle : {', '.join(sorted(set(table['modèle'])))}",
+            f"Analyse : {table['analyse (s)'].mean():.1f} s en moyenne pour {table['vidéo (s)'].mean():.1f} s de vidéo",
+        ]
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
     """Évalue les vidéos du groupe demandé, affiche le tableau puis le bilan ; 0 si toutes ont été analysées, 1
     sinon."""
-    parser = argparse.ArgumentParser(description="Évaluation finale du bras (Sprint 4) : analyze() sur les vidéos "
-                                                 "réelles, comparé à la vérité terrain.")
+    parser = argparse.ArgumentParser(
+        description="Évaluation finale du bras (Sprint 4) : analyze() sur les vidéos "
+        "réelles, comparé à la vérité terrain."
+    )
     parser.add_argument("--group", choices=GROUPS, default="test", help="vidéos évaluées (défaut : test)")
     parser.add_argument("--ground-truth", default=GROUND_TRUTH, help="vérité terrain du bras (CSV)")
     parser.add_argument("--videos-dir", default=None, help="dossier des vidéos (défaut : <KINE_DATASETS>/videos_test)")

@@ -38,9 +38,17 @@ def fake_table(per_class: int = 6, seed: int = 0) -> pd.DataFrame:
                 row = dict(zip(MODEL_FEATURES, rng.normal(size=len(MODEL_FEATURES)), strict=True))
                 if label != train.CORRECT:
                     row[KEY_VARIABLES[label]] += 4.0
-                rows.append({"seq": len(rows) // 3, "cam": len(rows) % 3, "person": person, "type": label,
-                             "errors": [] if label == train.CORRECT else [label],
-                             "view_angle": rng.uniform(0, 90), **row})
+                rows.append(
+                    {
+                        "seq": len(rows) // 3,
+                        "cam": len(rows) % 3,
+                        "person": person,
+                        "type": label,
+                        "errors": [] if label == train.CORRECT else [label],
+                        "view_angle": rng.uniform(0, 90),
+                        **row,
+                    }
+                )
     return pd.DataFrame(rows)
 
 
@@ -102,8 +110,13 @@ def test_probabilities_and_threshold_trade_false_alarms_for_missed_errors():
 
 
 def test_each_model_gets_its_own_threshold_under_the_cap():
-    curve = pd.DataFrame({"threshold": [0.01, 0.05, 0.10, 0.15], "recall_incorrect": [0.40, 0.49, 0.62, 0.69],
-                          "false_alarms": [0.02, 0.06, 0.13, 0.187]})
+    curve = pd.DataFrame(
+        {
+            "threshold": [0.01, 0.05, 0.10, 0.15],
+            "recall_incorrect": [0.40, 0.49, 0.62, 0.69],
+            "false_alarms": [0.02, 0.06, 0.13, 0.187],
+        }
+    )
     assert train.choose_threshold(curve, 0.15)["threshold"] == 0.10  # le plus d'erreurs sous le plafond
     assert train.choose_threshold(curve, 0.13)["threshold"] == 0.10  # plafond atteint tout juste : admis
     assert train.choose_threshold(curve, 0.01) is None  # aucun seuil sous le plafond
@@ -138,8 +151,9 @@ def test_log_run_writes_the_c8_metrics_tags_and_a_loadable_model(tmp_path):
     assert run.data.tags["task"] == "M2.11" and run.data.tags["run_kind"] == "training"
     assert len(run.data.tags["git_commit"]) == 40 and run.data.tags["git_dirty"] in ("true", "false")
     loaded = mlflow.sklearn.load_model(f"runs:/{run_id}/model")
-    assert list(loaded.predict(table[list(MODEL_FEATURES)].head(3))) == list(model.predict(
-        table[list(MODEL_FEATURES)].head(3)))
+    assert list(loaded.predict(table[list(MODEL_FEATURES)].head(3))) == list(
+        model.predict(table[list(MODEL_FEATURES)].head(3))
+    )
     assert mlflow.MlflowClient().search_registered_models() == []  # sans --publish : rien dans le registre
 
 
@@ -148,13 +162,13 @@ def test_default_tracking_uri_reads_the_environment(monkeypatch):
     assert train.default_tracking_uri() == "http://mlflow:5000"
     monkeypatch.delenv("MLFLOW_TRACKING_URI")
     assert train.default_tracking_uri().startswith("sqlite:///") and train.default_tracking_uri().endswith(
-        "mlruns/mlflow.db")
+        "mlruns/mlflow.db"
+    )
 
 
 def test_video_repetitions_counts_and_labels_each_squat(monkeypatch):
     world, image = squat_video([60, 150, 240])
-    monkeypatch.setattr(analysis, "pose_extractor", lambda: (lambda path: {"world": world, "image": image,
-                                                                            "fps": 30.0}))
+    monkeypatch.setattr(analysis, "pose_extractor", lambda: lambda path: {"world": world, "image": image, "fps": 30.0})
     model, _ = train.fit_final(fake_table(), grid=ONE)
     reps = train.video_repetitions(model, "calibration.mp4")
     assert len(reps) == 3 and set(reps["predicted"]) <= set(train.CLASSES)

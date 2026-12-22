@@ -90,15 +90,24 @@ def test_the_annotated_video_path_sits_next_to_the_video():
 def test_arm_labels_name_the_arm_errors_and_the_squat_labels_do_not_change():
     reps = [
         Repetition(index=1, start_s=0.0, end_s=1.0, label=RepLabel.CORRECT, errors=[], key_angle_deg=150.0),
-        Repetition(index=2, start_s=1.0, end_s=2.0, label=RepLabel.INCORRECT, errors=["BENT_ARM", "HEAD_TO_SIDE"],
-                   key_angle_deg=120.0),
+        Repetition(
+            index=2,
+            start_s=1.0,
+            end_s=2.0,
+            label=RepLabel.INCORRECT,
+            errors=["BENT_ARM", "HEAD_TO_SIDE"],
+            key_angle_deg=120.0,
+        ),
     ]
     arm = Exercise.ARM_ABDUCTION
     assert overlay.label(0.5, reps, arm) == ("Bras 1 / 2 : correct", overlay.CORRECT_COLOR)
     assert overlay.label(1.5, reps, arm) == ("Bras 2 / 2 : coude qui plie + tete qui penche", overlay.INCORRECT_COLOR)
     assert overlay.label(2.5, reps, arm) == ("Bras : 2 / 2", overlay.IDLE_COLOR)
-    assert overlay.label(0.5, reps) == overlay.label(0.5, reps, Exercise.SQUAT) == ("Squat 1 / 2 : correct",
-                                                                                    overlay.CORRECT_COLOR)
+    assert (
+        overlay.label(0.5, reps)
+        == overlay.label(0.5, reps, Exercise.SQUAT)
+        == ("Squat 1 / 2 : correct", overlay.CORRECT_COLOR)
+    )
 
 
 def test_every_arm_error_has_a_short_label_without_accents():
@@ -139,7 +148,11 @@ def test_analyze_renders_with_the_exercise_of_the_video(video, monkeypatch):
     result = analyze(str(video), Exercise.ARM_ABDUCTION)
     [(video_path, image_points, count, out_path, exercise)] = calls
     assert (video_path, count, out_path, exercise) == (
-        str(video), 2, str(annotated_video_path(str(video))), Exercise.ARM_ABDUCTION)
+        str(video),
+        2,
+        str(annotated_video_path(str(video))),
+        Exercise.ARM_ABDUCTION,
+    )
     np.testing.assert_array_equal(image_points, fake_extract(str(video))["image"])  # points « image », pas « world »
     assert result.annotated_video == "patient_annotee.mp4"
 
@@ -147,11 +160,18 @@ def test_analyze_renders_with_the_exercise_of_the_video(video, monkeypatch):
 @pytest.mark.parametrize(("exercise", "drawn"), [(Exercise.ARM_ABDUCTION, True), (Exercise.SQUAT, False)])
 def test_the_rendered_arm_video_shows_the_forearm(tmp_path, exercise, drawn):
     points = np.full((10, len(INDEX), 4), np.nan, dtype=np.float32)
-    for name, (x, y) in {"right_shoulder": (0.40, 0.40), "right_elbow": (0.25, 0.40), "right_wrist": (0.10, 0.40),
-                         "left_shoulder": (0.60, 0.40), "right_hip": (0.42, 0.75), "left_hip": (0.58, 0.75)}.items():
+    for name, (x, y) in {
+        "right_shoulder": (0.40, 0.40),
+        "right_elbow": (0.25, 0.40),
+        "right_wrist": (0.10, 0.40),
+        "left_shoulder": (0.60, 0.40),
+        "right_hip": (0.42, 0.75),
+        "left_hip": (0.58, 0.75),
+    }.items():
         points[:, INDEX[name]] = (x, y, 0.0, 1.0)
-    out = overlay.render(str(write_video(tmp_path / "in.mp4", frames=10)), points, [], str(tmp_path / "o.mp4"),
-                         exercise=exercise)
+    out = overlay.render(
+        str(write_video(tmp_path / "in.mp4", frames=10)), points, [], str(tmp_path / "o.mp4"), exercise=exercise
+    )
     frames, _, _ = read(out)
     forearm = frames[5][48, 28]  # milieu de l'avant-bras droit (x 0,175 × 160, y 0,40 × 120), en BGR
     assert bool(forearm.mean() > 150) is drawn  # squelette gris clair entre deux répétitions ; fond gris foncé (60)

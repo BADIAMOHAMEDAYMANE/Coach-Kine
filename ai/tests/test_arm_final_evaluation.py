@@ -23,8 +23,9 @@ REPS = fake_repetitions(SECONDS)  # répétitions du squelette factice dans une 
 def fake_videos(monkeypatch):
     """Toute vidéo dure 10 s à 30 images/s et donne le squelette factice."""
     frames = round(SECONDS * FPS)
-    monkeypatch.setattr(analysis, "read_video_info", lambda path: VideoInfo(fps=FPS, frame_count=frames,
-                                                                             duration_s=frames / FPS))
+    monkeypatch.setattr(
+        analysis, "read_video_info", lambda path: VideoInfo(fps=FPS, frame_count=frames, duration_s=frames / FPS)
+    )
     monkeypatch.setenv(POSE_ENV, "fake")
 
 
@@ -85,10 +86,20 @@ def test_a_missing_video_is_a_failure_that_counts_nothing(truth_file, tmp_path, 
 
 
 def test_the_summary_gives_the_count_error_and_the_share_of_well_typed_repetitions():
-    table = pd.DataFrame({"vidéo": ["a.mp4", "b.mp4"], "personne": ["p2", "p3"], "statut": ["done", "done"],
-                          "attendues": [3, 5], "comptées": [3, 6], "écart": [0, 1], "bien typées": [2, 6],
-                          "modèle": ["arm-abduction-classifier@1"] * 2, "vidéo (s)": [15.0, 25.0],
-                          "analyse (s)": [20.0, 30.0]})
+    table = pd.DataFrame(
+        {
+            "vidéo": ["a.mp4", "b.mp4"],
+            "personne": ["p2", "p3"],
+            "statut": ["done", "done"],
+            "attendues": [3, 5],
+            "comptées": [3, 6],
+            "écart": [0, 1],
+            "bien typées": [2, 6],
+            "modèle": ["arm-abduction-classifier@1"] * 2,
+            "vidéo (s)": [15.0, 25.0],
+            "analyse (s)": [20.0, 30.0],
+        }
+    )
     text = fe.summary(table)
     assert "2 vidéos, 2 personnes ; analyses réussies : 2 sur 2" in text
     assert "9 répétitions comptées pour 8 attendues ; écart moyen 0.5 par vidéo, au plus 1" in text

@@ -50,8 +50,9 @@ def small_forest():
 def test_counting_is_the_same_with_or_without_a_model(small_forest):
     world, image = three_squats()
     without, with_model = analyze_squat(world, image, FPS), analyze_squat(world, image, FPS, model=small_forest)
-    assert [(r.index, r.start_s, r.end_s, r.key_angle_deg) for r in without] == \
-           [(r.index, r.start_s, r.end_s, r.key_angle_deg) for r in with_model]
+    assert [(r.index, r.start_s, r.end_s, r.key_angle_deg) for r in without] == [
+        (r.index, r.start_s, r.end_s, r.key_angle_deg) for r in with_model
+    ]
     assert len(with_model) == 3
     assert all(set(r.errors) <= set(CLASSES) - {CORRECT} for r in with_model)
     assert all((r.label == RepLabel.INCORRECT) == bool(r.errors) for r in with_model)
@@ -60,11 +61,14 @@ def test_counting_is_the_same_with_or_without_a_model(small_forest):
 def test_the_label_comes_from_the_model():
     world, image = three_squats()
     sure_error = FixedModel({CORRECT: 0.05, "SHALLOW_SQUAT": 0.7, "KNEES_INSIDE": 0.25})
-    assert all(r.errors == ["SHALLOW_SQUAT"] and r.label == RepLabel.INCORRECT
-               for r in analyze_squat(world, image, FPS, model=sure_error))
+    assert all(
+        r.errors == ["SHALLOW_SQUAT"] and r.label == RepLabel.INCORRECT
+        for r in analyze_squat(world, image, FPS, model=sure_error)
+    )
     sure_correct = FixedModel({CORRECT: 0.8, "SHALLOW_SQUAT": 0.2})
-    assert all(r.errors == [] and r.label == RepLabel.CORRECT
-               for r in analyze_squat(world, image, FPS, model=sure_correct))
+    assert all(
+        r.errors == [] and r.label == RepLabel.CORRECT for r in analyze_squat(world, image, FPS, model=sure_correct)
+    )
 
 
 def test_an_error_is_announced_only_when_p_correct_falls_below_the_threshold(monkeypatch):
@@ -128,8 +132,11 @@ def test_no_repetition_means_no_call_to_the_model():
 
 def test_training_and_module_share_the_same_decision():
     probabilities = pd.DataFrame([[0.2, 0.5, 0.3, 0, 0, 0], [0.6, 0.4, 0, 0, 0, 0]], columns=list(CLASSES))
-    assert list(train.with_threshold(probabilities, 0.5)) == list(squat.classify(probabilities, 0.5)) == \
-        ["SHALLOW_SQUAT", CORRECT]
+    assert (
+        list(train.with_threshold(probabilities, 0.5))
+        == list(squat.classify(probabilities, 0.5))
+        == ["SHALLOW_SQUAT", CORRECT]
+    )
 
 
 @pytest.mark.skipif(not HAS_REHAB26, reason="jeu REHAB26 absent")
@@ -139,14 +146,17 @@ def test_rehab26_module_labels_match_the_model_on_an_unseen_person():
 
     table = feature_table(DATASETS)
     person = sorted(table["person"].unique())[0]
-    model = train.make_model(min_samples_leaf=1, max_features="sqrt").set_params(n_estimators=50).fit(
-        table.loc[table["person"] != person, list(MODEL_FEATURES)], table.loc[table["person"] != person, "type"])
+    model = (
+        train.make_model(min_samples_leaf=1, max_features="sqrt")
+        .set_params(n_estimators=50)
+        .fit(table.loc[table["person"] != person, list(MODEL_FEATURES)], table.loc[table["person"] != person, "type"])
+    )
     worlds, reps = load_rehab26("squat", DATASETS, space="world")
     images, _ = load_rehab26("squat", DATASETS, space="image")
     seq = int(reps.loc[reps["person"] == person, "seq"].iloc[0])
     block = reps[(reps["seq"] == seq) & (reps["view"] == reps.loc[reps["seq"] == seq, "view"].iloc[0])]
     first, last = max(int(block["start"].min()) - 45, 0), int(block["end"].max()) + 45  # un bloc, comme une vidéo
-    world, image = worlds[seq][first:last + 1], images[seq][first:last + 1]
+    world, image = worlds[seq][first : last + 1], images[seq][first : last + 1]
 
     without = analyze_squat(world, image, FPS)
     with_model = analyze_squat(world, image, FPS, model=model)

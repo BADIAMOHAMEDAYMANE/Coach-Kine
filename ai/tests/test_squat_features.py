@@ -23,8 +23,12 @@ HAS_REHAB26 = (DATASETS / "rehab26" / "Segmentation.csv").exists()
 
 # Squelette debout, espace « world » (mètres, y vers le bas), face à la caméra : l'avant est −z
 STANDING = {
-    "shoulder": (0.18, -0.5, 0.0), "hip": (0.1, 0.0, 0.0), "knee": (0.1, 0.45, 0.0),
-    "ankle": (0.1, 0.9, 0.0), "heel": (0.1, 0.95, 0.03), "foot_index": (0.1, 0.95, -0.12),
+    "shoulder": (0.18, -0.5, 0.0),
+    "hip": (0.1, 0.0, 0.0),
+    "knee": (0.1, 0.45, 0.0),
+    "ankle": (0.1, 0.9, 0.0),
+    "heel": (0.1, 0.95, 0.03),
+    "foot_index": (0.1, 0.95, -0.12),
 }
 
 

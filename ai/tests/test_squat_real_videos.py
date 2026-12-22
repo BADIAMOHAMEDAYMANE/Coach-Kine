@@ -49,10 +49,10 @@ def three_squats() -> tuple[np.ndarray, np.ndarray]:
 def fake_video(monkeypatch):
     """Toute vidéo lue dure 10 s à 30 images/s et donne trois squats fabriqués."""
     world, image = three_squats()
-    monkeypatch.setattr(analysis, "read_video_info",
-                        lambda path: VideoInfo(fps=FPS, frame_count=FRAMES, duration_s=FRAMES / FPS))
-    monkeypatch.setattr(analysis, "pose_extractor",
-                        lambda: (lambda path: {"world": world, "image": image, "fps": FPS}))
+    monkeypatch.setattr(
+        analysis, "read_video_info", lambda path: VideoInfo(fps=FPS, frame_count=FRAMES, duration_s=FRAMES / FPS)
+    )
+    monkeypatch.setattr(analysis, "pose_extractor", lambda: lambda path: {"world": world, "image": image, "fps": FPS})
 
 
 def _row(line: str) -> dict:
@@ -90,8 +90,9 @@ def test_a_good_squat_video_has_no_problem():
     world, image = three_squats()
     measures, problems = quality_checks(world, image, FPS, FRAMES / FPS)
     assert problems == []
-    assert measures == pytest.approx({"person_ratio": 1.0, "visible_ratio": 1.0, "inside_ratio": 1.0,
-                                      "view_deg": 0.0}, abs=0.5)
+    assert measures == pytest.approx(
+        {"person_ratio": 1.0, "visible_ratio": 1.0, "inside_ratio": 1.0, "view_deg": 0.0}, abs=0.5
+    )
 
 
 def test_a_profile_video_is_measured_but_kept():
