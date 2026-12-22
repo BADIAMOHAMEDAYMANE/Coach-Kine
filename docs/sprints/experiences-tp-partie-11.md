@@ -81,12 +81,12 @@ cette décision.
 | # | Date | Run ou capture | Job en échec ou alerte observée | Conforme ? |
 |---|---|---|---|---|
 | 1 | 2026-12-21 | [run](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/50898419911) | `Qualité (Ruff)` : import inutilisé (F401) ; tous les autres jobs sautés, sauf `journal` (attendu) | oui |
-| 2 | | | À faire après la fusion de M1.36 : la CI n'a pas encore `ruff format --check` | — |
+| 2 | 2026-12-22 | [run](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/51175701485) | `Qualité (Ruff)` : `ruff check` passe (« All checks passed! »), `ruff format --check` signale `backend/app/experience.py` (« 1 file would be reformatted ») ; tous les autres jobs sautés, sauf `journal` (attendu). Avant la fusion de M1.36, la même faute passait : Ruff vert dans les runs [51165604950](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/51165604950) et [51169867114](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/51169867114), partis d'un `main` sans `ruff format --check` | oui |
 | 3 | 2026-12-21 | [run](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/50901692847) | `Tests du backend` : test faux ; `sonarqube`, `performance` et `deploy` sautés ; `ruff`, contrats, frontend, modèles, bloc IA verts | oui |
 | 4 | 2026-12-21 | [run](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/50902841914) | `sonarqube` : Quality Gate refusée, « 0,0 % de couverture sur le nouveau code (80 % exigés) » ; tests du backend verts | oui |
 | 5 | 2026-12-21 | [run](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/50904779932) | `model` : « squat : squat-classifier@1 : f1_macro 0.429 sous le plancher 0.99 » et la même ligne pour le bras (0.442) ; `ai` échoue aussi (2 tests de `infra/tests` lisent le plancher) ; `sonarqube` sauté | oui |
 | 6 | 2026-12-21 | [run](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/50906900509) | `performance` : P95 de 8 à 16 ms contre un seuil de 1 ms, toutes les requêtes courtes en échec ; tous les autres jobs verts | oui |
-| 7 | | | À faire (Grafana, sur la VM) | — |
-| 8 | | | À faire (Grafana, sur la VM) | — |
+| 7 | 2026-12-22 | Grafana, Alerting → Alert rules (captures dans le rapport) | API arrêtée sur la VM (`docker compose … stop backend`) : alerte « API indisponible » passée en *Firing* ; API redémarrée (`… start backend`), `/health` répond de nouveau 200 | oui |
+| 8 | 2026-12-22 | Tableau de bord « Coach-Kine — Production », plage 24 h | « Analyses (24 h) » à 2 : `arm_abduction` et `squat`, toutes deux de source `model` (les vrais modèles, pas les règles) ; durée d'une analyse P95 d'environ 4,9 s ; requêtes par route et temps de réponse renseignés | oui |
 | 9 | | | Facultatif (Grafana local) | — |
 | Fin | 2026-12-21 | [run de `main`](https://github.com/BADIAMOHAMEDAYMANE/Coach-Kine/actions/runs/50892517100) | Fusion de la PR #106 : tous les jobs verts, `deploy` compris (santé, modèles chargés en ligne) | oui |
