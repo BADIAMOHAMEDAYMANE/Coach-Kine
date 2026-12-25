@@ -180,16 +180,20 @@ def promote(
     table: pd.DataFrame,
     force: bool = False,
     calibration: Callable[..., tuple[int, int]] | None = None,
+    dry_run: bool = False,
 ) -> tuple[bool, str, list[Check]]:
     """La version publiée par train.log_run(publish=True) devient le challenger, passe les quatre contrôles et, si
     elle les réussit (ou avec `force`, sauf la compatibilité), devient le champion. `metrics` et `people` : mesures du
     challenger à son propre seuil ; `table` : table de l'entraînement, pour rejuger le champion à son seuil à lui.
-    Rend la décision, sa raison et le résultat de chaque contrôle, aussi notés sur la version."""
+    `dry_run` (essai à blanc) : les contrôles tournent et la décision est notée sur la version (tag gate_mode =
+    dry_run), mais aucun alias ne bouge, pas même challenger : le registre et la production restent tels quels.
+    Rend (alias production posé sur la version, décision, contrôles), aussi notés sur la version."""
     import mlflow
 
     client = mlflow.MlflowClient()
     version = str(logged.registered_model_version)
-    client.set_registered_model_alias(NAME, CHALLENGER_ALIAS, version)
+    if not dry_run:
+        client.set_registered_model_alias(NAME, CHALLENGER_ALIAS, version)
     champion_version, champion_run = champion(client)
     champion_metrics = champion_people = None
     missing = ""
@@ -217,9 +221,12 @@ def promote(
         reason += f" ; champion : {model_version_string(Exercise.SQUAT, int(champion_version))}"
     decision = "forced" if forced else "accepted" if accepted else "refused"
     client.set_model_version_tag(NAME, version, "gate", decision)
+    client.set_model_version_tag(NAME, version, "gate_mode", "dry_run" if dry_run else "live")
     client.set_model_version_tag(NAME, version, "gate_reason", reason[:5000])
     for check in checks:
         client.set_model_version_tag(NAME, version, f"check_{check.name}", check.status)
+    if dry_run:
+        return False, decision, checks
     if accepted or forced:
         if champion_version:
             client.set_registered_model_alias(NAME, PREVIOUS_ALIAS, champion_version)

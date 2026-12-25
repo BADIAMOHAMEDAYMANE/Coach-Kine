@@ -270,3 +270,34 @@ lecture : `notebooks/M2.15_seuil_squat.ipynb`.
    (`ValueError`, donc contrôle de compatibilité en échec).
 9. Rien ne change pour les autres membres : `analyze()` charge toujours `squat-classifier@production` et appelle
    `analyze_squat` ; la règle et la lecture du seuil sont dans le module squat (M2). Contrat C8 inchangé.
+
+## Entraînement continu (CT) — branche isolée `m2/ct-squat`
+
+La chaîne `retrain.py` réentraîne le modèle et le fait passer par la porte **sans commande à la main**. Elle vit sur
+la branche `m2/ct-squat`, jamais fusionnée dans `main` sans décision de l'équipe : la production (alias `production`
+sur DagsHub, lu par la VM) n'est jamais touchée.
+
+| Pièce | Rôle |
+|---|---|
+| `retrain.py` | déclencheur (code du modèle modifié depuis le commit du champion ?), entraînement, porte, rapport |
+| `train.train_on` | l'entraînement de `train.py`, partagé par la commande et par la chaîne |
+| `promotion.promote(dry_run=True)` | essai à blanc : contrôles et décision notés (`gate_mode` = `dry_run`), aucun alias déplacé |
+| `synthetic.py` | table et calibration fabriquées, pour la CI (chiffres sans valeur, chaîne réelle) |
+| `.github/workflows/ct-squat.yml` | lance la chaîne à chaque push sur `m2/ct-squat` qui touche le code du modèle |
+
+1. **Déclencheur** : `git diff` entre le commit du champion (tag `git_commit` de son essai) et le code actuel, sur
+   `ai/exercises/squat.py`, `ai/core/toolkit.py`, `ai/training/gate.py` et `ai/training/squat/`. Rien n'a changé :
+   la chaîne s'arrête. Pas de champion, commit inconnu ou code non commité : elle réentraîne (rien ne prouve que le
+   code n'a pas changé). Pas d'horaire fixe : les mêmes données et le même code redonnent le même modèle.
+2. **Porte** : la même qu'à la main (quatre contrôles). La chaîne n'a aucun droit de plus que `train --publish`.
+3. **Registre** : `MLFLOW_TRACKING_URI`, sinon `mlruns/`. Sur un registre distant, essai à blanc imposé, sauf
+   `CT_ALLOW_REMOTE_PROMOTION=true` (décision d'équipe). `--synthetic` est refusé hors d'un registre local.
+4. **CI isolée** : push sur `m2/ct-squat` seulement, aucun secret lu (DagsHub inaccessible), registre SQLite propre
+   au workflow et gardé d'une exécution à l'autre dans le cache d'Actions. Le rapport (déclencheur, contrôles,
+   décision, champion avant et après) s'affiche dans le résumé du job.
+
+```bash
+python -m ai.training.squat.retrain                  # REHAB26, registre local : rien à faire, ou entraînement + porte
+python -m ai.training.squat.retrain --synthetic      # données fabriquées (comme la CI)
+python -m ai.training.squat.retrain --always         # réentraîner même sans changement
+```

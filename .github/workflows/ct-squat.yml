@@ -1,0 +1,82 @@
+# Entraînement continu (CT) du modèle du squat (propriétaire : M2), sur une branche isolée.
+#
+# À chaque push sur m2/ct-squat qui touche le code du modèle, la chaîne ai/training/squat/retrain.py :
+#   1. compare le code au commit du champion de son registre (rien n'a changé : elle s'arrête) ;
+#   2. entraîne, publie une nouvelle version et la fait passer par la porte champion / challenger (4 contrôles) ;
+#   3. écrit le rapport dans le résumé du job (onglet Actions).
+#
+# Isolation, par construction :
+#   - déclenché seulement par un push sur m2/ct-squat : jamais sur main, jamais pour une pull request ;
+#   - aucun secret lu : DagsHub, le registre que lit l'application en ligne, est inaccessible depuis ce job ;
+#   - registre MLflow propre au job (SQLite), gardé d'une exécution à l'autre dans le cache d'Actions : chaque push
+#     est jugé contre le champion laissé par le précédent ;
+#   - données fabriquées (--synthetic) : REHAB26, la calibration et MediaPipe ne sont pas sur les exécuteurs GitHub.
+#     Les chiffres n'ont pas de valeur ; la chaîne (déclencheur, entraînement, porte, alias) est la vraie.
+# Le déploiement (ci.yml, job deploy) ne dépend pas de ce workflow et ne tourne que pour main.
+name: CT squat (branche isolée)
+
+on:
+  push:
+    branches: [m2/ct-squat]
+    paths:
+      - "ai/exercises/squat.py"
+      - "ai/core/toolkit.py"
+      - "ai/training/gate.py"
+      - "ai/training/squat/**"
+      - ".github/workflows/ct-squat.yml"
+
+# Une exécution à la fois : deux pushes rapprochés ne se disputent pas le registre
+concurrency:
+  group: ct-squat
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  retrain:
+    name: Déclencheur, entraînement et porte
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONPATH: ${{ github.workspace }}/contracts:${{ github.workspace }}
+      MLFLOW_TRACKING_URI: sqlite:///${{ github.workspace }}/ct-registry/mlflow.db
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # tout l'historique : comparaison avec le commit du champion
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: infra/ai-requirements.lock
+      - run: "pip install --only-binary=:all: --require-hashes --no-deps -r infra/ai-requirements.lock"
+      - run: "pip install --only-binary=:all: pytest==9.2.0"
+
+      - name: Tests de la chaîne
+        run: pytest ai/tests/test_squat_ct.py -q
+
+      # Registre de la dernière exécution (champion, versions, décisions) ; absent au premier passage
+      - name: Récupérer le registre du CT
+        uses: actions/cache/restore@v4
+        with:
+          path: ct-registry
+          key: ct-squat-registry-${{ github.run_id }}
+          restore-keys: ct-squat-registry-
+
+      - name: Entraînement continu
+        run: python -m ai.training.squat.retrain --synthetic --report ct-report.md
+
+      - name: Garder le registre pour le prochain push
+        uses: actions/cache/save@v4
+        with:
+          path: ct-registry
+          key: ct-squat-registry-${{ github.run_id }}
+
+      - name: Garder le rapport
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ct-report
+          path: ct-report.md
+          if-no-files-found: ignore

@@ -306,6 +306,7 @@ def log_run(
     candidate: Candidate | None = None,
     cap: float = FALSE_ALARM_CAP,
     under_cap: bool | None = None,
+    extra_tags: dict[str, str] | None = None,
 ):
     """Enregistre un entraînement (essai « training ») dans l'expérience squat-classifier : paramètres, métriques
     (dont les obligatoires C8), tags communs (tracking.experiment_run) et du candidat, tableaux (CSV) et modèle final
@@ -313,6 +314,7 @@ def log_run(
     qu'analyze() relit), XGBoost dans son format natif. Avec `publish`, le modèle devient aussi une nouvelle version
     du modèle enregistré squat-classifier, sans alias : promotion.promote() décide de la suite. Paramètres du seuil :
     `threshold` (celui du modèle, squat.model_threshold), `false_alarm_cap` (`cap`) et, si connu, `threshold_under_cap`.
+    `extra_tags` : étiquettes en plus (essais lancés par la chaîne d'entraînement continu, retrain.py).
     Rend les informations du modèle enregistré (ModelInfo de MLflow : run_id, registered_model_version)."""
     import mlflow  # import local : seul l'enregistrement a besoin de MLflow
 
@@ -327,6 +329,7 @@ def log_run(
             "model_type": candidate.model_type,
             "candidate": candidate.name,
             "publishable": str(candidate.publishable).lower(),
+            **(extra_tags or {}),
         },
     ):
         mlflow.log_params(
@@ -359,10 +362,99 @@ def log_run(
         )
 
 
+@dataclass
+class TrainingOutcome:
+    """Résultat d'un entraînement : essai MLflow et, s'il a été publié, version, décision de la porte et contrôles."""
+
+    run_id: str
+    candidate: str
+    metrics: dict[str, float]
+    threshold: float
+    version: str | None = None  # « squat-classifier@N » si publié
+    promoted: bool = False  # alias production posé sur cette version
+    decision: str | None = None  # accepted, refused ou forced (porte)
+    dry_run: bool = False
+    checks: list = field(default_factory=list)
+
+
+def train_on(
+    table: pd.DataFrame,
+    rules: dict[str, float],
+    counting: dict[str, float],
+    candidate: Candidate,
+    cap: float = FALSE_ALARM_CAP,
+    publish: bool = False,
+    force: bool = False,
+    dry_run: bool = False,
+    calibration: Callable[..., tuple[int, int]] | None = None,
+    extra_tags: dict[str, str] | None = None,
+) -> TrainingOutcome:
+    """Un entraînement complet sur `table` (dataset.feature_table) : évaluation par participant, seuil propre au
+    modèle, modèle final et essai MLflow ; avec `publish`, version publiée puis porte champion / challenger
+    (promotion.promote ; `dry_run` : contrôles sans déplacer les alias). `rules` : mesures de la baseline par règles ;
+    `counting` : mesures du comptage (rep_count_mae) ; `calibration` : compteur de fausses alertes de la porte
+    (promotion.calibration_false_alarms par défaut, sur les vidéos de calibration). Partagé par main() et par la chaîne
+    d'entraînement continu (retrain.py)."""
+    result = cross_validate(table, grid=candidate.grid, factory=candidate.factory)
+    threshold, under_cap = own_threshold(table, result.probabilities, cap)
+    predicted = with_threshold(result.probabilities, threshold)  # comme le module, au seuil de ce modèle
+    scores = summary(table, predicted)
+    model, params = fit_final(table, grid=candidate.grid, factory=candidate.factory)
+    setattr(model, THRESHOLD_ATTRIBUTE, threshold)  # relu par le module (squat.model_threshold)
+    metrics = {**scores, "rep_count_mae": counting["rep_count_mae"], **{f"rules_{k}": v for k, v in rules.items()}}
+    people = per_person(table, predicted)
+    tables = {
+        "confusion": confusion(table, predicted),
+        "per_person": people,
+        "per_view": per_view(table, predicted),
+        "reglages_par_personne": pd.DataFrame(result.params).T.rename_axis("personne_jugee"),
+        "probabilities": probability_table(table, result.probabilities),
+    }
+    if hasattr(model, "feature_importances_"):
+        tables["importances"] = importances(model).to_frame("importance")
+    logged = log_run(
+        model,
+        params,
+        metrics,
+        tables,
+        publish=publish,
+        candidate=candidate,
+        cap=cap,
+        under_cap=under_cap,
+        extra_tags=extra_tags,
+    )
+    print(pd.DataFrame({"règles": rules, candidate.name: scores}).to_string())
+    print(
+        f"Seuil de {candidate.name} : {threshold:.2f} (règle {DECISION_RULE}, "
+        + (
+            f"au plus {cap:.0%} de fausses alertes)"
+            if under_cap
+            else f"aucun seuil sous {cap:.0%} de fausses alertes : seuil par défaut du module)"
+        )
+    )
+    print(f"Comptage : {counting} ; paramètres : {params} ; essai MLflow {logged.run_id} ({default_tracking_uri()})")
+    outcome = TrainingOutcome(logged.run_id, candidate.name, metrics, threshold, dry_run=dry_run)
+    if publish:
+        outcome.version = model_version_string(Exercise.SQUAT, int(logged.registered_model_version))
+        outcome.promoted, outcome.decision, outcome.checks = promote(
+            logged, metrics, people, candidate.publishable, table, force=force, calibration=calibration, dry_run=dry_run
+        )
+        for check in outcome.checks:
+            print(f"  contrôle {check.name} : {check.status} — {check.detail}")
+        if outcome.promoted:
+            print(f"Modèle publié : {outcome.version} (alias {PRODUCTION_ALIAS}, décision {outcome.decision})")
+        elif dry_run:
+            print(f"Essai à blanc : la porte a répondu « {outcome.decision} » pour {outcome.version} ; alias inchangés")
+        else:
+            print(f"Version {outcome.version} refusée : alias {CHALLENGER_ALIAS}, pas {PRODUCTION_ALIAS}")
+    return outcome
+
+
 def main(argv: list[str] | None = None) -> str:
     """Un essai d'entraînement pour le modèle choisi (--model, le Random Forest par défaut) : évaluation par
     participant (comparée aux règles), comptage, modèle final et essai MLflow. Avec --publish, le modèle final devient
-    le challenger et passe la porte champion / challenger (promotion.py). Rend l'id de l'essai."""
+    le challenger et passe la porte champion / challenger (promotion.py) ; avec --dry-run en plus, la porte juge sans
+    déplacer les alias. Rend l'id de l'essai."""
     available = candidates()
     parser = argparse.ArgumentParser(
         description="Modèle du squat, appris et mesuré sur REHAB26, enregistré dans MLflow."
@@ -386,6 +478,11 @@ def main(argv: list[str] | None = None) -> str:
         "contrôles 1 à 3 (noté sur la version) ; jamais sans le contrôle de compatibilité",
     )
     parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="avec --publish : la porte juge et note sa décision sur la version, sans jamais déplacer les alias",
+    )
+    parser.add_argument(
         "--cap",
         type=float,
         default=FALSE_ALARM_CAP,
@@ -395,6 +492,8 @@ def main(argv: list[str] | None = None) -> str:
     candidate = available[args.model]
     if args.publish and not candidate.publishable:
         parser.error(f"{candidate.name} n'est pas publiable (voir candidates.py) : sans --publish")
+    if args.dry_run and not args.publish:
+        parser.error("--dry-run s'utilise avec --publish")
     datasets_dir = args.datasets or os.environ.get("KINE_DATASETS") or REPO.parent / "datasets"
 
     from ai.training.squat.counting import (
@@ -409,49 +508,20 @@ def main(argv: list[str] | None = None) -> str:
 
     table = feature_table(datasets_dir)
     rules = rules_summary(table["errors"], rules_leave_one_person_out(table))
-    result = cross_validate(table, grid=candidate.grid, factory=candidate.factory)
-    threshold, under_cap = own_threshold(table, result.probabilities, args.cap)
-    predicted = with_threshold(result.probabilities, threshold)  # comme le module, au seuil de ce modèle
-    scores = summary(table, predicted)
     features, reps = sequence_features(datasets_dir)
     blocks_table = blocks(reps)
     counting = count_summary(leave_one_person_out(blocks_table, count_grid(features, blocks_table)))
-    model, params = fit_final(table, grid=candidate.grid, factory=candidate.factory)
-    setattr(model, THRESHOLD_ATTRIBUTE, threshold)  # relu par le module (squat.model_threshold)
-    metrics = {**scores, "rep_count_mae": counting["rep_count_mae"], **{f"rules_{k}": v for k, v in rules.items()}}
-    people = per_person(table, predicted)
-    tables = {
-        "confusion": confusion(table, predicted),
-        "per_person": people,
-        "per_view": per_view(table, predicted),
-        "reglages_par_personne": pd.DataFrame(result.params).T.rename_axis("personne_jugee"),
-        "probabilities": probability_table(table, result.probabilities),
-    }
-    if hasattr(model, "feature_importances_"):
-        tables["importances"] = importances(model).to_frame("importance")
-    logged = log_run(
-        model, params, metrics, tables, publish=args.publish, candidate=candidate, cap=args.cap, under_cap=under_cap
+    outcome = train_on(
+        table,
+        rules,
+        counting,
+        candidate,
+        cap=args.cap,
+        publish=args.publish,
+        force=args.force,
+        dry_run=args.dry_run,
     )
-    print(pd.DataFrame({"règles": rules, candidate.name: scores}).to_string())
-    print(
-        f"Seuil de {candidate.name} : {threshold:.2f} (règle {DECISION_RULE}, "
-        + (
-            f"au plus {args.cap:.0%} de fausses alertes)"
-            if under_cap
-            else f"aucun seuil sous {args.cap:.0%} de fausses alertes : seuil par défaut du module)"
-        )
-    )
-    print(f"Comptage : {counting} ; paramètres : {params} ; essai MLflow {logged.run_id} ({default_tracking_uri()})")
-    if args.publish:
-        version = model_version_string(Exercise.SQUAT, int(logged.registered_model_version))
-        accepted, decision, checks = promote(logged, metrics, people, candidate.publishable, table, force=args.force)
-        for check in checks:
-            print(f"  contrôle {check.name} : {check.status} — {check.detail}")
-        if accepted:
-            print(f"Modèle publié : {version} (alias {PRODUCTION_ALIAS}, décision {decision})")
-        else:
-            print(f"Version {version} refusée : alias {CHALLENGER_ALIAS}, pas {PRODUCTION_ALIAS}")
-    return logged.run_id
+    return outcome.run_id
 
 
 if __name__ == "__main__":
