@@ -1,0 +1,9 @@
+# Résumé
+
+Ce rapport présente Coach-Kine, une application web de suivi d'exercices de rééducation à domicile, conçue en trente jours (du 2 novembre au 20 décembre 2026) par six étudiants de Master 1 Intelligence Artificielle et Data Science. Le patient filme son exercice ; le système estime la posture de son corps image par image, calcule les angles des articulations, compte les répétitions et signale les erreurs d'exécution, que le kinésithérapeute consulte ensuite dans son propre espace. Deux exercices sont couverts : le squat et l'abduction du bras.
+
+L'étude retrace le contexte et l'état de l'art, la conception (contrats d'interface figés dès le deuxième jour, modèle de données, diagrammes UML), l'étude technique et la réalisation : un frontend Next.js sur Vercel, une API FastAPI et une base PostgreSQL sur une machine virtuelle Azure, une chaîne d'intégration continue dont six jobs conditionnent le déploiement, et une surveillance par Prometheus et Grafana. L'analyse repose sur MediaPipe Pose, sur des règles expertes et sur une forêt aléatoire entraînée sur le jeu de données REHAB26, cinq participants filmés sous trois angles.
+
+Les résultats sont contrastés. Le comptage des répétitions est précis sur une personne jamais vue, mais la classification des erreurs reste modeste, avec un F1 macro de 0,43 pour le squat et de 0,44 pour le bras, pour un objectif de 0,80 qui n'est pas atteint. Le rapport distingue ce qui est mesuré de ce qui ne l'est pas : le temps d'analyse sur la machine en ligne, le test utilisateur et la relecture des messages par un kinésithérapeute n'ont pas été réalisés. Coach-Kine est un projet de démonstration et non un dispositif médical validé.
+
+**Mots-clés :** estimation de pose, kinésithérapie, rééducation à domicile, MediaPipe, forêt aléatoire, évaluation par personne, MLOps, REHAB26.

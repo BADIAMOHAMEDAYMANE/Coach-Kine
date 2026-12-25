@@ -1,0 +1,20 @@
+{
+  "school": "École Marocaine des Sciences de l’Ingénieur",
+  "type": "PROJET CAPSTONE",
+  "year": "Année universitaire 2026-2027",
+  "theme": "Conception et réalisation d’un coach de kinésithérapie à domicile : analyse vidéo de la pose humaine, comptage des répétitions et classification des erreurs d’exécution",
+  "track": "Master 1 — Intelligence Artificielle & Data Science",
+  "option": "Projet Capstone IA de 30 jours (2 novembre – 20 décembre 2026)",
+  "note": "Application de démonstration à visée pédagogique : elle n’est pas un dispositif médical et n’a fait l’objet d’aucune validation clinique.",
+  "members": [
+    "M1 · Mohamed Aymane BADIA : pilotage du projet et plateforme de livraison",
+    "M2 · Adil [nom à compléter] : extraction de pose et IA du squat",
+    "M3 · Achraf [nom à compléter] : IA du bras et module d’analyse",
+    "M4 · Younes [nom à compléter] : backend et base de données",
+    "M5 · Othmanno [nom à compléter] : frontend",
+    "M6 · Ilias [nom à compléter] : qualité, validation et surveillance"
+  ],
+  "supervisors": [
+    "[Nom de l’encadrant pédagogique à compléter], École Marocaine des Sciences de l’Ingénieur"
+  ]
+}
