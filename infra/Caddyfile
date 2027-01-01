@@ -13,6 +13,12 @@
 	@metrics path /metrics /metrics/*
 	respond @metrics 404
 
+	# Prototype Face Verification, sur la même VM (/opt/face-verification), hors de ce dépôt
+	redir /face-verification /face-verification/
+	handle_path /face-verification/* {
+		reverse_proxy face-verification-page:80
+	}
+
 	reverse_proxy backend:8000
 
 	header {
