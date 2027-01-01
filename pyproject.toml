@@ -3,6 +3,8 @@
 [tool.ruff]
 line-length = 120
 target-version = "py311"
+# Documents et scripts du rapport, pas du code de l'application
+extend-exclude = ["Claude outputs"]
 
 [tool.ruff.format]
 # Mise en forme vérifiée par la CI (ruff format --check, M1.36). Les carnets Jupyter de M2 et M3 gardent leur forme :
